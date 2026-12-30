@@ -589,7 +589,8 @@ struct DeveloperLiveLogs: View {
                         .foregroundStyle(tab == item ? Palette.ink : .secondary)
                 }
                 Spacer(minLength: 0)
-                DeveloperPanelIcon(symbol: "nosign", title: "Clear logs", action: model.clearLogs)
+                Button(action: model.clearLogs) { DeveloperPanelIcon(symbol: "nosign", title: "Clear logs") }
+                    .buttonStyle(.plain)
             }
             .font(.system(size: 11))
             .padding(.vertical, 4)

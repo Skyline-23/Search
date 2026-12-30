@@ -32,13 +32,18 @@ struct DeveloperNetworkSearchView: View {
                     .accessibilityIdentifier("developer-network-search")
                 toggle("Aa", "Match Case", isOn: $caseSensitive)
                 toggle(".*", "Use Regular Expression", isOn: $regex)
-                button("arrow.clockwise", "Refresh", action: run)
-                button("nosign", "Clear search") {
+                Button(action: run) { buttonLabel("arrow.clockwise", "Refresh") }
+                    .buttonStyle(.plain)
+                Button {
                     query = ""
                     hits = []
                     searched = false
+                } label: {
+                    buttonLabel("nosign", "Clear search")
                 }
-                button("xmark", "Close", action: close)
+                .buttonStyle(.plain)
+                Button(action: close) { buttonLabel("xmark", "Close") }
+                    .buttonStyle(.plain)
             }
             .padding(DeveloperToolsStyle.controlSpacing)
             .background(DeveloperToolsStyle.chrome)
@@ -128,13 +133,10 @@ struct DeveloperNetworkSearchView: View {
         .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
     }
 
-    private func button(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 10.5, weight: .medium)).foregroundStyle(.secondary)
-                .frame(width: 18, height: DeveloperToolsStyle.controlHeight)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+    private func buttonLabel(_ symbol: String, _ label: String) -> some View {
+        Image(systemName: symbol).font(.system(size: 10.5, weight: .medium)).foregroundStyle(.secondary)
+            .frame(width: 18, height: DeveloperToolsStyle.controlHeight)
+            .contentShape(Rectangle())
         .help(label)
         .accessibilityLabel(label)
     }

@@ -235,7 +235,8 @@ struct DeveloperRequestDetailsView: View {
         VStack(spacing: 0) {
             DeveloperTabBar(tabs, selection: $tab, title: \.rawValue,
                             identifier: { "developer-network-tab-\($0.rawValue.lowercased())" }, leading: {
-                DeveloperPanelIcon(symbol: "xmark", title: "Close", action: close)
+                Button(action: close) { DeveloperPanelIcon(symbol: "xmark", title: "Close") }
+                    .buttonStyle(.plain)
                     .padding(.leading, DeveloperToolsStyle.controlSpacing)
                     .accessibilityLabel("Close request details")
             }, trailing: { EmptyView() })

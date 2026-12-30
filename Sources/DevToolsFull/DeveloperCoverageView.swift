@@ -62,19 +62,29 @@ struct DeveloperCoverageView: View {
                 .help("Stop instrumenting coverage and show results")
                 .accessibilityLabel("Stop instrumenting coverage and show results")
             } else {
-                DeveloperPanelIcon(symbol: "record.circle", title: "Start instrumenting coverage and reload page") {
+                Button {
                     coverage.startAndReload()
+                } label: {
+                    DeveloperPanelIcon(symbol: "record.circle", title: "Start instrumenting coverage and reload page")
                 }
+                .buttonStyle(.plain)
                 .disabled(!session.ready || coverage.starting)
             }
-            DeveloperPanelIcon(symbol: "arrow.clockwise", title: "Start instrumenting coverage and reload page") {
+            Button {
                 coverage.startAndReload()
+            } label: {
+                DeveloperPanelIcon(symbol: "arrow.clockwise", title: "Start instrumenting coverage and reload page")
             }
+            .buttonStyle(.plain)
             .disabled(!session.ready || coverage.starting)
-            DeveloperPanelIcon(symbol: "nosign", title: "Clear all") { coverage.clear() }
+            Button { coverage.clear() } label: { DeveloperPanelIcon(symbol: "nosign", title: "Clear all") }
+                .buttonStyle(.plain)
                 .disabled(coverage.entries.isEmpty)
-            DeveloperPanelIcon(symbol: "square.and.arrow.down", title: "Export…") { coverage.export() }
-                .disabled(!coverage.canExport)
+            Button { coverage.export() } label: {
+                DeveloperPanelIcon(symbol: "square.and.arrow.down", title: "Export…")
+            }
+            .buttonStyle(.plain)
+            .disabled(!coverage.canExport)
             Divider().frame(height: 14)
             Picker("Coverage type", selection: $coverage.granularity) {
                 ForEach(DeveloperCoverageMath.Granularity.allCases) { Text($0.rawValue).tag($0) }

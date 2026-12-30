@@ -335,10 +335,16 @@ private struct DeveloperIssueResourceRow: View {
             }
             Spacer(minLength: 4)
             if item.kind != .source, let location = item.location, let url = item.url, let line = item.line {
-                link(location, help: "Open in Sources") { model.reveal(source: url, line: line, column: item.column) }
+                Button { model.reveal(source: url, line: line, column: item.column) } label: {
+                    linkLabel(location, help: "Open in Sources")
+                }
+                .buttonStyle(.plain)
             }
             if item.kind != .request, let id = item.requestID {
-                link("Network", help: "Show the request in the Network panel") { model.reveal(request: id) }
+                Button { model.reveal(request: id) } label: {
+                    linkLabel("Network", help: "Show the request in the Network panel")
+                }
+                .buttonStyle(.plain)
             }
         }
         .frame(minHeight: 16)
@@ -349,20 +355,27 @@ private struct DeveloperIssueResourceRow: View {
         switch item.kind {
         case .request:
             if let id = item.requestID {
-                link(item.label, help: "Show the request in the Network panel") { model.reveal(request: id) }
+                Button { model.reveal(request: id) } label: {
+                    linkLabel(item.label, help: "Show the request in the Network panel")
+                }
+                .buttonStyle(.plain)
             } else {
                 code(item.label)
             }
         case .element:
             if let element = item.element, model.canReveal(element) {
-                link(item.label, help: "Reveal in Elements") { model.reveal(element) }
+                Button { model.reveal(element) } label: { linkLabel(item.label, help: "Reveal in Elements") }
+                    .buttonStyle(.plain)
                     .onHover { model.hover($0 ? element : nil) }
             } else {
                 code(item.label)
             }
         case .source:
             if let url = item.url, let line = item.line {
-                link(item.label, help: "Open in Sources") { model.reveal(source: url, line: line, column: item.column) }
+                Button { model.reveal(source: url, line: line, column: item.column) } label: {
+                    linkLabel(item.label, help: "Open in Sources")
+                }
+                .buttonStyle(.plain)
             } else {
                 code(item.label)
             }
@@ -380,16 +393,13 @@ private struct DeveloperIssueResourceRow: View {
             .help(text)
     }
 
-    private func link(_ text: String, help: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(text)
-                .font(DeveloperToolsStyle.code)
-                .underline()
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .foregroundStyle(ConsoleTheme.verbose)
-        }
-        .buttonStyle(.plain)
+    private func linkLabel(_ text: String, help: String) -> some View {
+        Text(text)
+            .font(DeveloperToolsStyle.code)
+            .underline()
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .foregroundStyle(ConsoleTheme.verbose)
         .help(help)
     }
 }

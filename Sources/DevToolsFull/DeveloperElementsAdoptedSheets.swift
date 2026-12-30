@@ -128,8 +128,11 @@ struct DeveloperAdoptedSheetRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 1) {
             if row.expandable {
-                DeveloperPanelIcon(symbol: row.expanded ? "chevron.down" : "chevron.right",
-                                   title: row.expanded ? "Collapse node" : "Expand node", size: height, action: toggle)
+                Button(action: toggle) {
+                    DeveloperPanelIcon(symbol: row.expanded ? "chevron.down" : "chevron.right",
+                        title: row.expanded ? "Collapse node" : "Expand node", size: height)
+                }
+                .buttonStyle(.plain)
             } else {
                 Color.clear.frame(width: height, height: height)
             }

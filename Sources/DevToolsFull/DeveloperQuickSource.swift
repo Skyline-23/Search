@@ -69,9 +69,12 @@ struct DeveloperQuickSourceView: View {
                     .help(resource.url)
                 Spacer(minLength: 0)
                 Text("Read-only").foregroundStyle(.tertiary)
-                DeveloperPanelIcon(symbol: "arrow.up.forward.square", title: "Show in Sources panel") {
+                Button {
                     session.select(.sources)
+                } label: {
+                    DeveloperPanelIcon(symbol: "arrow.up.forward.square", title: "Show in Sources panel")
                 }
+                .buttonStyle(.plain)
             } else {
                 Text("Quick source").foregroundStyle(.secondary)
                 Spacer(minLength: 0)

@@ -201,10 +201,16 @@ private struct DeveloperConsoleContent: View {
                 }
                 .developerToolsField()
                 .frame(maxWidth: 360)
-                DeveloperPanelIcon(symbol: "chevron.up", title: "Search previous (⇧Return)") { step(matches, backwards: true) }
-                    .disabled(matches.isEmpty)
-                DeveloperPanelIcon(symbol: "chevron.down", title: "Search next (Return)") { step(matches, backwards: false) }
-                    .disabled(matches.isEmpty)
+                Button { step(matches, backwards: true) } label: {
+                    DeveloperPanelIcon(symbol: "chevron.up", title: "Search previous (⇧Return)")
+                }
+                .buttonStyle(.plain)
+                .disabled(matches.isEmpty)
+                Button { step(matches, backwards: false) } label: {
+                    DeveloperPanelIcon(symbol: "chevron.down", title: "Search next (Return)")
+                }
+                .buttonStyle(.plain)
+                .disabled(matches.isEmpty)
                 Spacer(minLength: 0)
                 Button("Cancel") { closeFind() }
                     .buttonStyle(.plain)
@@ -272,9 +278,16 @@ private struct DeveloperConsoleContent: View {
     private func toolbar(hidden: Int, rows: [ConsoleRow]) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: DeveloperToolsStyle.controlSpacing) {
-                DeveloperPanelIcon(symbol: "sidebar.left", title: store.showsSidebar ? "Hide Console sidebar" : "Show Console sidebar",
-                                   active: store.showsSidebar) { store.showsSidebar.toggle() }
-                DeveloperPanelIcon(symbol: "nosign", title: "Clear console (⌘K)", action: session.clearConsole)
+                Button { store.showsSidebar.toggle() } label: {
+                    DeveloperPanelIcon(symbol: "sidebar.left",
+                        title: store.showsSidebar ? "Hide Console sidebar" : "Show Console sidebar",
+                        active: store.showsSidebar)
+                }
+                .buttonStyle(.plain)
+                Button(action: session.clearConsole) {
+                    DeveloperPanelIcon(symbol: "nosign", title: "Clear console (⌘K)")
+                }
+                .buttonStyle(.plain)
                 Divider().frame(height: 14)
                 contextSelector
                 // ⌘F opens the search bar over the messages, as in Chrome.
@@ -286,16 +299,22 @@ private struct DeveloperConsoleContent: View {
                 .frame(width: 0, height: 0)
                 .opacity(0)
                 .accessibilityHidden(true)
-                DeveloperPanelIcon(symbol: "eye", title: "Create live expression") {
+                Button {
                     store.liveExpressions.append(ConsoleLiveExpression(expression: ""))
+                } label: {
+                    DeveloperPanelIcon(symbol: "eye", title: "Create live expression")
                 }
+                .buttonStyle(.plain)
                 Divider().frame(height: 14)
                 HStack(spacing: DeveloperToolsStyle.controlSpacing) {
                     Image(systemName: "line.3.horizontal.decrease").foregroundStyle(.secondary)
                     TextField("Filter", text: $store.filter).textFieldStyle(.plain)
                         .help("e.g. /event\\d/ -cdn url:a.com")
                     if !store.filter.isEmpty {
-                        DeveloperPanelIcon(symbol: "xmark.circle.fill", title: "Clear filter", size: 16) { store.filter = "" }
+                        Button { store.filter = "" } label: {
+                            DeveloperPanelIcon(symbol: "xmark.circle.fill", title: "Clear filter", size: 16)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
                 .developerToolsField()
@@ -306,9 +325,12 @@ private struct DeveloperConsoleContent: View {
                 if hidden > 0 {
                     Text("\(hidden) hidden").foregroundStyle(.secondary).lineLimit(1).fixedSize()
                 }
-                DeveloperPanelIcon(symbol: "gearshape", title: "Console settings", active: store.showsSettings) {
+                Button {
                     store.showsSettings.toggle()
+                } label: {
+                    DeveloperPanelIcon(symbol: "gearshape", title: "Console settings", active: store.showsSettings)
                 }
+                .buttonStyle(.plain)
             }
             .padding(.horizontal, DeveloperToolsStyle.gutter)
             .frame(height: DeveloperToolsStyle.toolbarHeight)
@@ -474,9 +496,13 @@ private struct ConsoleLiveExpressionsView: View {
                             .font(DeveloperToolsStyle.code)
                             .focused($focused, equals: item.id)
                             .accessibilityLabel("Live expression editor")
-                        DeveloperPanelIcon(symbol: "xmark", title: "Remove expression: " + item.expression, size: 16) {
+                        Button {
                             store.liveExpressions.removeAll { $0.id == item.id }
+                        } label: {
+                            DeveloperPanelIcon(symbol: "xmark",
+                                title: "Remove expression: " + item.expression, size: 16)
                         }
+                        .buttonStyle(.plain)
                     }
                     Text(item.failed || item.result == nil ? "not available" : item.result ?? "")
                         .font(DeveloperToolsStyle.code)

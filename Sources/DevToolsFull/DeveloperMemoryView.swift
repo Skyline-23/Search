@@ -95,24 +95,38 @@ struct DeveloperMemoryView: View {
     private var toolbar: some View {
         VStack(spacing: 0) {
             HStack(spacing: DeveloperToolsStyle.controlSpacing) {
-                DeveloperPanelIcon(symbol: memory.recordingAllocations ? "stop.circle" : "record.circle",
-                                   title: recordingTitle,
-                                   active: memory.progress != nil || memory.recordingAllocations, action: record)
-                    .disabled(memory.progress != nil || !session.ready)
-                    .accessibilityIdentifier("developer-memory-snapshot")
-                DeveloperPanelIcon(symbol: "nosign", title: "Clear all profiles") { memory.clear() }
-                    .disabled(memory.snapshots.isEmpty || memory.progress != nil || memory.recordingAllocations)
-                DeveloperPanelIcon(symbol: "trash", title: "Collect garbage") { memory.collectGarbage() }
-                    .disabled(!session.ready)
-                    .accessibilityIdentifier("developer-memory-gc")
-                DeveloperPanelIcon(symbol: "arrow.up.to.line", title: "Load profile…") {
-                    DeveloperMemoryFiles.load(into: memory)
+                Button(action: record) {
+                    DeveloperPanelIcon(symbol: memory.recordingAllocations ? "stop.circle" : "record.circle",
+                        title: recordingTitle, active: memory.progress != nil || memory.recordingAllocations)
                 }
+                .buttonStyle(.plain)
+                .disabled(memory.progress != nil || !session.ready)
+                    .accessibilityIdentifier("developer-memory-snapshot")
+                Button { memory.clear() } label: {
+                    DeveloperPanelIcon(symbol: "nosign", title: "Clear all profiles")
+                }
+                .buttonStyle(.plain)
+                .disabled(memory.snapshots.isEmpty || memory.progress != nil || memory.recordingAllocations)
+                Button { memory.collectGarbage() } label: {
+                    DeveloperPanelIcon(symbol: "trash", title: "Collect garbage")
+                }
+                .buttonStyle(.plain)
+                .disabled(!session.ready)
+                    .accessibilityIdentifier("developer-memory-gc")
+                Button {
+                    DeveloperMemoryFiles.load(into: memory)
+                } label: {
+                    DeveloperPanelIcon(symbol: "arrow.up.to.line", title: "Load profile…")
+                }
+                .buttonStyle(.plain)
                 .disabled(memory.progress != nil)
                 .accessibilityIdentifier("developer-memory-load")
-                DeveloperPanelIcon(symbol: "arrow.down.to.line", title: "Save profile…") {
+                Button {
                     if let entry = memory.selectedEntry { DeveloperMemoryFiles.save(entry, from: memory) }
+                } label: {
+                    DeveloperPanelIcon(symbol: "arrow.down.to.line", title: "Save profile…")
                 }
+                .buttonStyle(.plain)
                 .disabled(memory.selectedEntry?.canSave != true)
                 .accessibilityIdentifier("developer-memory-save")
                 Picker("Profile type", selection: $profile) {
@@ -367,23 +381,19 @@ private enum DeveloperHeapTable {
 
     /// A sortable header cell: the column's name and, when it's the one
     /// sorted by, which way.
-    @MainActor static func header(_ title: String, width: CGFloat?, sorted: Bool, ascending: Bool,
-                       action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 3) {
-                if width != nil { Spacer(minLength: 0) }
-                Text(title).lineLimit(1)
-                if sorted {
-                    Image(systemName: ascending ? "chevron.up" : "chevron.down").font(.system(size: 8, weight: .semibold))
-                }
-                if width == nil { Spacer(minLength: 0) }
+    @MainActor static func header(_ title: String, width: CGFloat?, sorted: Bool, ascending: Bool) -> some View {
+        HStack(spacing: 3) {
+            if width != nil { Spacer(minLength: 0) }
+            Text(title).lineLimit(1)
+            if sorted {
+                Image(systemName: ascending ? "chevron.up" : "chevron.down").font(.system(size: 8, weight: .semibold))
             }
-            .frame(width: width)
-            .frame(maxWidth: width == nil ? .infinity : nil)
-            .frame(height: DeveloperToolsStyle.rowHeight)
-            .contentShape(Rectangle())
+            if width == nil { Spacer(minLength: 0) }
         }
-        .buttonStyle(.plain)
+        .frame(width: width)
+        .frame(maxWidth: width == nil ? .infinity : nil)
+        .frame(height: DeveloperToolsStyle.rowHeight)
+        .contentShape(Rectangle())
         .foregroundStyle(sorted ? Palette.ink : .secondary)
     }
 }
@@ -580,9 +590,12 @@ private struct DeveloperHeapSummary: View {
     }
 
     private func column(_ title: String, _ width: CGFloat?, _ column: DeveloperHeapSort.Column) -> some View {
-        DeveloperHeapTable.header(title, width: width, sorted: sort.column == column, ascending: sort.ascending) {
+        Button {
             sort.toggle(column)
+        } label: {
+            DeveloperHeapTable.header(title, width: width, sorted: sort.column == column, ascending: sort.ascending)
         }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder private func line(_ row: Row) -> some View {
@@ -727,7 +740,7 @@ private struct DeveloperHeapDetachedView: View {
     }
 
     private func heading(_ title: String, _ width: CGFloat?) -> some View {
-        DeveloperHeapTable.header(title, width: width, sorted: false, ascending: false) {}
+        DeveloperHeapTable.header(title, width: width, sorted: false, ascending: false)
     }
 
     @ViewBuilder private func line(_ row: Row) -> some View {
@@ -872,7 +885,7 @@ private struct DeveloperHeapContainment: View {
     }
 
     private func heading(_ title: String, _ width: CGFloat?) -> some View {
-        DeveloperHeapTable.header(title, width: width, sorted: false, ascending: false) {}
+        DeveloperHeapTable.header(title, width: width, sorted: false, ascending: false)
     }
 
     @ViewBuilder private func line(_ row: DeveloperHeapRetainerRow) -> some View {
@@ -1191,9 +1204,12 @@ private struct DeveloperHeapComparison: View {
     }
 
     private func column(_ title: String, _ width: CGFloat?, _ column: DeveloperHeapDeltaSort.Column) -> some View {
-        DeveloperHeapTable.header(title, width: width, sorted: sort.column == column, ascending: sort.ascending) {
+        Button {
             sort.toggle(column)
+        } label: {
+            DeveloperHeapTable.header(title, width: width, sorted: sort.column == column, ascending: sort.ascending)
         }
+        .buttonStyle(.plain)
     }
 
     private func cell(_ text: String, _ width: CGFloat) -> some View {

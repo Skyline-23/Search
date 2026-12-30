@@ -624,7 +624,8 @@ struct DeveloperSourcePane: View {
             }
             .controlSize(.small).fixedSize()
             Spacer(minLength: 0)
-            closeButton { workspace.dismissReloadNote(url) }
+            Button { workspace.dismissReloadNote(url) } label: { closeLabel }
+                .buttonStyle(.plain)
         }
         .modifier(SourceInfobarStyle())
         .accessibilityElement(children: .contain)
@@ -644,17 +645,16 @@ struct DeveloperSourcePane: View {
                     .help("Pretty-print this minified file")
             }
             Spacer(minLength: 0)
-            closeButton { document.dismissOffer() }
+            Button { document.dismissOffer() } label: { closeLabel }
+                .buttonStyle(.plain)
         }
         .modifier(SourceInfobarStyle())
     }
 
     /// An infobar's ✕.
-    private func closeButton(_ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: "xmark").font(.system(size: 9, weight: .semibold))
-        }
-        .buttonStyle(.plain).foregroundStyle(.secondary).help("Close")
+    private var closeLabel: some View {
+        Image(systemName: "xmark").font(.system(size: 9, weight: .semibold))
+            .foregroundStyle(.secondary).help("Close")
     }
 
     /// Chrome's: "Line 3, Column 7", or "12 characters selected", or

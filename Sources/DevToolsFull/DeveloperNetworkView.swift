@@ -389,22 +389,31 @@ private struct DeveloperNetworkPanel: View {
         let shown = DeveloperNetworkToolbar.shown(width: width, conditionLabel: conditionLabel)
         let hidden = DeveloperNetworkToolbar.Item.allCases.filter { !shown.contains($0) }
         return HStack(spacing: DeveloperToolsStyle.controlSpacing) {
-            icon(session.recordNetwork ? "record.circle.fill" : "record.circle",
-                 session.recordNetwork ? "Stop recording network log (⌘E)" : "Record network log (⌘E)",
-                 color: session.recordNetwork ? .red : .secondary) { session.recordNetwork.toggle() }
-                .keyboardShortcut("e", modifiers: .command)
-            icon("nosign", "Clear network log", action: clear)
-            toolbarRule
-            icon("magnifyingglass", "Search (⌘F)", color: options.searchShown ? DeveloperToolsStyle.tint : .secondary) {
-                options.searchShown.toggle()
+            Button { session.recordNetwork.toggle() } label: {
+                iconLabel(session.recordNetwork ? "record.circle.fill" : "record.circle",
+                    session.recordNetwork ? "Stop recording network log (⌘E)" : "Record network log (⌘E)",
+                    color: session.recordNetwork ? .red : .secondary)
             }
+            .buttonStyle(.plain)
+            .keyboardShortcut("e", modifiers: .command)
+            Button(action: clear) { iconLabel("nosign", "Clear network log") }
+                .buttonStyle(.plain)
+            toolbarRule
+            Button {
+                options.searchShown.toggle()
+            } label: {
+                iconLabel("magnifyingglass", "Search (⌘F)",
+                    color: options.searchShown ? DeveloperToolsStyle.tint : .secondary)
+            }
+            .buttonStyle(.plain)
             .background {
                 // ⌘F opens the search pane, or gives its field the keyboard
                 // when it is open; it never closes it, as in Chrome.
                 Button("", action: openSearch).keyboardShortcut("f", modifiers: .command)
                     .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
             }
-            icon("arrow.clockwise", "Reload inspected page", action: session.reload)
+            Button(action: session.reload) { iconLabel("arrow.clockwise", "Reload inspected page") }
+                .buttonStyle(.plain)
             ForEach(shown, id: \.self) { item in
                 switch item {
                 case .keepLog:
@@ -417,10 +426,14 @@ private struct DeveloperNetworkPanel: View {
                 case .files:
                     HStack(spacing: DeveloperToolsStyle.controlSpacing) {
                         toolbarRule
-                        icon("square.and.arrow.down", "Import HAR file…", action: importHAR)
-                        icon("square.and.arrow.up", "Export HAR (sanitized)…") {
+                        Button(action: importHAR) { iconLabel("square.and.arrow.down", "Import HAR file…") }
+                            .buttonStyle(.plain)
+                        Button {
                             tools.exportHAR(rows, sanitize: true, host: session.host)
+                        } label: {
+                            iconLabel("square.and.arrow.up", "Export HAR (sanitized)…")
                         }
+                        .buttonStyle(.plain)
                         .contextMenu {
                             Button("Export HAR (sanitized)…") { tools.exportHAR(rows, sanitize: true, host: session.host) }
                             Button("Export HAR (with sensitive data)…") { tools.exportHAR(rows, sanitize: false, host: session.host) }
@@ -436,9 +449,12 @@ private struct DeveloperNetworkPanel: View {
             }
             Spacer(minLength: 0)
             if !hidden.isEmpty { overflowMenu(hidden, rows: rows) }
-            icon("gearshape", "Network settings",
-                 color: options.settingsShown ? DeveloperToolsStyle.tint : .secondary) { options.settingsShown.toggle() }
-                .accessibilityIdentifier("developer-network-settings")
+            Button { options.settingsShown.toggle() } label: {
+                iconLabel("gearshape", "Network settings",
+                    color: options.settingsShown ? DeveloperToolsStyle.tint : .secondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("developer-network-settings")
         }
         .padding(.horizontal, DeveloperToolsStyle.gutter)
         .frame(maxWidth: .infinity, minHeight: DeveloperToolsStyle.toolbarHeight,
@@ -491,10 +507,13 @@ private struct DeveloperNetworkPanel: View {
     }
 
     private var blockingIcon: some View {
-        icon("hand.raised", "Request conditions",
-             color: options.blockingShown || tools.blockingActive ? DeveloperToolsStyle.tint : .secondary) {
+        Button {
             options.blockingShown.toggle()
+        } label: {
+            iconLabel("hand.raised", "Request conditions",
+                color: options.blockingShown || tools.blockingActive ? DeveloperToolsStyle.tint : .secondary)
         }
+        .buttonStyle(.plain)
     }
 
     private var toolbarRule: some View {
@@ -625,7 +644,10 @@ private struct DeveloperNetworkPanel: View {
                 Image(systemName: "line.3.horizontal.decrease").foregroundStyle(.secondary)
                 DeveloperNetworkFilterField(query: $options.query, requests: session.requests, extras: tools.extras)
                 if !options.query.isEmpty {
-                    icon("xmark.circle.fill", "Clear request filter") { options.query = "" }
+                    Button { options.query = "" } label: {
+                        iconLabel("xmark.circle.fill", "Clear request filter")
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, DeveloperToolsStyle.gutter)
@@ -640,11 +662,15 @@ private struct DeveloperNetworkPanel: View {
         }
         let chips = ScrollView(.horizontal) {
             HStack(spacing: 1) {
-                chip("All", active: options.kinds.isEmpty) { options.kinds.removeAll() }
+                Button { options.kinds.removeAll() } label: { chipLabel("All", active: options.kinds.isEmpty) }
+                    .buttonStyle(.plain)
                 Rectangle().fill(DeveloperToolsStyle.rule.opacity(0.55)).frame(width: 1, height: 12)
                     .padding(.horizontal, 3)
                 ForEach(DeveloperRequestKind.allCases) { kind in
-                    chip(kind.rawValue, active: options.kinds.contains(kind)) { select(kind) }
+                    Button { select(kind) } label: {
+                        chipLabel(kind.rawValue, active: options.kinds.contains(kind))
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             .frame(height: DeveloperToolsStyle.toolbarHeight)
@@ -712,19 +738,16 @@ private struct DeveloperNetworkPanel: View {
         }
     }
 
-    private func chip(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 10.5, weight: active ? .semibold : .medium))
-                .foregroundStyle(active ? Palette.ink : Color.secondary)
-                .fixedSize()
-                .padding(.horizontal, 6)
-                .frame(height: DeveloperToolsStyle.controlHeight - 4)
-                .background(active ? DeveloperToolsStyle.selected : .clear,
-                            in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+    private func chipLabel(_ title: String, active: Bool) -> some View {
+        Text(title)
+            .font(.system(size: 10.5, weight: active ? .semibold : .medium))
+            .foregroundStyle(active ? Palette.ink : Color.secondary)
+            .fixedSize()
+            .padding(.horizontal, 6)
+            .frame(height: DeveloperToolsStyle.controlHeight - 4)
+            .background(active ? DeveloperToolsStyle.selected : .clear,
+                        in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius))
+            .contentShape(Rectangle())
         .accessibilityAddTraits(active ? .isSelected : [])
         .help(title == "All" ? "Show all requests" : title + " (⌘-click to combine types)")
     }
@@ -1381,15 +1404,11 @@ private struct DeveloperNetworkPanel: View {
 
     static func seconds(_ milliseconds: Double) -> String { DeveloperFormat.seconds(milliseconds) }
 
-    private func icon(_ symbol: String, _ label: String, color: Color = .secondary,
-                      action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 12, weight: .medium))
-                .foregroundStyle(color)
-                .frame(width: DeveloperToolsStyle.controlHeight, height: DeveloperToolsStyle.controlHeight)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+    private func iconLabel(_ symbol: String, _ label: String, color: Color = .secondary) -> some View {
+        Image(systemName: symbol).font(.system(size: 12, weight: .medium))
+            .foregroundStyle(color)
+            .frame(width: DeveloperToolsStyle.controlHeight, height: DeveloperToolsStyle.controlHeight)
+            .contentShape(Rectangle())
         .help(label)
         .accessibilityLabel(label)
     }

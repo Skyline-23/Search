@@ -255,7 +255,10 @@ struct DeveloperSourcesSearchView: View {
                 HStack(spacing: DeveloperToolsStyle.controlSpacing) {
                     Text("Search").fontWeight(.semibold)
                     Spacer(minLength: 0)
-                    DeveloperPanelIcon(symbol: "xmark", title: "Close Search", size: 18, action: onClose)
+                    Button(action: onClose) {
+                        DeveloperPanelIcon(symbol: "xmark", title: "Close Search", size: 18)
+                    }
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, DeveloperToolsStyle.gutter).frame(height: DeveloperToolsStyle.toolbarHeight - 4)
                 .background(DeveloperToolsStyle.chrome)
@@ -287,8 +290,12 @@ struct DeveloperSourcesSearchView: View {
             option("Aa", "Match case", isOn: $model.matchCase)
             option(".*", "Use regular expression", isOn: $model.regex)
             Divider().frame(height: 14)
-            DeveloperPanelIcon(symbol: "arrow.clockwise", title: "Refresh", size: 20) { model.refresh() }
-            DeveloperPanelIcon(symbol: "nosign", title: "Clear", size: 20) { model.clear() }
+            Button { model.refresh() } label: {
+                DeveloperPanelIcon(symbol: "arrow.clockwise", title: "Refresh", size: 20)
+            }
+            .buttonStyle(.plain)
+            Button { model.clear() } label: { DeveloperPanelIcon(symbol: "nosign", title: "Clear", size: 20) }
+                .buttonStyle(.plain)
         }
         .padding(.horizontal, DeveloperToolsStyle.gutter).frame(height: DeveloperToolsStyle.toolbarHeight)
         .background(DeveloperToolsStyle.chrome)

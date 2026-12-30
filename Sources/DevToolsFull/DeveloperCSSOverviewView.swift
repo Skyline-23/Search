@@ -69,8 +69,11 @@ struct DeveloperCSSOverviewView: View {
             Button("Capture overview") { detail = nil; model.capture() }
                 .controlSize(.small)
                 .disabled(!session.ready || model.capturing)
-            DeveloperPanelIcon(symbol: "nosign", title: "Clear overview") { detail = nil; model.clear() }
-                .disabled(model.report == nil)
+            Button { detail = nil; model.clear() } label: {
+                DeveloperPanelIcon(symbol: "nosign", title: "Clear overview")
+            }
+            .buttonStyle(.plain)
+            .disabled(model.report == nil)
             if model.capturing { ProgressView().controlSize(.mini) }
             if model.stale {
                 Text("The page has changed since this capture.").foregroundStyle(.secondary)
@@ -397,7 +400,8 @@ private struct DeveloperCSSOverviewElements: View {
             HStack(spacing: DeveloperToolsStyle.controlSpacing) {
                 Text(detail.title).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
-                DeveloperPanelIcon(symbol: "xmark", title: "Close", action: close)
+                Button(action: close) { DeveloperPanelIcon(symbol: "xmark", title: "Close") }
+                    .buttonStyle(.plain)
             }
             .padding(.horizontal, DeveloperToolsStyle.gutter)
             .frame(height: DeveloperToolsStyle.toolbarHeight)

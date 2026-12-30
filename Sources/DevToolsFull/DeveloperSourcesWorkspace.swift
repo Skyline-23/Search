@@ -645,7 +645,10 @@ struct DeveloperWorkspaceNavigator: View {
                         .buttonStyle(.link)
                         .help("Add folder to workspace")
                     Spacer(minLength: 0)
-                    DeveloperPanelIcon(symbol: "arrow.clockwise", title: "Refresh", size: 18) { workspace.rescan() }
+                    Button { workspace.rescan() } label: {
+                        DeveloperPanelIcon(symbol: "arrow.clockwise", title: "Refresh", size: 18)
+                    }
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, DeveloperToolsStyle.gutter).frame(height: DeveloperToolsStyle.rowHeight + 4)
                 Divider()

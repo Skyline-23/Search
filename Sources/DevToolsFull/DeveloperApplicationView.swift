@@ -285,19 +285,26 @@ struct DeveloperApplicationView: View {
     private var actions: some View {
         let section = query.section
         if section == .local || section == .session || section == .cookies {
-            actionIcon("plus", section == .cookies ? "Add cookie" : "Add item") {
+            Button {
                 editingItem = ItemEdit(cookie: section == .cookies, previous: nil, key: "")
+            } label: {
+                actionLabel("plus", section == .cookies ? "Add cookie" : "Add item")
             }
+            .buttonStyle(.plain)
             .disabled(current == nil || working || (section == .cookies && !cookiesWritable))
         }
         if let data = current, data.deletable || data.container != nil {
             if data.deletable {
-                actionIcon("xmark", "Delete selected") { deleteSelected() }
+                Button { deleteSelected() } label: { actionLabel("xmark", "Delete selected") }
+                    .buttonStyle(.plain)
                     .disabled(selectedItem == nil || working)
             }
             if let clear = clearAction(data) {
-                actionIcon(clear.icon, clear.title) { perform(clear.items, deletingContainer: clear.deletingContainer) }
-                    .disabled(clear.items.isEmpty || working)
+                Button { perform(clear.items, deletingContainer: clear.deletingContainer) } label: {
+                    actionLabel(clear.icon, clear.title)
+                }
+                .buttonStyle(.plain)
+                .disabled(clear.items.isEmpty || working)
             }
         }
     }
@@ -322,14 +329,11 @@ struct DeveloperApplicationView: View {
         }
     }
 
-    private func actionIcon(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .foregroundStyle(.secondary)
-                .frame(width: DeveloperToolsStyle.controlHeight, height: DeveloperToolsStyle.controlHeight)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+    private func actionLabel(_ symbol: String, _ title: String) -> some View {
+        Image(systemName: symbol)
+            .foregroundStyle(.secondary)
+            .frame(width: DeveloperToolsStyle.controlHeight, height: DeveloperToolsStyle.controlHeight)
+            .contentShape(Rectangle())
         .help(title)
         .accessibilityLabel(title)
     }
@@ -389,12 +393,18 @@ struct DeveloperApplicationView: View {
         let last = data.skip + data.rows.count
         let total = data.total.map { " of \($0)" } ?? ""
         return HStack(spacing: DeveloperToolsStyle.controlSpacing) {
-            actionIcon("chevron.left", "Show previous page") {
+            Button {
                 query.skip = max(0, query.skip - DeveloperApplicationQuery.pageSize)
+            } label: {
+                actionLabel("chevron.left", "Show previous page")
             }
+            .buttonStyle(.plain)
             .disabled(data.skip == 0)
-            actionIcon("chevron.right", "Show next page") { query.skip += DeveloperApplicationQuery.pageSize }
-                .disabled(!data.hasMore)
+            Button { query.skip += DeveloperApplicationQuery.pageSize } label: {
+                actionLabel("chevron.right", "Show next page")
+            }
+            .buttonStyle(.plain)
+            .disabled(!data.hasMore)
             Text("Entries \(first)–\(last)\(total)").foregroundStyle(.secondary).monospacedDigit()
             Spacer(minLength: 0)
         }

@@ -33,7 +33,10 @@ struct DeveloperStylesPane: View {
                 TextField("Filter", text: $filter).developerToolsField()
                 toggle(":hov", .states, help: "Toggle element state", active: !(session.forcedStates[node]?.isEmpty ?? true))
                 toggle(".cls", .classes, help: "Element classes", active: false)
-                DeveloperPanelIcon(symbol: "plus", title: "New Style Rule") { session.addRule(for: node) }
+                Button { session.addRule(for: node) } label: {
+                    DeveloperPanelIcon(symbol: "plus", title: "New Style Rule")
+                }
+                .buttonStyle(.plain)
             }
             .padding(.horizontal, DeveloperToolsStyle.gutter).frame(height: DeveloperToolsStyle.toolbarHeight)
             .background(DeveloperToolsStyle.chrome)
@@ -144,7 +147,8 @@ struct DeveloperStylesPane: View {
                 .background(pane == value ? DeveloperToolsStyle.selected : .clear,
                             in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius))
         }
-        .buttonStyle(.plain).help(help).accessibilityLabel(help)
+        .buttonStyle(.plain)
+        .help(help).accessibilityLabel(help)
     }
 
     /// Chromium's ElementStatePaneWidget: the page-focus checkbox, the
@@ -653,9 +657,12 @@ struct DeveloperLayoutPane: View {
                     ), supportsOpacity: false)
                     .labelsHidden()
                     .help("Choose the overlay color for this element")
-                    DeveloperPanelIcon(symbol: "scope", title: "Show element in the Elements panel") {
+                    Button {
                         session.selectNode(container.id)
+                    } label: {
+                        DeveloperPanelIcon(symbol: "scope", title: "Show element in the Elements panel")
                     }
+                    .buttonStyle(.plain)
                 }
                 .onHover { session.highlightNode($0 ? container.id : nil) }
             }

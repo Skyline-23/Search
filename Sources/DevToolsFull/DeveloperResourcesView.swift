@@ -40,7 +40,8 @@ struct DeveloperResourcesView: View {
                 .developerToolsField()
                 .frame(maxWidth: 320)
             Spacer(minLength: 0)
-            DeveloperPanelIcon(symbol: "nosign", title: "Clear") { log.removeAll() }
+            Button { log.removeAll() } label: { DeveloperPanelIcon(symbol: "nosign", title: "Clear") }
+                .buttonStyle(.plain)
                 .disabled(log.list.records.isEmpty)
         }
         .padding(.horizontal, DeveloperToolsStyle.gutter)

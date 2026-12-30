@@ -537,8 +537,14 @@ struct DeveloperOverridesNavigator: View {
                 HStack(spacing: DeveloperToolsStyle.controlSpacing) {
                     Toggle("Enable Local Overrides", isOn: $overrides.enabled).toggleStyle(.developerCheckbox)
                     Spacer(minLength: 0)
-                    DeveloperPanelIcon(symbol: "arrow.clockwise", title: "Refresh", size: 18) { overrides.scan() }
-                    DeveloperPanelIcon(symbol: "nosign", title: "Clear configuration", size: 18) { overrides.clearConfiguration() }
+                    Button { overrides.scan() } label: {
+                        DeveloperPanelIcon(symbol: "arrow.clockwise", title: "Refresh", size: 18)
+                    }
+                    .buttonStyle(.plain)
+                    Button { overrides.clearConfiguration() } label: {
+                        DeveloperPanelIcon(symbol: "nosign", title: "Clear configuration", size: 18)
+                    }
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, DeveloperToolsStyle.gutter).frame(height: DeveloperToolsStyle.rowHeight + 4)
                 Divider()

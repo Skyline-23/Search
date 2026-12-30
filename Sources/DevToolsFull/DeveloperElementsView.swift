@@ -309,27 +309,45 @@ struct DeveloperDOMTreeView: View {
 
     private var toolbar: some View {
         HStack(spacing: DeveloperToolsStyle.controlSpacing) {
-            DeveloperPanelIcon(symbol: "arrow.clockwise", title: "Refresh DOM tree", action: session.refresh)
-            DeveloperPanelIcon(symbol: "magnifyingglass", title: "Search (⌘F)", active: searching) {
+            Button(action: session.refresh) {
+                DeveloperPanelIcon(symbol: "arrow.clockwise", title: "Refresh DOM tree")
+            }
+            .buttonStyle(.plain)
+            Button {
                 if searching { closeSearch() } else { openSearch() }
+            } label: {
+                DeveloperPanelIcon(symbol: "magnifyingglass", title: "Search (⌘F)", active: searching)
             }
-            DeveloperPanelIcon(symbol: "arrow.uturn.backward", title: "Undo (⌘Z)", action: session.undo)
-            DeveloperPanelIcon(symbol: "arrow.uturn.forward", title: "Redo (⇧⌘Z)", action: session.redo)
-            DeveloperPanelIcon(symbol: "arrow.turn.down.left",
-                               title: wrapLines ? "Don’t wrap lines" : "Wrap lines", active: wrapLines) {
+            .buttonStyle(.plain)
+            Button(action: session.undo) {
+                DeveloperPanelIcon(symbol: "arrow.uturn.backward", title: "Undo (⌘Z)")
+            }
+            .buttonStyle(.plain)
+            Button(action: session.redo) {
+                DeveloperPanelIcon(symbol: "arrow.uturn.forward", title: "Redo (⇧⌘Z)")
+            }
+            .buttonStyle(.plain)
+            Button {
                 wrapLines.toggle()
+            } label: {
+                DeveloperPanelIcon(symbol: "arrow.turn.down.left",
+                    title: wrapLines ? "Don’t wrap lines" : "Wrap lines", active: wrapLines)
             }
+            .buttonStyle(.plain)
             .accessibilityIdentifier("developer-elements-wrap")
             .accessibilityValue(wrapLines ? "On" : "Off")
             Spacer(minLength: 0)
             // Chrome's toggle above the tree: the page's accessibility
             // tree in the DOM tree's place, and back.
-            DeveloperPanelIcon(symbol: "accessibility",
-                               title: accessibilityTree ? "Switch to DOM tree view" : "Switch to accessibility tree view",
-                               active: accessibilityTree) {
+            Button {
                 if searching { closeSearch() }
                 accessibilityTree.toggle()
+            } label: {
+                DeveloperPanelIcon(symbol: "accessibility",
+                    title: accessibilityTree ? "Switch to DOM tree view" : "Switch to accessibility tree view",
+                    active: accessibilityTree)
             }
+            .buttonStyle(.plain)
             .accessibilityIdentifier("developer-elements-accessibility-tree")
         }
         .padding(.horizontal, DeveloperToolsStyle.gutter).frame(height: DeveloperToolsStyle.toolbarHeight)
@@ -370,8 +388,12 @@ struct DeveloperDOMTreeView: View {
                 .accessibilityIdentifier("developer-dom-search")
             Text(searchedFor.isEmpty ? "" : matches.isEmpty ? "0 results" : "\(match + 1) of \(matches.count)")
                 .foregroundStyle(.secondary).monospacedDigit().fixedSize()
-            DeveloperPanelIcon(symbol: "chevron.up", title: "Search previous (⇧⌘G)", action: { step(-1) })
-            DeveloperPanelIcon(symbol: "chevron.down", title: "Search next (⌘G)", action: { step(1) })
+            Button { step(-1) } label: {
+                DeveloperPanelIcon(symbol: "chevron.up", title: "Search previous (⇧⌘G)")
+            }
+            .buttonStyle(.plain)
+            Button { step(1) } label: { DeveloperPanelIcon(symbol: "chevron.down", title: "Search next (⌘G)") }
+                .buttonStyle(.plain)
             Button("Cancel") { closeSearch() }.buttonStyle(.borderless)
         }
         .padding(.horizontal, DeveloperToolsStyle.gutter).frame(height: DeveloperToolsStyle.toolbarHeight)
@@ -575,11 +597,13 @@ struct DeveloperDOMTreeView: View {
     private func nodeDisclosure(_ row: Row) -> some View {
         if row.expandable {
             let open: Bool = session.expanded.contains(row.id)
-            DeveloperPanelIcon(symbol: open ? "chevron.down" : "chevron.right",
-                               title: open ? "Collapse node" : "Expand node",
-                               size: Self.rowHeight) {
+            Button {
                 toggle(row.node)
+            } label: {
+                DeveloperPanelIcon(symbol: open ? "chevron.down" : "chevron.right",
+                    title: open ? "Collapse node" : "Expand node", size: Self.rowHeight)
             }
+            .buttonStyle(.plain)
             .frame(width: Self.rowHeight)
         } else {
             Color.clear.frame(width: Self.rowHeight, height: Self.rowHeight)
@@ -1130,18 +1154,14 @@ struct DeveloperPanelIcon: View {
     let title: String
     var active = false
     var size = DeveloperToolsStyle.controlHeight
-    let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: size < 20 ? 10 : 12, weight: .medium))
-                .foregroundStyle(active ? Palette.ink : .secondary).frame(width: size, height: size)
-                .background(active ? DeveloperToolsStyle.selected : hovering ? DeveloperToolsStyle.raised : .clear,
-                            in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        Image(systemName: symbol).font(.system(size: size < 20 ? 10 : 12, weight: .medium))
+            .foregroundStyle(active ? Palette.ink : .secondary).frame(width: size, height: size)
+            .background(active ? DeveloperToolsStyle.selected : hovering ? DeveloperToolsStyle.raised : .clear,
+                        in: RoundedRectangle(cornerRadius: DeveloperToolsStyle.controlRadius))
+            .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .help(title)
         .accessibilityLabel(title)

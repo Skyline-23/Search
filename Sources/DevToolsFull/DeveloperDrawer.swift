@@ -40,7 +40,10 @@ struct DeveloperDrawerView: View {
             }
             moreTools
             Spacer(minLength: 0)
-            DeveloperPanelIcon(symbol: "xmark", title: "Close drawer (Esc)") { shell.drawerOpen = false }
+            Button { shell.drawerOpen = false } label: {
+                DeveloperPanelIcon(symbol: "xmark", title: "Close drawer (Esc)")
+            }
+            .buttonStyle(.plain)
         }
         .padding(.horizontal, DeveloperToolsStyle.gutter)
         .frame(height: DeveloperToolsStyle.toolbarHeight)

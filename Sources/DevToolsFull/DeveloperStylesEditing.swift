@@ -1405,7 +1405,10 @@ struct DeveloperEventListenersView: View {
                 .help("Event listeners category")
                 reloading("Framework listeners", \.listenerFramework, help: "Show handlers registered through jQuery and React")
                 Spacer(minLength: 0)
-                DeveloperPanelIcon(symbol: "arrow.clockwise", title: "Refresh event listeners", action: session.loadListeners)
+                Button(action: session.loadListeners) {
+                    DeveloperPanelIcon(symbol: "arrow.clockwise", title: "Refresh event listeners")
+                }
+                .buttonStyle(.plain)
             }
             .font(.system(size: 11))
             .padding(.bottom, 4)

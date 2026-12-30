@@ -134,7 +134,10 @@ struct DeveloperToolsView: View {
                     Image(systemName: "exclamationmark.circle")
                     Text(message).lineLimit(2).textSelection(.enabled)
                     Spacer()
-                    icon("xmark", "Dismiss message") { session.message = nil }
+                    Button { session.message = nil } label: {
+                        DeveloperPanelIcon(symbol: "xmark", title: "Dismiss message")
+                    }
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, DeveloperToolsStyle.gutter).padding(.vertical, 3)
                 .foregroundStyle(.secondary)
@@ -179,24 +182,38 @@ struct DeveloperToolsView: View {
 
     private var header: some View {
         HStack(spacing: DeveloperToolsStyle.controlSpacing) {
-            icon("cursorarrow.rays", session.picking ? "Stop picking an element" : "Select an element in the page to inspect it",
-                 active: session.picking) {
+            Button {
                 session.select(.elements)
                 session.togglePicker()
+            } label: {
+                DeveloperPanelIcon(symbol: "cursorarrow.rays",
+                    title: session.picking ? "Stop picking an element" : "Select an element in the page to inspect it",
+                    active: session.picking)
             }
-            icon("iphone", viewportEnabled ? "Hide device toolbar (⌃⇧⌘M)" : "Toggle device toolbar (⌃⇧⌘M)",
-                 active: viewportEnabled, action: toggleViewport)
+            .buttonStyle(.plain)
+            Button(action: toggleViewport) {
+                DeveloperPanelIcon(symbol: "iphone",
+                    title: viewportEnabled ? "Hide device toolbar (⌃⇧⌘M)" : "Toggle device toolbar (⌃⇧⌘M)",
+                    active: viewportEnabled)
+            }
+            .buttonStyle(.plain)
             Divider().frame(height: 15)
             tabStrip
                 .frame(maxWidth: .infinity, alignment: .leading)
             issueCounters
             DeveloperIssuesBadge(session: session)
-            icon("gearshape", "Settings (F1)") {
+            Button {
                 shell.settingsSection = .preferences
                 shell.settingsShown = true
+            } label: {
+                DeveloperPanelIcon(symbol: "gearshape", title: "Settings (F1)")
             }
+            .buttonStyle(.plain)
             customizeMenu
-            icon("xmark", "Close Developer Tools") { tools.close() }
+            Button { tools.close() } label: {
+                DeveloperPanelIcon(symbol: "xmark", title: "Close Developer Tools")
+            }
+            .buttonStyle(.plain)
         }
         .padding(.horizontal, DeveloperToolsStyle.gutter)
         .frame(height: 30)
@@ -521,23 +538,55 @@ struct DeveloperToolsView: View {
     private var sources: some View {
         VStack(spacing: 0) {
             toolbar {
-                icon("sidebar.left", shell.sourcesNavigatorHidden ? "Show navigator (⇧⌘Y)" : "Hide navigator (⇧⌘Y)",
-                     active: !shell.sourcesNavigatorHidden) { shell.sourcesNavigatorHidden.toggle() }
-                icon("arrow.clockwise", "Refresh loaded sources", action: session.refresh)
+                Button { shell.sourcesNavigatorHidden.toggle() } label: {
+                    DeveloperPanelIcon(symbol: "sidebar.left",
+                        title: shell.sourcesNavigatorHidden ? "Show navigator (⇧⌘Y)" : "Hide navigator (⇧⌘Y)",
+                        active: !shell.sourcesNavigatorHidden)
+                }
+                .buttonStyle(.plain)
+                Button(action: session.refresh) {
+                    DeveloperPanelIcon(symbol: "arrow.clockwise", title: "Refresh loaded sources")
+                }
+                .buttonStyle(.plain)
                 search("Filter sources")
                 Divider().frame(height: 14)
-                icon(session.paused ? "play.fill" : "pause.fill", session.paused ? "Resume script execution (F8, ⌘\\)" : "Pause script execution (F8, ⌘\\)", active: session.paused) {
+                Button {
                     session.debug(session.paused ? "resume" : "pause")
+                } label: {
+                    DeveloperPanelIcon(symbol: session.paused ? "play.fill" : "pause.fill",
+                        title: session.paused ? "Resume script execution (F8, ⌘\\)" : "Pause script execution (F8, ⌘\\)",
+                        active: session.paused)
                 }
-                icon("arrow.turn.down.right", "Step over next function call (F10, ⌘')") { session.debug("stepOver") }.disabled(!session.paused)
-                icon("arrow.down.to.line", "Step into next function call (F11, ⌘;)") { session.debug("stepInto") }.disabled(!session.paused)
-                icon("arrow.up.to.line", "Step out of current function (⇧F11, ⇧⌘;)") { session.debug("stepOut") }.disabled(!session.paused)
-                icon("arrow.right.to.line", "Step (F9)") { session.debug("stepNext") }.disabled(!session.paused)
+                .buttonStyle(.plain)
+                Button { session.debug("stepOver") } label: {
+                    DeveloperPanelIcon(symbol: "arrow.turn.down.right", title: "Step over next function call (F10, ⌘')")
+                }
+                .buttonStyle(.plain)
+                .disabled(!session.paused)
+                Button { session.debug("stepInto") } label: {
+                    DeveloperPanelIcon(symbol: "arrow.down.to.line", title: "Step into next function call (F11, ⌘;)")
+                }
+                .buttonStyle(.plain)
+                .disabled(!session.paused)
+                Button { session.debug("stepOut") } label: {
+                    DeveloperPanelIcon(symbol: "arrow.up.to.line", title: "Step out of current function (⇧F11, ⇧⌘;)")
+                }
+                .buttonStyle(.plain)
+                .disabled(!session.paused)
+                Button { session.debug("stepNext") } label: {
+                    DeveloperPanelIcon(symbol: "arrow.right.to.line", title: "Step (F9)")
+                }
+                .buttonStyle(.plain)
+                .disabled(!session.paused)
                 DeveloperDeactivateBreakpointsButton(debugger: session.debugger)
                 Spacer()
                 if session.paused { Text("Paused").foregroundStyle(DeveloperToolsStyle.tint) }
-                icon("sidebar.right", shell.sourcesDebuggerHidden ? "Show debugger (⇧⌘H)" : "Hide debugger (⇧⌘H)",
-                     active: !shell.sourcesDebuggerHidden) { shell.sourcesDebuggerHidden.toggle() }
+                Button { shell.sourcesDebuggerHidden.toggle() } label: {
+                    DeveloperPanelIcon(symbol: "sidebar.right",
+                        title: shell.sourcesDebuggerHidden ? "Show debugger (⇧⌘H)" : "Hide debugger (⇧⌘H)",
+                        active: !shell.sourcesDebuggerHidden)
+                }
+                .buttonStyle(.plain)
             }
             GeometryReader { space in
                 let wide = space.size.width >= 640
@@ -647,16 +696,11 @@ struct DeveloperToolsView: View {
         }
     }
 
-    private func empty(_ label: String, action: (String, () -> Void)? = nil) -> some View {
+    private func empty(_ label: String) -> some View {
         VStack(spacing: 7) {
             Text(label).foregroundStyle(.secondary)
-            if let (name, perform) = action { Button(name, action: perform) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private func icon(_ image: String, _ label: String, active: Bool = false, action: @escaping () -> Void) -> some View {
-        DeveloperPanelIcon(symbol: image, title: label, active: active, action: action)
     }
 }
 

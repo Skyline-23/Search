@@ -70,10 +70,16 @@ struct DeveloperPerformanceFindBar: View {
         VStack(spacing: 0) {
             HStack(spacing: DeveloperToolsStyle.controlSpacing) {
                 field
-                DeveloperPanelIcon(symbol: "chevron.up", title: "Search previous (⇧Return)") { step(true) }
-                    .disabled(count == 0)
-                DeveloperPanelIcon(symbol: "chevron.down", title: "Search next (Return)") { step(false) }
-                    .disabled(count == 0)
+                Button { step(true) } label: {
+                    DeveloperPanelIcon(symbol: "chevron.up", title: "Search previous (⇧Return)")
+                }
+                .buttonStyle(.plain)
+                .disabled(count == 0)
+                Button { step(false) } label: {
+                    DeveloperPanelIcon(symbol: "chevron.down", title: "Search next (Return)")
+                }
+                .buttonStyle(.plain)
+                .disabled(count == 0)
                 Spacer(minLength: 0)
                 Button("Cancel", action: close)
                     .buttonStyle(.plain)

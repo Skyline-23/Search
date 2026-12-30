@@ -305,34 +305,53 @@ struct DeveloperPerformanceView: View {
     private var toolbar: some View {
         VStack(spacing: 0) {
             HStack(spacing: DeveloperToolsStyle.controlSpacing) {
-                DeveloperPanelIcon(symbol: "sidebar.left", title: showSidebar ? "Collapse sidebar" : "Expand sidebar",
-                                   active: showSidebar) { showSidebar.toggle() }
-                    .disabled(session.recordingTimeline || profile.isEmpty)
+                Button { showSidebar.toggle() } label: {
+                    DeveloperPanelIcon(symbol: "sidebar.left",
+                        title: showSidebar ? "Collapse sidebar" : "Expand sidebar", active: showSidebar)
+                }
+                .buttonStyle(.plain)
+                .disabled(session.recordingTimeline || profile.isEmpty)
                     .accessibilityIdentifier("developer-performance-sidebar-toggle")
                 Divider().frame(height: 16).padding(.horizontal, 2)
-                DeveloperPanelIcon(symbol: session.recordingTimeline ? "stop.circle.fill" : "record.circle",
-                                   title: session.recordingTimeline ? "Stop (⌘E)" : "Record (⌘E)",
-                                   active: session.recordingTimeline) { record() }
-                    .accessibilityIdentifier("developer-performance-record")
-                DeveloperPanelIcon(symbol: "arrow.clockwise", title: "Start profiling and reload page (⇧⌘E)") {
-                    reloadAndRecord()
+                Button { record() } label: {
+                    DeveloperPanelIcon(symbol: session.recordingTimeline ? "stop.circle.fill" : "record.circle",
+                        title: session.recordingTimeline ? "Stop (⌘E)" : "Record (⌘E)",
+                        active: session.recordingTimeline)
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("developer-performance-record")
+                Button {
+                    reloadAndRecord()
+                } label: {
+                    DeveloperPanelIcon(symbol: "arrow.clockwise", title: "Start profiling and reload page (⇧⌘E)")
+                }
+                .buttonStyle(.plain)
                 .disabled(session.recordingTimeline)
                 .accessibilityIdentifier("developer-performance-reload")
-                DeveloperPanelIcon(symbol: "nosign", title: "Clear") { clear() }
+                Button { clear() } label: { DeveloperPanelIcon(symbol: "nosign", title: "Clear") }
+                    .buttonStyle(.plain)
                     .disabled(session.recordingTimeline || profile.isEmpty)
                 Divider().frame(height: 16).padding(.horizontal, 2)
-                DeveloperPanelIcon(symbol: "arrow.up.to.line", title: "Load profile… (⌘O)") { loadProfile() }
-                    .disabled(session.recordingTimeline)
+                Button { loadProfile() } label: {
+                    DeveloperPanelIcon(symbol: "arrow.up.to.line", title: "Load profile… (⌘O)")
+                }
+                .buttonStyle(.plain)
+                .disabled(session.recordingTimeline)
                     .accessibilityIdentifier("developer-performance-load")
-                DeveloperPanelIcon(symbol: "arrow.down.to.line", title: "Save profile… (⌘S)") { saveProfile() }
-                    .disabled(session.recordingTimeline || profile.isEmpty)
+                Button { saveProfile() } label: {
+                    DeveloperPanelIcon(symbol: "arrow.down.to.line", title: "Save profile… (⌘S)")
+                }
+                .buttonStyle(.plain)
+                .disabled(session.recordingTimeline || profile.isEmpty)
                     .accessibilityIdentifier("developer-performance-save")
                 historyAndFind
-                DeveloperPanelIcon(symbol: "text.bubble", title: "Add annotation…") {
+                Button {
                     let event = selected.flatMap { profile.events.indices.contains($0) ? profile.events[$0] : nil }
                     beginAnnotation(event.map { $0.start...$0.end } ?? window.range)
+                } label: {
+                    DeveloperPanelIcon(symbol: "text.bubble", title: "Add annotation…")
                 }
+                .buttonStyle(.plain)
                 .disabled(session.recordingTimeline || profile.isEmpty || session.timelineAnnotations.count >= 256)
                 .accessibilityIdentifier("developer-performance-annotation")
                 Divider().frame(height: 16).padding(.horizontal, 2)
@@ -354,15 +373,23 @@ struct DeveloperPerformanceView: View {
                 if !profile.isEmpty && !session.recordingTimeline {
                     Text("\(DeveloperPerformanceRuler.label(window.lower)) – \(DeveloperPerformanceRuler.label(window.upper))")
                         .font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
-                    DeveloperPanelIcon(symbol: "arrow.up.left.and.arrow.down.right", title: "Show the whole recording") {
+                    Button {
                         window = breadcrumbs.select(0)
+                    } label: {
+                        DeveloperPanelIcon(symbol: "arrow.up.left.and.arrow.down.right",
+                            title: "Show the whole recording")
                     }
+                    .buttonStyle(.plain)
                 }
                 Spacer(minLength: 0)
-                DeveloperPanelIcon(symbol: "gearshape", title: captureSettingsShown ? "Hide capture settings" : "Capture settings",
-                                   active: captureSettingsShown || jsSamplesDisabled || session.throttle != .unrestricted) {
+                Button {
                     captureSettingsShown.toggle()
+                } label: {
+                    DeveloperPanelIcon(symbol: "gearshape",
+                        title: captureSettingsShown ? "Hide capture settings" : "Capture settings",
+                        active: captureSettingsShown || jsSamplesDisabled || session.throttle != .unrestricted)
                 }
+                .buttonStyle(.plain)
                 .accessibilityIdentifier("developer-performance-capture-settings")
             }
             .developerToolbarRow()
@@ -1881,10 +1908,13 @@ private struct DeveloperPerformanceDetails: View, Equatable {
                     option(".*", "Use regular expression", isOn: $regex)
                 }
                 if tab == .bottomUp {
-                    DeveloperPanelIcon(symbol: "sidebar.right",
-                                       title: showHeaviestStack ? "Hide heaviest stack" : "Show heaviest stack",
-                                       active: showHeaviestStack) { showHeaviestStack.toggle() }
-                        .padding(.leading, DeveloperToolsStyle.controlSpacing)
+                    Button { showHeaviestStack.toggle() } label: {
+                        DeveloperPanelIcon(symbol: "sidebar.right",
+                            title: showHeaviestStack ? "Hide heaviest stack" : "Show heaviest stack",
+                            active: showHeaviestStack)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.leading, DeveloperToolsStyle.controlSpacing)
                         .accessibilityIdentifier("developer-performance-heaviest-stack")
                 }
                 if tab == .eventLog {

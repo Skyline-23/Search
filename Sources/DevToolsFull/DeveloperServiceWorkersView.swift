@@ -84,8 +84,8 @@ struct DeveloperServiceWorkersView: View {
                 Text(registration.scope).font(.system(size: 12, weight: .semibold)).textSelection(.enabled)
                     .lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
-                link("Update") { act(.update, registration) }
-                link("Unregister") { act(.unregister, registration) }
+                link("Update", .update, registration)
+                link("Unregister", .unregister, registration)
             }
             if let source = (registration.active ?? registration.waiting ?? registration.installing)?.scriptURL {
                 row("Source") {
@@ -101,7 +101,7 @@ struct DeveloperServiceWorkersView: View {
                     if let waiting = registration.waiting {
                         HStack(spacing: DeveloperToolsStyle.gutter) {
                             status(waiting, text: "waiting to activate")
-                            link("skipWaiting") { act(.skipWaiting, registration) }
+                            link("skipWaiting", .skipWaiting, registration)
                         }
                     }
                     if let installing = registration.installing { status(installing, text: "trying to install") }
@@ -147,8 +147,9 @@ struct DeveloperServiceWorkersView: View {
         }
     }
 
-    private func link(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func link(_ title: String, _ action: DeveloperServiceWorkers.Action,
+                      _ registration: DeveloperWorkerRegistration) -> some View {
+        Button { act(action, registration) } label: {
             Text(title).foregroundStyle(DeveloperToolsStyle.tint).underline()
         }
         .buttonStyle(.plain)

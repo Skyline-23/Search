@@ -174,13 +174,19 @@ struct DeveloperDebuggerSidebar: View {
     // MARK: Watch
 
     @ViewBuilder private var watchActions: some View {
-        DeveloperPanelIcon(symbol: "plus", title: "Add watch expression", size: 18) {
+        Button {
             addingWatch = true
             newWatch = ""
+        } label: {
+            DeveloperPanelIcon(symbol: "plus", title: "Add watch expression", size: 18)
         }
-        DeveloperPanelIcon(symbol: "arrow.clockwise", title: "Refresh watch expressions", size: 18) {
+        .buttonStyle(.plain)
+        Button {
             debugger.refreshWatches()
+        } label: {
+            DeveloperPanelIcon(symbol: "arrow.clockwise", title: "Refresh watch expressions", size: 18)
         }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder private var watchPane: some View {
@@ -578,10 +584,13 @@ struct DeveloperDebuggerSidebar: View {
     // MARK: XHR/fetch
 
     @ViewBuilder private var xhrActions: some View {
-        DeveloperPanelIcon(symbol: "plus", title: "Add XHR/fetch breakpoint", size: 18) {
+        Button {
             addingURL = true
             newURL = ""
+        } label: {
+            DeveloperPanelIcon(symbol: "plus", title: "Add XHR/fetch breakpoint", size: 18)
         }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder private var xhrPane: some View {
@@ -911,7 +920,10 @@ struct DeveloperBreakpointEditor: View {
                     if kind == .regular { save() }
                 }
                 Spacer(minLength: 0)
-                DeveloperPanelIcon(symbol: "xmark", title: "Close edit dialog and save changes", size: 18, action: save)
+                Button(action: save) {
+                    DeveloperPanelIcon(symbol: "xmark", title: "Close edit dialog and save changes", size: 18)
+                }
+                .buttonStyle(.plain)
             }
             DeveloperFocusedField(text: $expression, placeholder: kind.placeholder, commit: save, cancel: { dismissal.send() })
                 .font(DeveloperToolsStyle.code)
@@ -933,10 +945,13 @@ struct DeveloperDeactivateBreakpointsButton: View {
 
     var body: some View {
         let active = debugger.breakpointsActive
-        DeveloperPanelIcon(symbol: active ? "arrowshape.right" : "arrowshape.right.fill",
-                           title: active ? "Deactivate breakpoints (⌘F8)" : "Activate breakpoints (⌘F8)", active: !active) {
+        Button {
             debugger.setBreakpointsActive(!active)
+        } label: {
+            DeveloperPanelIcon(symbol: active ? "arrowshape.right" : "arrowshape.right.fill",
+                title: active ? "Deactivate breakpoints (⌘F8)" : "Activate breakpoints (⌘F8)", active: !active)
         }
+        .buttonStyle(.plain)
     }
 }
 
@@ -982,7 +997,8 @@ private struct DeveloperHoverButton: View {
     @State private var hovering = false
 
     var body: some View {
-        DeveloperPanelIcon(symbol: symbol, title: title, size: 16, action: action)
+        Button(action: action) { DeveloperPanelIcon(symbol: symbol, title: title, size: 16) }
+            .buttonStyle(.plain)
             .opacity(hovering ? 1 : 0.001)
             .onHover { hovering = $0 }
             .padding(.trailing, 4)

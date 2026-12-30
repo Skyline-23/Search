@@ -150,10 +150,13 @@ struct DeveloperAccessibilityTreeView: View {
         let height = DeveloperDOMTreeView.rowHeight
         return HStack(spacing: 1) {
             if row.node.childCount > 0 {
-                DeveloperPanelIcon(symbol: open ? "chevron.down" : "chevron.right",
-                                   title: open ? "Collapse node" : "Expand node", size: height) {
+                Button {
                     tree.toggle(row.id, session)
+                } label: {
+                    DeveloperPanelIcon(symbol: open ? "chevron.down" : "chevron.right",
+                        title: open ? "Collapse node" : "Expand node", size: height)
                 }
+                .buttonStyle(.plain)
                 .frame(width: height)
             } else {
                 Color.clear.frame(width: height, height: height)
