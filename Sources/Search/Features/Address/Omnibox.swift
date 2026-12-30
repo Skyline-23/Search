@@ -17,8 +17,8 @@ struct Omnibox: View {
     /// The field's own height — the 22 of text and 14 of air above and below it
     /// that `field` lays out — so the list can sit below it without being
     /// stacked with it.
-    private static let fieldHeight: CGFloat = 22 + 14 * 2
-    private static let centrePadding: CGFloat = 60
+    private nonisolated static let fieldHeight: CGFloat = 22 + 14 * 2
+    private nonisolated static let centrePadding: CGFloat = 60
 
     @State private var shake: CGFloat = 0
     @State private var refused = false
@@ -84,7 +84,7 @@ struct Omnibox: View {
     }
 
     /// The field and the bottom edge the grid and tiles hang from.
-    static func fieldLayout(in page: CGSize, tuning: HomeTuning?, high: Bool = false)
+    nonisolated static func fieldLayout(in page: CGSize, tuning: HomeTuning?, high: Bool = false)
     -> (width: CGFloat, top: CGFloat?, bottom: CGFloat, scale: CGFloat) {
         let scale = tuning?.fieldSize.scale ?? 1
         let height = fieldHeight * scale
@@ -95,7 +95,7 @@ struct Omnibox: View {
 
     /// The field's width in room that wide: its usual width, or the room
     /// less a margin on either side when that is narrower.
-    static func width(in room: CGFloat, scale: CGFloat = 1) -> CGFloat {
+    nonisolated static func width(in room: CGFloat, scale: CGFloat = 1) -> CGFloat {
         min(Metrics.fieldWidth * scale, max(0, room - 28))
     }
 
@@ -105,7 +105,7 @@ struct Omnibox: View {
     /// threshold moved the field by half a column in a single drag frame.
     /// If there isn't room for the usual width, use the page beside the
     /// column and let `width(in:scale:)` fit it to the remaining room (#2254).
-    static func columnInset(window: CGFloat, column: CGFloat, scale: CGFloat = 1) -> CGFloat {
+    nonisolated static func columnInset(window: CGFloat, column: CGFloat, scale: CGFloat = 1) -> CGFloat {
         guard column > 0 else { return 0 }
         let clear = (window - width(in: window, scale: scale)) / 2 - 14
         return min(column, max(0, 2 * (column - clear)))

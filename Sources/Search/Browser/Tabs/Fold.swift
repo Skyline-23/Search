@@ -609,18 +609,18 @@ struct Fold: View {
     @Environment(\.displayScale) private var displayScale
 
     /// How near the edge the pointer has to be.
-    static let edge: CGFloat = 6
+    nonisolated static let edge: CGFloat = 6
     /// For a column hidden for good, which waits for the pointer to settle
     /// (see dwell): a wider edge to find, as a hand reaches for it (#1279).
     /// A band of 10 points stayed hard to catch for a pointer arriving fast
     /// at the side (a user's report); a press in the band still reaches the
     /// page until the column is out (Browser.covers).
-    static let hiddenEdge: CGFloat = 28
+    nonisolated static let hiddenEdge: CGFloat = 28
     /// With the window's side on its screen's own edge, the pointer stops
     /// there however fast it comes, so only the edge itself brings the
     /// column: the 28-point band came out a few points short of it, over
     /// the back button and whatever else sits near that side (#1901).
-    static let screenEdge: CGFloat = 2
+    nonisolated static let screenEdge: CGFloat = 2
 
     /// The band that brings a column hidden for good out of `window`'s
     /// `right` (or left) side: the edge itself where the screen stops the
@@ -637,7 +637,7 @@ struct Fold: View {
     /// (a probe's, off every one), nothing stops the pointer: the band. Nor
     /// where another display lies beyond the screen's edge: the pointer goes
     /// on to it rather than stopping, and sailed past the 2 points (#1988).
-    static func hiddenZone(window: CGRect, screen: CGRect?, screens: [CGRect], right: Bool, at y: CGFloat) -> CGFloat {
+    nonisolated static func hiddenZone(window: CGRect, screen: CGRect?, screens: [CGRect], right: Bool, at y: CGFloat) -> CGFloat {
         guard let screen else { return hiddenEdge }
         return hiddenZone(againstScreen: againstScreenEdge(window, screen: screen, right: right)
             && !screenBeyond(screen, right: right, at: y, among: screens))
@@ -645,12 +645,12 @@ struct Fold: View {
 
     /// Whether one of `screens` lies just past `screen`'s `right` (or left)
     /// edge at height `y`, where the pointer crosses over to it.
-    static func screenBeyond(_ screen: CGRect, right: Bool, at y: CGFloat, among screens: [CGRect]) -> Bool {
+    nonisolated static func screenBeyond(_ screen: CGRect, right: Bool, at y: CGFloat, among screens: [CGRect]) -> Bool {
         let further = NSPoint(x: right ? screen.maxX + 1 : screen.minX - 1, y: y)
         return screens.contains { $0 != screen && NSMouseInRect(further, $0, false) }
     }
 
-    static func hiddenZone(againstScreen: Bool) -> CGFloat {
+    nonisolated static func hiddenZone(againstScreen: Bool) -> CGFloat {
         againstScreen ? screenEdge : hiddenEdge
     }
     /// The window's very edge, inside that band. A page's own buttons lie
@@ -660,7 +660,7 @@ struct Fold: View {
     /// the click (idea 1308). Off this edge, where the page says it has
     /// something to press (EdgeAsk), the band is the page's: it hears the
     /// pointer, and the column comes only from the edge itself.
-    static let trueEdge: CGFloat = 4
+    nonisolated static let trueEdge: CGFloat = 4
     /// How long the edge waits for the page's answer before leaving the
     /// band to it: a page too busy to say keeps its band, the edge itself
     /// still brings the column.
@@ -670,7 +670,7 @@ struct Fold: View {
     /// `distance` points in from its edge, the page having said `pageHas`
     /// of what lies there (nil: not yet). True to come, false not to,
     /// nil to wait for the page.
-    static func edgeComes(distance: CGFloat, pageHas: Bool?) -> Bool? {
+    nonisolated static func edgeComes(distance: CGFloat, pageHas: Bool?) -> Bool? {
         guard distance >= trueEdge else { return true }
         guard let pageHas else { return nil }
         return !pageHas
@@ -678,7 +678,7 @@ struct Fold: View {
 
     /// How far past the window's edge, on the column's side, the pointer
     /// still counts as on it.
-    static let overshoot: CGFloat = 48
+    nonisolated static let overshoot: CGFloat = 48
     /// How long a column brought out by a pointer flung off the window
     /// through its edge (see flung) waits for the pointer to come back.
     private static let flingHold: TimeInterval = 0.6
@@ -702,7 +702,7 @@ struct Fold: View {
     /// is also the way to the menu bar: its wait starts again for as long
     /// as the pointer is still rising (see rising), so a pointer only
     /// grazing it on the way up doesn't bring it out.
-    static let dwell: TimeInterval = 0.05
+    nonisolated static let dwell: TimeInterval = 0.05
 
     /// Whether the edge brings the column (or the strip) out with these
     /// mouse buttons down: not while the left one is held. The edge is
@@ -710,7 +710,7 @@ struct Fold: View {
     /// text selection, cells, a row, or a page's own sidebar along the same
     /// edge pulled open (Airtable's lies 6 points in) — had the column slide
     /// out over it on the way.
-    static func edgeBrings(pressed buttons: Int) -> Bool { buttons & 1 == 0 }
+    nonisolated static func edgeBrings(pressed buttons: Int) -> Bool { buttons & 1 == 0 }
 
     /// Whether ⌘S's icons-only column is to be open with its titles over
     /// the page (idea 1604), the pointer `distance` in from the window's
@@ -732,7 +732,7 @@ struct Fold: View {
     /// on, where ⌘S alone brings it out. One already out stays watched, so
     /// it still goes once the pointer leaves it. The strip across the top,
     /// and a column hidden until the edge, are watched as before.
-    static func edgeWatched(sidebar: Bool, hides: Bool, staysPut: Bool, peeking: Bool) -> Bool {
+    nonisolated static func edgeWatched(sidebar: Bool, hides: Bool, staysPut: Bool, peeking: Bool) -> Bool {
         !(sidebar && !hides && staysPut && !peeking)
     }
 
@@ -741,7 +741,7 @@ struct Fold: View {
     /// the menu bar rather than come to rest on it. Against the screen's
     /// top, in full screen or a window under the menu bar's own edge, it
     /// can't rise any further, and the wait runs.
-    static func rising(from last: NSPoint?, to point: NSPoint) -> Bool {
+    nonisolated static func rising(from last: NSPoint?, to point: NSPoint) -> Bool {
         guard let last else { return false }
         return point.y > last.y
     }
@@ -752,7 +752,7 @@ struct Fold: View {
     ///
     /// `above`: how much of the screen lies over the window, the camera's
     /// band on a Mac with one, where the menu bar comes down instead.
-    static func menuEdge(_ point: NSPoint, in size: CGSize, above: CGFloat = 0, fullScreen: Bool, key: Bool,
+    nonisolated static func menuEdge(_ point: NSPoint, in size: CGSize, above: CGFloat = 0, fullScreen: Bool, key: Bool,
                          through inset: CGFloat) -> Bool {
         guard fullScreen, key, point.x >= 0, point.x < size.width, point.y <= size.height + above else { return false }
         let down = size.height - point.y
@@ -762,11 +762,11 @@ struct Fold: View {
 
     /// The menu bar over the top of a window: its height, less what of the
     /// screen the window leaves free above it.
-    static func menuOverlap(menuBar: CGFloat, above: CGFloat) -> CGFloat { max(0, menuBar - above) }
+    nonisolated static func menuOverlap(menuBar: CGFloat, above: CGFloat) -> CGFloat { max(0, menuBar - above) }
 
     /// On the desktop, only a window overlapping an auto-hidden menu bar
     /// whose top screen edge was reached drops the folded strip beneath it.
-    static func desktopMenuTrigger(_ point: NSPoint, in size: CGSize, above: CGFloat,
+    nonisolated static func desktopMenuTrigger(_ point: NSPoint, in size: CGSize, above: CGFloat,
                                    autoHiddenMenuBar: Bool, menuBar: CGFloat, key: Bool) -> Bool {
         guard autoHiddenMenuBar, key, menuOverlap(menuBar: menuBar, above: above) > 0,
               point.x >= 0, point.x < size.width else { return false }
@@ -1241,7 +1241,7 @@ struct Fold: View {
         }
     }
 
-    static func frontColumn(sidebar: Bool, key: Bool, main: Bool) -> Bool {
+    nonisolated static func frontColumn(sidebar: Bool, key: Bool, main: Bool) -> Bool {
         sidebar && (key || main)
     }
 
@@ -1252,7 +1252,7 @@ struct Fold: View {
     /// two samples of a fast hand the pointer can go from the page to well
     /// past the edge, and was never seen at the edge or just past it at
     /// all (idea 1144). Zen counts the crossing, and so does this.
-    static func flung(from last: NSPoint?, to point: NSPoint, size: CGSize, right: Bool) -> Bool {
+    nonisolated static func flung(from last: NSPoint?, to point: NSPoint, size: CGSize, right: Bool) -> Bool {
         guard let last, last.x >= 0, last.x < size.width, last.y >= 0, last.y < size.height else { return false }
         let edge = right ? size.width : 0
         let past = right ? point.x - size.width : -point.x
@@ -1271,7 +1271,7 @@ struct Fold: View {
         return againstScreenEdge(window.frame, screen: screen, right: right)
     }
 
-    static func againstScreenEdge(_ window: CGRect, screen: CGRect, right: Bool) -> Bool {
+    nonisolated static func againstScreenEdge(_ window: CGRect, screen: CGRect, right: Bool) -> Bool {
         right ? window.maxX >= screen.maxX - 1 : window.minX <= screen.minX + 1
     }
 

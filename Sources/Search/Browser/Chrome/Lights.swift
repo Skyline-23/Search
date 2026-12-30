@@ -49,7 +49,7 @@ final class Lights: NSObject {
     }
 
     /// Hovering over any button or the gaps between them lights the group.
-    static func hoverRect(_ frames: [CGRect]) -> CGRect? {
+    nonisolated static func hoverRect(_ frames: [CGRect]) -> CGRect? {
         guard let first = frames.first else { return nil }
         return frames.dropFirst().reduce(first) { $0.union($1) }.insetBy(dx: -2, dy: -2)
     }

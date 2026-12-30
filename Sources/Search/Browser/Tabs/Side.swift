@@ -1690,7 +1690,7 @@ struct SideBar: View {
     }
 
     /// How many squares two pages have the same, row for row from the top.
-    static func sameLead(_ one: [SharedRow], _ other: [SharedRow]) -> Int {
+    nonisolated static func sameLead(_ one: [SharedRow], _ other: [SharedRow]) -> Int {
         zip(one, other).prefix { $0 == $1 }.reduce(0) { $0 + $1.0.pins.count }
     }
 
@@ -4655,7 +4655,7 @@ struct PinCarried: ViewModifier {
     /// where the fingers have taken the square's own centre. Rows of
     /// different lengths have cells of different widths, so a count of
     /// steps along one axis would land in the wrong one.
-    static func target(travel: CGSize, from: Int, cells: [CGRect]) -> Int {
+    nonisolated static func target(travel: CGSize, from: Int, cells: [CGRect]) -> Int {
         guard cells.indices.contains(from) else { return 0 }
         let start = cells[from]
         let point = CGPoint(x: start.midX + travel.width, y: start.midY + travel.height)

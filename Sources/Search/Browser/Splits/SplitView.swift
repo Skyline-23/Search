@@ -172,7 +172,7 @@ struct SplitStage: View {
     /// the run loop after a space's page is put ahead (PaneStage): for one
     /// page, the place already known is the same place, so keep it rather
     /// than leave the blank wall and the field undrawn for a frame.
-    static func frame(for id: Tab.ID, in frames: [Tab.ID: CGRect], shown: Int) -> CGRect? {
+    nonisolated static func frame(for id: Tab.ID, in frames: [Tab.ID: CGRect], shown: Int) -> CGRect? {
         frames[id] ?? (shown == 1 && frames.count == 1 ? frames.values.first : nil)
     }
 }

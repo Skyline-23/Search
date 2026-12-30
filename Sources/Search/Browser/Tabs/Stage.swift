@@ -1619,7 +1619,7 @@ final class RestingLights: NSView {
     /// The circle macOS draws in a button's frame. Before macOS 26 the frame
     /// is 14 by 16 and the circle 12 across in its middle: filled whole, it
     /// came out an oval, a grey ring around the lit button (#2800).
-    static func disc(in spot: CGRect) -> CGRect {
+    nonisolated static func disc(in spot: CGRect) -> CGRect {
         guard spot.height > spot.width else { return spot }
         let across = spot.width - 2
         return CGRect(x: spot.midX - across / 2, y: spot.midY - across / 2, width: across, height: across)
@@ -1628,7 +1628,7 @@ final class RestingLights: NSView {
     /// Whether the circles are drawn with the pointer at `pointer`: not
     /// while it is over the buttons, the gaps between them included, as
     /// macOS lights all three at once.
-    static func drawn(spots: [CGRect], pointer: NSPoint?) -> Bool {
+    nonisolated static func drawn(spots: [CGRect], pointer: NSPoint?) -> Bool {
         guard let pointer, let group = Lights.hoverRect(spots) else { return true }
         return !group.contains(pointer)
     }
