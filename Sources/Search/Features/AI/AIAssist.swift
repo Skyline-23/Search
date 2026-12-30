@@ -258,7 +258,8 @@ struct AssistantPanel: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Palette.ink)
                 Spacer(minLength: 0)
-                Door(icon: "xmark", help: "Close   esc") { browser.closeAssistant() }
+                Button { browser.closeAssistant() } label: { Image(systemName: "xmark") }
+                    .buttonStyle(Door(help: "Close   esc"))
             }
             .padding(.horizontal, 16)
             .padding(.top, 12)

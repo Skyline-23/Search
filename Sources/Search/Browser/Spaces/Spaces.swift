@@ -1817,9 +1817,7 @@ private struct SpaceButton: View {
         // left click only opens it on the space you're in, so on the
         // others the right click found nothing.
         .overlay {
-            RightClick(menu: {
-                SpaceMenu.menu(for: browser, at: NSEvent.mouseLocation)
-            })
+            RightClick(target: SecondaryClick(.spaces, in: browser))
         }
     }
 }

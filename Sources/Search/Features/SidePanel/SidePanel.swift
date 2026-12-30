@@ -1139,7 +1139,8 @@ struct SidePanelView: View {
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
                     Spacer(minLength: 0)
-                    Door(icon: "xmark", help: "Close") { browser.closeSidePanel() }
+                    Button { browser.closeSidePanel() } label: { Image(systemName: "xmark") }
+                        .buttonStyle(Door(help: "Close"))
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
@@ -1159,7 +1160,7 @@ struct SidePanelView: View {
         case .downloads:
             // As tall as the panel, as its list is in a tab.
             DownloadsPanel(browser: browser, loot: browser.loot, compact: true,
-                           close: { browser.closeSidePanel() })
+                           close: Button("Close", systemImage: "xmark") { browser.closeSidePanel() })
                 .environment(\.asTab, true)
         case nil:
             Color.clear
@@ -1202,8 +1203,10 @@ private struct SiteLine: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: 0)
-            Door(icon: "arrow.up.forward.square", help: "Open in a Tab") { browser.sitePanelToTab() }
-            Door(icon: "xmark", help: "Close") { browser.closeSidePanel() }
+            Button { browser.sitePanelToTab() } label: { Image(systemName: "arrow.up.forward.square") }
+                .buttonStyle(Door(help: "Open in a Tab"))
+            Button { browser.closeSidePanel() } label: { Image(systemName: "xmark") }
+                .buttonStyle(Door(help: "Close"))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -1380,17 +1383,30 @@ struct SidePanelToolbar: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            door("chevron.left", help: "Back", on: nav.back) { nav.web?.goBack() }
-            door("chevron.right", help: "Forward", on: nav.forward) { nav.web?.goForward() }
-            door(nav.loading ? "xmark" : "arrow.clockwise", help: nav.loading ? "Stop" : "Reload", on: nav.web != nil) {
+            Button { nav.web?.goBack() } label: { Image(systemName: "chevron.left") }
+                .buttonStyle(Door(help: "Back"))
+                .disabled(!nav.back)
+                .opacity(nav.back ? 1 : Helm.dimmed)
+            Button { nav.web?.goForward() } label: { Image(systemName: "chevron.right") }
+                .buttonStyle(Door(help: "Forward"))
+                .disabled(!nav.forward)
+                .opacity(nav.forward ? 1 : Helm.dimmed)
+            Button {
                 if nav.loading { nav.web?.stopLoading() } else { nav.web?.reload() }
+            } label: {
+                Image(systemName: nav.loading ? "xmark" : "arrow.clockwise")
             }
+            .buttonStyle(Door(help: nav.loading ? "Stop" : "Reload"))
+            .disabled(nav.web == nil)
+            .opacity(nav.web != nil ? 1 : Helm.dimmed)
             where_
                 .padding(.horizontal, 4)
             if isSite {
-                Door(icon: "arrow.up.forward.square", help: "Open in a Tab") { browser.sitePanelToTab() }
+                Button { browser.sitePanelToTab() } label: { Image(systemName: "arrow.up.forward.square") }
+                    .buttonStyle(Door(help: "Open in a Tab"))
             }
-            Door(icon: "xmark", help: "Close") { browser.closeSidePanel() }
+            Button { browser.closeSidePanel() } label: { Image(systemName: "xmark") }
+                .buttonStyle(Door(help: "Close"))
         }
         .padding(.horizontal, 8)
         .frame(height: height)
@@ -1398,12 +1414,6 @@ struct SidePanelToolbar: View {
         // A press beside the controls moves the window, as on the page's
         // toolbar beside it: the panel is at the window's top now.
         .background(DragStrip(titleBar: browser.prefs.titleBar, reserved: .greatestFiniteMagnitude, band: 30))
-    }
-
-    private func door(_ icon: String, help: String, on: Bool, _ action: @escaping () -> Void) -> some View {
-        Door(icon: icon, help: help, act: action)
-            .disabled(!on)
-            .opacity(on ? 1 : Helm.dimmed)
     }
 
     /// Where the panel's page is: a website's address, typed over to go

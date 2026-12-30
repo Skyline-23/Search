@@ -532,7 +532,8 @@ struct SettingsPanel: View {
                     .lineLimit(1)
                 Spacer()
                 if !asTab {
-                    Door(icon: "xmark", help: "Done   esc") { browser.tuning = false }
+                    Button { browser.tuning = false } label: { Image(systemName: "xmark") }
+                        .buttonStyle(Door(help: "Done   esc"))
                 }
             }
             .padding(.bottom, 18)

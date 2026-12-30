@@ -1123,7 +1123,7 @@ struct DragStrip: NSViewRepresentable {
     var tabRow: (any TabRowOwner)? = nil
     /// What a right-click on the strip brings up, if anything: the
     /// column's own menu (ColumnMenu), made when it is asked for.
-    var menu: (() -> NSMenu?)? = nil
+    var menu: SecondaryClick? = nil
     /// The strip lies over a page (Fold's band along the top): what the page
     /// has to press there, a field, a button, a link, text, takes the press
     /// itself, and the strip moves the window only over the rest (idea 928).
@@ -1182,7 +1182,7 @@ struct DragStrip: NSViewRepresentable {
             return abs(inside.y - bounds.height / 2) <= band / 2
         }
         weak var tabRow: (any TabRowOwner)?
-        var rightMenu: (() -> NSMenu?)?
+        var rightMenu: SecondaryClick?
         var overPage = false { didSet { if !overPage { passing = [] } } }
         var moves = true
 
@@ -1251,7 +1251,7 @@ struct DragStrip: NSViewRepresentable {
         }
 
         override func menu(for event: NSEvent) -> NSMenu? {
-            rightMenu?() ?? super.menu(for: event)
+            rightMenu?.menu() ?? super.menu(for: event)
         }
 
         /// The window is not movable while the pointer is over something in

@@ -64,9 +64,9 @@ final class RestingInkTests: XCTestCase {
         // grey doesn't change with its size. It lies on its own faint
         // square, ink at 0.06.
         let views: [(String, AnyView, CGFloat, CGFloat)] = [
-            ("the puzzle", AnyView(Door(icon: "puzzlepiece.extension") {}), 26, 0),
-            ("Bookmarks", AnyView(Door(icon: "bookmark") {}), 26, 0),
-            ("Reload", AnyView(Door(icon: "arrow.clockwise") {}), 26, 0),
+            ("the puzzle", AnyView(Button {} label: { Image(systemName: "puzzlepiece.extension") }.buttonStyle(Door())), 26, 0),
+            ("Bookmarks", AnyView(Button {} label: { Image(systemName: "bookmark") }.buttonStyle(Door())), 26, 0),
+            ("Reload", AnyView(Button {} label: { Image(systemName: "arrow.clockwise") }.buttonStyle(Door())), 26, 0),
             ("a tab's letter", AnyView(Mark(icon: nil, letter: "G", size: 48)), 48, 0.06),
         ]
         for dark in [true, false] {
@@ -88,7 +88,7 @@ final class RestingInkTests: XCTestCase {
     func testOnThePlainGroundTheyAreTheGreyTheyWere() throws {
         _ = NSApplication.shared
         for dark in [true, false] {
-            let rep = try picture(Door(icon: "bookmark") {}, on: Palette.ground, dark: dark)
+            let rep = try picture(Button {} label: { Image(systemName: "bookmark") }.buttonStyle(Door()), on: Palette.ground, dark: dark)
             let ground = grey(rep, 0, 0)
             let muted: CGFloat = dark ? 0.58 : 0.55
             XCTAssertEqual(ink(rep, ground: ground), muted, accuracy: 2 / 255, dark ? "dark" : "light")

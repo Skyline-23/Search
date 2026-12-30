@@ -123,7 +123,7 @@ struct ImportPanel: View {
     }
 
     var body: some View {
-        Plate("Bring things over", width: 580, close: { browser.bringingIn = nil }) {
+        Plate("Bring things over", width: 580, close: Button("Done", systemImage: "xmark") { browser.bringingIn = nil }) {
             // As tall as it needs to be, and scrolling past what the window
             // can hold: many browsers, or a small window.
             ViewThatFits(in: .vertical) {

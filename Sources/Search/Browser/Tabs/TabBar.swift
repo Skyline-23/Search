@@ -84,7 +84,7 @@ struct TabBar: View, RowPlacementSource {
                 DragStrip(titleBar: browser.prefs.titleBar,
                           reserved: lights + dot + leading + (making ? min(540, row.room) : row.run) + Metrics.tabGap + Metrics.plusWidth,
                           trailing: doors + 12, band: making ? nil : TabBar.band, tabRow: browser,
-                          menu: { [weak b = browser] in b.map { ColumnMenu.make(for: $0, strip: true) } })
+                          menu: SecondaryClick(.strip, in: browser))
                 // And the corner the lights sit in, which is title bar too —
                 // with the stretch past the plus a full row still keeps
                 // (Metrics.tabRowHold), where to take hold when tabs fill it.
@@ -791,9 +791,9 @@ struct Helm: View {
             // Nowhere to go and nothing to reload: the doors stay in place,
             // greyed, so the row doesn't shift when a tab arrives.
             Helm.stack(vertical, spread: spread) {
-                if !browser.prefs.hidesBack { Door(icon: "chevron.left") {} }
-                if !browser.prefs.hidesForward { Door(icon: "chevron.right") {} }
-                if !browser.prefs.hidesReload { Door(icon: "arrow.clockwise") {} }
+                if !browser.prefs.hidesBack { Button {} label: { Image(systemName: "chevron.left") }.buttonStyle(Door()) }
+                if !browser.prefs.hidesForward { Button {} label: { Image(systemName: "chevron.right") }.buttonStyle(Door()) }
+                if !browser.prefs.hidesReload { Button {} label: { Image(systemName: "arrow.clockwise") }.buttonStyle(Door()) }
             }
             .opacity(Helm.dimmed)
             .allowsHitTesting(false)
@@ -827,10 +827,12 @@ struct Helm: View {
             Helm.stack(vertical, spread: spread) {
                 // Each can be hidden in Settings › Appearance (idea 815).
                 if !browser.prefs.hidesBack {
-                    Door(icon: "chevron.left", help: "Back", shortcut: (browser.shortcuts, "tabs.back"), held: { Rewind.menu(tab, back: true, in: browser) }) {
+                    Button {
                         front()
                         browser.backClick(from: tab)
-                    }
+                    } label: { Image(systemName: "chevron.left") }
+                    .buttonStyle(Door(help: "Back", shortcut: (browser.shortcuts, "tabs.back"),
+                                      secondary: SecondaryClick(.history(back: true), in: browser, tab: tab)))
                     .background(Rewind.Spot(tab: tab, back: true))
                     .overlay {
                         if back {
@@ -843,10 +845,12 @@ struct Helm: View {
                     .opacity(back ? 1 : Helm.dimmed)
                 }
                 if !browser.prefs.hidesForward {
-                    Door(icon: "chevron.right", help: "Forward", shortcut: (browser.shortcuts, "tabs.forward"), held: { Rewind.menu(tab, back: false, in: browser) }) {
+                    Button {
                         front()
                         browser.forwardClick(from: tab)
-                    }
+                    } label: { Image(systemName: "chevron.right") }
+                    .buttonStyle(Door(help: "Forward", shortcut: (browser.shortcuts, "tabs.forward"),
+                                      secondary: SecondaryClick(.history(back: false), in: browser, tab: tab)))
                     .background(Rewind.Spot(tab: tab, back: false))
                     .overlay {
                         if forward {
@@ -861,15 +865,13 @@ struct Helm: View {
                 // Reload, or stop while it is still coming.
                 if !browser.prefs.hidesReload {
                     let enabled = nav.loading ? tab.isWeb : browser.reloadTargets().contains(where: \.isWeb)
-                    Door(
-                        icon: nav.loading ? "xmark" : "arrow.clockwise",
-                        // Stop's ⌘. is the Mac's own, not one of Settings › Shortcuts.
-                        help: nav.loading ? "Stop   ⌘." : "Reload",
-                        shortcut: nav.loading ? nil : (browser.shortcuts, "view.reload")
-                    ) {
+                    // Stop's ⌘. is the Mac's own, not one of Settings › Shortcuts.
+                    Button {
                         front()
                         if nav.loading { tab.stop() } else { browser.reload() }
-                    }
+                    } label: { Image(systemName: nav.loading ? "xmark" : "arrow.clockwise") }
+                    .buttonStyle(Door(help: nav.loading ? "Stop   ⌘." : "Reload",
+                                      shortcut: nav.loading ? nil : (browser.shortcuts, "view.reload")))
                     .disabled(!enabled)
                     .opacity(enabled ? 1 : Helm.dimmed)
                     // ⌥⌘R has no button. Nothing to offer while the door is Stop.

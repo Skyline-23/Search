@@ -760,10 +760,7 @@ struct SideBar: View, RowPlacementSource {
     }
 
     /// The column's menu, for a right-click where nothing else has one.
-    private var columnMenu: () -> NSMenu? {
-        let browser = self.browser
-        return { [weak browser] in browser.map { ColumnMenu.make(for: $0) } }
-    }
+    private var columnMenu: SecondaryClick { SecondaryClick(.column, in: browser) }
 
     /// Four 47pt tiles, three 8pt gaps and the column's two 10pt insets.
     /// A narrow magnetic band, with continuous shoulders: the edge is at
@@ -2893,7 +2890,7 @@ struct SideBar: View, RowPlacementSource {
         .frame(width: titled ? Metrics.iconColumn - 20 : nil)
         .shortcutHelp(browser.shortcuts, "New Tab", "file.newTab")
         // The column's menu on a right-click, as round it.
-        .overlay { RightClick(menu: columnMenu) }
+        .overlay { RightClick(target: columnMenu) }
         // Where it is drawn, for the bench (`columnscroll`). Test runs only.
         .background {
             if let probe = browser.columnProbe {
@@ -4352,81 +4349,81 @@ struct Speaker: View {
 }
 
 /// A small square holding one symbol. Lit when what it opens is open.
-struct Door: View {
-    @Environment(\.searchMotion) private var uiMotion
-    @Environment(\.greys) private var greys
-    let icon: String
+struct Door: PrimitiveButtonStyle {
     var on = false
     var help = ""
     /// The command this button does too (Shortcuts.swift): its key, as it
     /// stands in Settings › Shortcuts, joins the tooltip (shortcutHelp).
     var shortcut: (ShortcutStore, String)? = nil
-    /// What holding the button down opens, as Back and Forward list the
-    /// pages that way. Nil, or a nil menu, and a hold is just a slow click.
-    var held: (() -> NSMenu?)? = nil
-    /// What right-clicking or double-clicking the button does instead of
-    /// its ordinary click — opening the full Bookmarks or Extensions tab
-    /// straight from the button (idea 1007).
-    var alternate: (() -> Void)? = nil
+    /// Holding a history button opens its menu. Bookmarks and
+    /// Extensions use a secondary click to go directly to a tab (#1426).
+    var secondary: SecondaryClick? = nil
     /// Moves the symbol sideways in its button, for one whose ink isn't
     /// centred in its own box: the puzzle's weighs almost a point left.
     var nudge: CGFloat = 0
-    let act: () -> Void
 
-    @State private var hovering = false
-    /// The hold opened its menu: the click that ends the press is the
-    /// menu's, not the button's.
-    @State private var opened = false
+    func makeBody(configuration: Configuration) -> some View {
+        Face(style: self, configuration: configuration)
+    }
 
-    var body: some View {
-        Button {
-            if opened {
-                opened = false
-            } else if let alternate, (NSApp.currentEvent?.clickCount ?? 1) >= 2 {
-                alternate()
-            } else {
-                act()
+    private struct Face: View {
+        let style: Door
+        let configuration: Configuration
+        @Environment(\.searchMotion) private var uiMotion
+        @Environment(\.greys) private var greys
+        @State private var hovering = false
+        /// The hold opened its menu: the click that ends the press is the
+        /// menu's, not the button's.
+        @State private var opened = false
+
+        var body: some View {
+            Button {
+                if opened {
+                    opened = false
+                } else if let secondary = style.secondary, secondary.opensTab, (NSApp.currentEvent?.clickCount ?? 1) >= 2 {
+                    secondary.openTab()
+                } else {
+                    configuration.trigger()
+                }
+            } label: {
+                configuration.label
+                    .labelStyle(.iconOnly)
+                    .font(.system(size: 11, weight: .medium))
+                    // At rest in the ground's own grey, as a tab's title is: the
+                    // plain ground's Palette.muted, but black or white let
+                    // through, so it stands off whatever it lies on. An opaque
+                    // mid grey vanished on glass with Transparency up, where the
+                    // ground is whatever is behind the window.
+                    .foregroundStyle(style.on ? Palette.ink : (hovering ? Palette.ink.opacity(0.7) : greys.muted))
+                    .offset(x: style.nudge)
+                    .frame(width: 26, height: 26)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(style.on ? greys.wash : (hovering ? greys.hover : .clear))
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
-        } label: {
-            Image(systemName: icon)
-                .font(.system(size: 11, weight: .medium))
-                // At rest in the ground's own grey, as a tab's title is: the
-                // plain ground's Palette.muted, but black or white let
-                // through, so it stands off whatever it lies on. An opaque
-                // mid grey vanished on glass with Transparency up, where the
-                // ground is whatever is behind the window.
-                .foregroundStyle(on ? Palette.ink : (hovering ? Palette.ink.opacity(0.7) : greys.muted))
-                .offset(x: nudge)
-                .frame(width: 26, height: 26)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(on ? greys.wash : (hovering ? greys.hover : .clear))
-                )
-                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .buttonStyle(.plain)
+            .simultaneousGesture(
+                LongPressGesture(minimumDuration: 0.35).onEnded { _ in
+                    guard let menu = style.secondary?.menu() else { return }
+                    opened = true
+                    // Opened under the pointer while the button is still down,
+                    // so dragging onto a row and letting go picks it, as in
+                    // Safari. popUp returns once the menu has closed.
+                    menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+                    // The press ended inside the menu, so no click may reach the
+                    // button after all; don't let this one swallow the next.
+                    DispatchQueue.main.async { opened = false }
+                },
+                isEnabled: style.secondary?.opensTab == false
+            )
+            .overlay { if let secondary = style.secondary { RightClick(target: secondary) } }
+            .onHover { hovering = $0 }
+            .shortcutHelp(style.shortcut?.0, style.help, style.shortcut?.1)
+            .animation(uiMotion.quick, value: hovering)
+            .animation(uiMotion.quick, value: style.on)
         }
-        .buttonStyle(.plain)
-        .simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.35).onEnded { _ in
-                guard let menu = held?() else { return }
-                opened = true
-                // Opened under the pointer while the button is still down,
-                // so dragging onto a row and letting go picks it, as in
-                // Safari. popUp returns once the menu has closed.
-                menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
-                // The press ended inside the menu, so no click may reach the
-                // button after all; don't let this one swallow the next.
-                DispatchQueue.main.async { opened = false }
-            },
-            isEnabled: held != nil
-        )
-        // A right-click opens `held`'s menu at once (as in Chrome) or runs
-        // `alternate`; a double-click runs `alternate` without delaying a
-        // plain click.
-        .overlay { if held != nil || alternate != nil { RightClick(menu: held, alternate: alternate) } }
-        .onHover { hovering = $0 }
-        .shortcutHelp(shortcut?.0, help, shortcut?.1)
-        .animation(uiMotion.quick, value: hovering)
-        .animation(uiMotion.quick, value: on)
     }
 }
 
@@ -4438,30 +4435,27 @@ struct Door: View {
 /// to the button beneath with no delay.
 struct RightClick: NSViewRepresentable {
     @Environment(\.menuProbe) private var menuProbe
-    var menu: (() -> NSMenu?)? = nil
-    var alternate: (() -> Void)? = nil
+    let target: SecondaryClick
 
     func makeNSView(context: Context) -> Catcher { Catcher() }
     func updateNSView(_ view: Catcher, context: Context) {
         view.menuProbe = menuProbe
-        view.pages = menu
-        view.alternate = alternate
+        view.target = target
     }
 
     final class Catcher: NSView {
         weak var menuProbe: MenuProbe?
-        var pages: (() -> NSMenu?)?
-        var alternate: (() -> Void)?
+        var target: SecondaryClick?
 
         override func hitTest(_ point: NSPoint) -> NSView? {
-            if menuProbe?.rightClick(in: window) == true { return pages != nil ? super.hitTest(point) : nil }
+            if menuProbe?.rightClick(in: window) == true { return target?.opensTab == false ? super.hitTest(point) : nil }
             guard let event = NSApp.currentEvent else { return nil }
             switch event.type {
             case .rightMouseDown:
-                guard pages != nil || alternate != nil else { return nil }
+                guard target != nil else { return nil }
                 return super.hitTest(point)
             case .leftMouseDown:
-                guard alternate != nil, event.clickCount >= 2 else { return nil }
+                guard target?.opensTab == true, event.clickCount >= 2 else { return nil }
                 return super.hitTest(point)
             default:
                 return nil
@@ -4469,23 +4463,23 @@ struct RightClick: NSViewRepresentable {
         }
 
         override func mouseDown(with event: NSEvent) {
-            if let alternate, event.clickCount >= 2 {
-                alternate()
+            if let target, target.opensTab, event.clickCount >= 2 {
+                target.openTab()
                 return
             }
             super.mouseDown(with: event)
         }
 
         override func rightMouseDown(with event: NSEvent) {
-            if let menu = pages?() {
+            if let menu = target?.menu() {
                 NSMenu.popUpContextMenu(menu, with: event, for: self)
-            } else if let alternate {
-                alternate()
+            } else if let target {
+                target.openTab()
             }
         }
 
         /// The same menu, for the bench (`columnmenu`).
-        override func menu(for event: NSEvent) -> NSMenu? { pages?() }
+        override func menu(for event: NSEvent) -> NSMenu? { target?.menu() }
     }
 }
 
@@ -4646,10 +4640,10 @@ struct FoldDoor: View {
     let right: Bool
 
     var body: some View {
-        Door(icon: right ? "sidebar.right" : "sidebar.left",
-             help: browser.folded ? "Keep the Sidebar Out   ⌘S" : "Hide Sidebar   ⌘S") {
+        Button {
             browser.toggleFold()
-        }
+        } label: { Image(systemName: right ? "sidebar.right" : "sidebar.left") }
+        .buttonStyle(Door(help: browser.folded ? "Keep the Sidebar Out   ⌘S" : "Hide Sidebar   ⌘S"))
         .accessibilityLabel(browser.folded ? "Show Sidebar" : "Hide Sidebar")
     }
 }

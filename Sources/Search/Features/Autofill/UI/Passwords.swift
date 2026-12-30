@@ -14,7 +14,7 @@ struct PasswordsPanel: View {
     @State private var adding = false
 
     var body: some View {
-        Plate("Passwords", width: 620, close: { browser.managing = false }) {
+        Plate("Passwords", width: 620, close: Button("Done", systemImage: "xmark") { browser.managing = false }) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
                     Hunt(text: $list.hunting, prompt: "Search sites and accounts", focus: $hunting)

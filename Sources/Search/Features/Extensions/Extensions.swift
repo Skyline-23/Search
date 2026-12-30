@@ -3426,10 +3426,11 @@ private struct ExtensionButtons: View {
                                           : ExtensionSlot.cells(pinned.count, vertical: vertical))
                 }
                 let key = Extensions.menuKey(browser)
-                Door(icon: "puzzlepiece.extension", on: PuzzleList.open(owner: extensions.menuOwner, key: key, live: live),
-                     help: "Extensions", alternate: { extensions.openManager(in: browser) }, nudge: 1) {
+                Button {
                     extensions.menuOwner = PuzzleList.pressed(owner: extensions.menuOwner, key: key, live: live)
-                }
+                } label: { Image(systemName: "puzzlepiece.extension") }
+                .buttonStyle(Door(on: PuzzleList.open(owner: extensions.menuOwner, key: key, live: live),
+                                  help: "Extensions", secondary: SecondaryClick(.extensions, in: browser), nudge: 1))
                 // The anchor popups hang from goes with the copy in use: with
                 // the puzzle at the top, the foot's copy is neither live nor
                 // shown, so only the top one registers.

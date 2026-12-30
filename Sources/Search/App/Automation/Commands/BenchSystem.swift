@@ -269,7 +269,7 @@ extension Bench.Invocation {
         let root: AnyView = request["about"] as? Bool == true
             ? AnyView(AboutView(enrollment: browser.windows.enrollment))
             : request["notes"] as? Bool == true
-            ? AnyView(ReleaseNotesPanel {}.padding(40).background(Palette.ground))
+            ? AnyView(ReleaseNotesPanel(close: Button("Done", systemImage: "xmark") {}).padding(40).background(Palette.ground))
             : AnyView(WhatsNewCard(release: release, prefs: browser.prefs, enrollment: browser.windows.enrollment).padding(40).background(Palette.ground))
         let host = NSHostingView(rootView: root)
         host.frame = NSRect(origin: .zero, size: host.fittingSize)

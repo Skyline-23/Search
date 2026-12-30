@@ -11,14 +11,14 @@ import SwiftUI
 struct Plate<Content: View, Foot: View>: View {
     let title: String
     var width: CGFloat = 560
-    let close: () -> Void
+    let close: Button<Label<Text, Image>>
     let content: Content
     let foot: Foot
 
     init(
         _ title: String,
         width: CGFloat = 560,
-        close: @escaping () -> Void,
+        close: Button<Label<Text, Image>>,
         @ViewBuilder content: () -> Content,
         @ViewBuilder foot: () -> Foot
     ) {
@@ -72,7 +72,7 @@ struct Plate<Content: View, Foot: View>: View {
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Palette.ink)
                 Spacer(minLength: 0)
-                Door(icon: "xmark", help: "Done   esc", act: close)
+                close.buttonStyle(Door(help: "Done   esc"))
             }
             .padding(.horizontal, 22)
             .padding(.top, 18)
@@ -106,7 +106,7 @@ extension Plate where Foot == EmptyView {
     init(
         _ title: String,
         width: CGFloat = 560,
-        close: @escaping () -> Void,
+        close: Button<Label<Text, Image>>,
         @ViewBuilder content: () -> Content
     ) {
         self.init(title, width: width, close: close, content: content, foot: { EmptyView() })

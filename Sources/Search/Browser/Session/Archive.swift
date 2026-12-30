@@ -180,7 +180,7 @@ struct ArchivePanel: View {
 
     var body: some View {
         let listed = self.listed
-        Plate("Archived Tabs", width: 600, close: { browser.archiving = false }) {
+        Plate("Archived Tabs", width: 600, close: Button("Done", systemImage: "xmark") { browser.archiving = false }) {
             VStack(alignment: .leading, spacing: 14) {
                 Hunt(text: $hunt, prompt: "Search the tabs Search closed", focus: $hunting)
                 if listed.isEmpty {

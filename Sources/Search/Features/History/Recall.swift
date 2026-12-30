@@ -62,7 +62,7 @@ struct HistoryPanel: View {
     private var clearing: Bool { browser.recallMode == .clearing }
 
     var body: some View {
-        return Plate("History", width: 600, close: { browser.recalling = false }) {
+        return Plate("History", width: 600, close: Button("Done", systemImage: "xmark") { browser.recalling = false }) {
             VStack(alignment: .leading, spacing: 14) {
                 Hunt(text: $browser.recallHunt, prompt: "Search everywhere you have been", focus: $hunting)
 
@@ -442,9 +442,9 @@ struct DownloadsPanel: View {
     /// Downloads › Open Downloads): the same list in a narrower place, with
     /// its own title line and cross instead of the plate's.
     let compact: Bool
-    let close: (() -> Void)?
+    let close: Button<Label<Text, Image>>?
 
-    init(browser: Browser, loot: Loot, compact: Bool = false, close: (() -> Void)? = nil) {
+    init(browser: Browser, loot: Loot, compact: Bool = false, close: Button<Label<Text, Image>>? = nil) {
         self.browser = browser
         self.loot = loot
         self.fetches = browser.fetches
@@ -463,10 +463,11 @@ struct DownloadsPanel: View {
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(Palette.ink)
                 Spacer(minLength: 0)
-                Door(icon: "folder", help: "Open the Downloads Folder") {
+                Button {
                     browser.routes.open(browser.downloadsFolder)
-                }
-                if let close { Door(icon: "xmark", help: "Close", act: close) }
+                } label: { Image(systemName: "folder") }
+                .buttonStyle(Door(help: "Open the Downloads Folder"))
+                if let close { close.buttonStyle(Door(help: "Close")) }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -488,7 +489,7 @@ struct DownloadsPanel: View {
     }
 
     private var plate: some View {
-        Plate("Downloads", width: 600, close: close ?? { browser.hoarding = false }) {
+        Plate("Downloads", width: 600, close: close ?? Button("Done", systemImage: "xmark") { browser.hoarding = false }) {
             list
         } foot: {
             HStack {

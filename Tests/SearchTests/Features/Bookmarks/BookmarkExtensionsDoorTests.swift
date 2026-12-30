@@ -73,10 +73,10 @@ final class BookmarkExtensionsDoorTests: WindowTestCase {
 
     func testSingleLeftClickOnDoorDoesNotTriggerAlternate() throws {
         var singleCount = 0
-        var alternateCount = 0
-        let door = Door(icon: "bookmark", help: "Bookmarks", alternate: { alternateCount += 1 }) {
-            singleCount += 1
-        }
+        let browser = makeBrowser()
+        browser.bookmarksOpen = true
+        let door = Button { singleCount += 1 } label: { Image(systemName: "bookmark") }
+            .buttonStyle(Door(help: "Bookmarks", secondary: SecondaryClick(.bookmarks, in: browser)))
         let (window, catcher) = try hostAndFindCatcher(door)
         defer { window.close() }
 
@@ -92,7 +92,8 @@ final class BookmarkExtensionsDoorTests: WindowTestCase {
             pressure: 1
         ))
         catcher.mouseDown(with: singleEvent)
-        XCTAssertEqual(alternateCount, 0, "a single click must not trigger the alternate action")
+        XCTAssertFalse(browser.bookmarking, "a single click must not open a tab")
+        XCTAssertTrue(browser.bookmarksOpen, "a single click must not dismiss the menu via the alternate action")
         XCTAssertEqual(singleCount, 0)
     }
 
@@ -106,7 +107,7 @@ final class BookmarkExtensionsDoorTests: WindowTestCase {
         browser.show(InternalPage(.settings, SettingsPanel.Page.general.rawValue))
         extensions.menuOwner = key
 
-        extensions.openManager(in: browser)
+        SecondaryClick(.extensions, in: browser).openTab()
 
         XCTAssertNil(extensions.menuOwner, "extensions dropdown closes")
         XCTAssertTrue(browser.tuning, "Settings tab is open")

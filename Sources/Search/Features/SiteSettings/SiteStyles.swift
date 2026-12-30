@@ -232,7 +232,7 @@ struct StylePanel: View {
     var body: some View {
         let most = Self.most(in: room, strip: browser.prefs.stripHeight)
         let shown = CGSize(width: min(size.width, most.width), height: min(size.height, most.height))
-        return Plate(host, width: shown.width, close: close) {
+        return Plate(host, width: shown.width, close: Button("Done", systemImage: "xmark", action: close)) {
             VStack(alignment: .leading, spacing: 6) {
                 Caption("CSS for every page of this site")
                 TextEditor(text: $edit.text)

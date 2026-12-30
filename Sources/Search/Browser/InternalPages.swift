@@ -206,7 +206,7 @@ struct InternalPageView: View {
         case .importing:
             ImportPanel(browser: browser)
         case .notes:
-            ReleaseNotesPanel { browser.putAway(.notes) }
+            ReleaseNotesPanel(close: Button("Done", systemImage: "xmark") { browser.putAway(.notes) })
         }
     }
 }

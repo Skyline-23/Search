@@ -1112,11 +1112,11 @@ struct BookmarkDoor: View {
     }
 
     fileprivate static func door(_ browser: Browser, kept: Bool) -> some View {
-        Door(icon: kept ? "bookmark.fill" : "bookmark",
-             help: "Bookmarks",
-             alternate: { browser.openBookmarksTab() }) {
+        Button {
             browser.toggleBookmarks()
-        }
+        } label: { Image(systemName: kept ? "bookmark.fill" : "bookmark") }
+        .buttonStyle(Door(help: "Bookmarks",
+                          secondary: SecondaryClick(.bookmarks, in: browser)))
     }
 
     /// Watches the tab for where it goes and the bookmarks for what is
@@ -1401,7 +1401,7 @@ struct BookmarksPanel: View {
     @State private var shown: Bookmark.ID?
 
     var body: some View {
-        Plate("Bookmarks", width: 600, close: { browser.bookmarking = false }) {
+        Plate("Bookmarks", width: 600, close: Button("Done", systemImage: "xmark") { browser.bookmarking = false }) {
             VStack(alignment: .leading, spacing: 14) {
                 Hunt(text: $query, prompt: "Search bookmarks", focus: $hunting)
                     .onSubmit(openFirst)

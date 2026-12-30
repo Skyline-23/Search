@@ -277,6 +277,29 @@ final class WindowScopeTests: XCTestCase {
         XCTAssertFalse(second.bookmarkMenu === menu)
     }
 
+    func testSecondaryClickSurvivingItsWindowLetsGoOfThePage() async throws {
+        let windows = isolatedWindows()
+        let catcher = RightClick.Catcher()
+        weak var window: Browser?
+        weak var page: Tab?
+        do {
+            let browser = windows.makeWindow(record: WindowRecord())
+            windows.open(browser, frame: nil, foreground: false)
+            window = browser
+            page = try XCTUnwrap(browser.active)
+            catcher.target = SecondaryClick(.history(back: true), in: browser, tab: page)
+            XCTAssertEqual(catcher.target?.opensTab, false)
+            windows.discard(browser)
+        }
+        for _ in 0..<100 where window != nil || page != nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertNotNil(catcher.target)
+        XCTAssertNil(catcher.target?.menu())
+        XCTAssertNil(window)
+        XCTAssertNil(page)
+    }
+
     func testClosingAWindowReleasesItsTabPill() async throws {
         try await checkHoverLifetime(sidebar: false)
     }

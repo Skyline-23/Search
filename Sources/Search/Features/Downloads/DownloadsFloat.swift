@@ -295,7 +295,7 @@ final class DownloadsFloat {
     /// The side panel's Downloads, as a card.
     static func card(_ browser: Browser) -> some View {
         DownloadsPanel(browser: browser, loot: browser.loot, compact: true,
-                       close: { browser.downloadsHanging = false })
+                       close: Button("Close", systemImage: "xmark") { browser.downloadsHanging = false })
             // As tall as the card, as the side panel's list is.
             .environment(\.asTab, true)
             .environment(\.searchMotion, browser.prefs.motion)

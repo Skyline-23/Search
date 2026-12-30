@@ -210,7 +210,7 @@ struct IPhoneAskCard: OptInCard {
     let actions = OptIn.Actions()
 
     var body: some View {
-        Plate(IPhoneAsk.cardTitle, width: 400, close: { actions.send(.close) }) {
+        Plate(IPhoneAsk.cardTitle, width: 400, close: Button("Done", systemImage: "xmark") { actions.send(.close) }) {
             VStack(alignment: .leading, spacing: 10) {
                 IPhoneAskLine(spot: .help, enrollment: enrollment, opened: true)
                 OptInFinePrint(actions: actions)

@@ -19,10 +19,11 @@ struct SpreadDoor: View {
 
     var body: some View {
         if browser.showsSpaces && prefs.showsSpreadDoor {
-            Door(icon: "rectangle.split.3x1", on: browser.spacesSpread,
-                 help: browser.spacesSpread ? "Put the spaces away" : "Every space side by side") {
+            Button {
                 browser.toggleSpacesSpread()
-            }
+            } label: { Image(systemName: "rectangle.split.3x1") }
+            .buttonStyle(Door(on: browser.spacesSpread,
+                              help: browser.spacesSpread ? "Put the spaces away" : "Every space side by side"))
             .accessibilityLabel("Every space side by side")
         }
     }
@@ -883,9 +884,10 @@ private struct SpreadTray: View {
                 TrayButton(icon: "archivebox", label: "Archive") { open(.archive) }
             }
             Spacer(minLength: 0)
-            Door(icon: "rectangle.split.3x1", on: true, help: "Put the spaces away") {
+            Button {
                 browser.toggleSpacesSpread()
-            }
+            } label: { Image(systemName: "rectangle.split.3x1") }
+            .buttonStyle(Door(on: true, help: "Put the spaces away"))
             .accessibilityLabel("Put the spaces away")
             // Where the column's foot has it, 10 in from the window's edge
             // and 10 up, not centred in the tray: the button stays put as
@@ -986,7 +988,7 @@ private struct SpreadPagePanel: View {
         case .bookmarks:
             BookmarksPanel(browser: browser, bookmarks: browser.bookmarks)
         case .downloads:
-            DownloadsPanel(browser: browser, loot: browser.loot, close: { browser.showInSpread(.spaces) })
+            DownloadsPanel(browser: browser, loot: browser.loot, close: Button("Close", systemImage: "xmark") { browser.showInSpread(.spaces) })
         case .settings:
             SettingsPanel(browser: browser, prefs: browser.prefs, asked: browser.settingsPage.rawValue)
         case .history:

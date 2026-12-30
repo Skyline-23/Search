@@ -25,7 +25,7 @@ struct HiddenPanel: View {
     }
 
     var body: some View {
-        Plate(browser.hereHost ?? "This page", width: 380, close: { browser.reviewing = false }) {
+        Plate(browser.hereHost ?? "This page", width: 380, close: Button("Done", systemImage: "xmark") { browser.reviewing = false }) {
             if browser.hereVeils.isEmpty {
                 Card { Nothing("Nothing is hidden here.") }
             } else {

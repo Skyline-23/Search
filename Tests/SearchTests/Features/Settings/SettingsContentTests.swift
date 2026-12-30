@@ -19,7 +19,7 @@ final class SettingsContentTests: XCTestCase {
         func makePanel() -> some View {
             let labels = Labels()
             released = labels
-            return Plate("Preferences", close: {}) {
+            return Plate("Preferences", close: Button("Done", systemImage: "xmark") {}) {
                 GroupBlock(title: "Appearance", icon: "paintbrush") {
                     Card {
                         Line("Theme") { Text(labels.title) }
@@ -55,6 +55,9 @@ final class SettingsContentTests: XCTestCase {
             Button { presses.append("resume") } label: { QuickIcon("play", "Resume") }
                 .buttonStyle(.plain)
                 .frame(width: 90)
+            Button("Close", systemImage: "xmark") { presses.append("close") }
+                .buttonStyle(Door(help: "Done   esc"))
+                .frame(width: 90)
             Button("Disabled") { presses.append("disabled") }
                 .buttonStyle(PillStyle())
                 .disabled(true)
@@ -70,8 +73,8 @@ final class SettingsContentTests: XCTestCase {
         window.orderFrontRegardless()
         view.layoutSubtreeIfNeeded()
         try await Task.sleep(for: .milliseconds(80))
-        for i in 0..<5 {
-            let at = NSPoint(x: (CGFloat(i) + 0.5) * view.bounds.width / 5, y: view.bounds.midY)
+        for i in 0..<6 {
+            let at = NSPoint(x: (CGFloat(i) + 0.5) * view.bounds.width / 6, y: view.bounds.midY)
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                 let press = try XCTUnwrap(NSEvent.mouseEvent(
                     with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -82,6 +85,6 @@ final class SettingsContentTests: XCTestCase {
                 try await Task.sleep(for: .milliseconds(25))
             }
         }
-        XCTAssertEqual(presses, ["save", "open", "remove", "resume"])
+        XCTAssertEqual(presses, ["save", "open", "remove", "resume", "close"])
     }
 }

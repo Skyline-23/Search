@@ -1514,7 +1514,7 @@ struct WhatsNewCard: OptInCard {
     private var showsOptIn: Bool { (optInForced ?? offering ?? OptIn.cardOffers(enrollment.store)) && (optInForced != nil || enrollment.online) }
 
     var body: some View {
-        Plate(Self.title, width: 420, close: { actions.send(.close) }) {
+        Plate(Self.title, width: 420, close: Button("Done", systemImage: "xmark") { actions.send(.close) }) {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Self.lines, id: \.self) { line in
@@ -1600,7 +1600,7 @@ struct HighlightList: View {
 
 /// Every version's notes, newest first: Settings › About › What's New…
 struct ReleaseNotesPanel: View {
-    let close: () -> Void
+    let close: Button<Label<Text, Image>>
 
     var body: some View {
         Plate("What's New", width: 560, close: close) {
