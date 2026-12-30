@@ -233,14 +233,8 @@ extension Browser {
         var failed = false
         var mergedBookmarks = false
         do {
-            let found: ImportFile.Found = try await withCheckedThrowingContinuation { continuation in
-                DispatchQueue.global(qos: .userInitiated).async {
-                    do { continuation.resume(returning: try ImportFile.read(url, control: control)) }
-                    catch { continuation.resume(throwing: error) }
-                }
-            }
+            let found = try await imports.read(url, for: id)
             safari = found.fromSafari
-            try control.checkCancellation()
             let name = found.fromSafari ? "Safari" : url.deletingPathExtension().lastPathComponent
             if !found.bookmarks.isEmpty, replacing {
                 guard bookmarks.isEmpty || confirmReplacing(Bookmarks.count(found.bookmarks), bookmarks.count, dropped: found.droppedBookmarks) else {

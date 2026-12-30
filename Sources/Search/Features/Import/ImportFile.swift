@@ -131,7 +131,7 @@ enum ImportFile {
         }
     }
 
-    struct Found {
+    struct Found: Sendable {
         var bookmarks: [Bookmark] = []
         var places: [Chromium.Place] = []
         /// A passwords file's text, for Vault.take(csv:).

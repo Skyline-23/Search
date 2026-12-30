@@ -224,7 +224,7 @@ final class LiveApplication: ApplicationSource {
                                                       workspace: NSWorkspace.shared.notificationCenter,
                                                       preferences: preferences)),
             fileTransfers: TransferServices(store: preferences.store, locations: importLocations,
-                                            imports: FileImports(), exports: FileExports()),
+                                            imports: FileImports(reader: ImportFileReader()), exports: FileExports()),
             search: ApplicationSearch(devices: windows.synchronization),
             sync: sync,
             launch: FirstWindow.production(self)
