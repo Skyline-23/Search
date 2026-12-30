@@ -178,23 +178,22 @@ enum DeveloperResourceRequest {
         return "\(scheme)://\(bracketed)" + (port.map { ":\($0)" } ?? "")
     }
 
-    private final class Redirects: NSObject, URLSessionTaskDelegate {
+    final class Redirects: NSObject, URLSessionTaskDelegate {
         let origin: String?
 
         init(origin: String?) { self.origin = origin }
 
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+                        newRequest request: URLRequest) async -> URLRequest? {
             guard let url = request.url, let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
                   url.user == nil, url.password == nil, origin == nil || DeveloperResourceRequest.origin(of: url) == origin else {
-                completionHandler(nil)
-                return
+                return nil
             }
             var forwarded = request
             forwarded.httpShouldHandleCookies = false
             forwarded.setValue(nil, forHTTPHeaderField: "Cookie")
             forwarded.setValue(nil, forHTTPHeaderField: "Authorization")
-            completionHandler(forwarded)
+            return forwarded
         }
     }
 }
