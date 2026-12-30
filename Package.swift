@@ -72,7 +72,7 @@ let package = Package(
         .target(
             name: "SearchPluginAPI",
             path: "Sources/SearchPluginAPI",
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .target(
             name: "DevToolsLite",
@@ -80,7 +80,7 @@ let package = Package(
             path: "Sources/DevToolsLite",
             // What build.sh puts in the feed for it, not code.
             exclude: ["package.json"],
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         // Developer Tools Full: the Chrome-style panels. Its Lighthouse,
         // Recorder and device toolbar are Lite's, the same sources compiled
@@ -96,7 +96,7 @@ let package = Package(
             name: "SearchLauncher",
             dependencies: ["Search"],
             path: "Sources/SearchLauncher",
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .target(
             name: "Search",
