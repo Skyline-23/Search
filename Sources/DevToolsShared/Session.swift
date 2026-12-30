@@ -144,13 +144,11 @@ private final class DevToolsRelay: NSObject, WKScriptMessageHandler {
     init(session: DevToolsSession) { self.session = session }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        MainActor.assumeIsolated {
-            guard let session, message.world == session.world, message.frameInfo.isMainFrame,
-                  let web = session.web, message.webView === web,
-                  let body = message.body as? [String: Any], body.count <= 8,
-                  DevToolsRelay.small(body, depth: 0) else { return }
-            session.heard(body)
-        }
+        guard let session, message.world == session.world, message.frameInfo.isMainFrame,
+              let web = session.web, message.webView === web,
+              let body = message.body as? [String: Any], body.count <= 8,
+              DevToolsRelay.small(body, depth: 0) else { return }
+        session.heard(body)
     }
 
     /// Bounded: no deep nesting, no long strings, no huge lists.
