@@ -144,7 +144,7 @@ final class DataLossTests: ProfileFileTestCase {
     /// of everything: Backups/ goes whole, and with it the rows set aside.
     func testClearingHistoryOrSigningOutEmptiesBackups() throws {
         let browser = testWindows.makeWindow(record: WindowRecord())
-        for clear in [{ browser.clearHistory() }, { browser.clearHistory(in: Space.firstID) }, { browser.clearSites() }] {
+        for clear in [{ browser.clearHistory() }, { browser.clearHistory(in: Space.firstID) }, { _ = browser.clearSites() }] {
             let space = UUID()
             sessions.write(space, row(3), true)
             sessions.write(space, row(4), true)

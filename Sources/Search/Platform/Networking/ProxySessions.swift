@@ -6,6 +6,35 @@ import os
 /// off the main actor without scheduling a UI job. Creating and retiring a
 /// URLSession never happens under the lock.
 final class ProxySessions: Sendable {
+    /// Keep the normal application cache lazy. A fixture supplies its
+    /// own memory cache and never opens shared cookie or credential stores.
+    enum Responses: Sendable {
+        case application
+        case isolated(URLCache)
+
+        fileprivate func configuration() -> URLSessionConfiguration {
+            switch self {
+            case .application:
+                return .default
+            case .isolated(let cache):
+                let config = URLSessionConfiguration.ephemeral
+                config.urlCache = cache
+                return config
+            }
+        }
+
+        func clear() async {
+            switch self {
+            case .application: URLCache.shared.removeAllCachedResponses()
+            case .isolated(let cache): cache.removeAllCachedResponses()
+            }
+        }
+    }
+
+    let responses: Responses
+
+    init(responses: Responses) { self.responses = responses }
+
     private struct State: Sendable {
         var current: ProxyConfiguration?
         var generation = 0
@@ -52,7 +81,7 @@ final class ProxySessions: Sendable {
 
     var session: URLSession {
         kept("shared") {
-            let configuration = URLSessionConfiguration.default
+            let configuration = responses.configuration()
             stamp(configuration)
             return URLSession(configuration: configuration)
         }

@@ -72,7 +72,7 @@ extension XCTestCase {
             try? FileManager.default.removeItem(at: folder)
         }
         let sessions = WebsiteSessions(settings: store, directory: directory, folder: folder,
-                                        policy: EmptyCookiePolicy(), observeInput: false)
+                                        responses: transports.responses, policy: EmptyCookiePolicy(), observeInput: false)
         // Stop pending cookie work without extending the sharing policy
         // and its entire profile directory to the end of the test.
         addTeardownBlock { @MainActor [cookies = sessions.cookies] in cookies.stop() }
@@ -400,5 +400,11 @@ private final class TestClipboard: ClipboardSource {
     func clear() {
         own?.releaseGlobally()
         own = nil
+    }
+}
+
+extension ProxySessions {
+    convenience init() {
+        self.init(responses: .isolated(URLCache(memoryCapacity: 1_048_576, diskCapacity: 0, diskPath: nil)))
     }
 }

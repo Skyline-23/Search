@@ -1,3 +1,4 @@
+import Combine
 import WebKit
 
 extension Browser {
@@ -80,55 +81,21 @@ extension Browser {
         recallMode = .clearing
     }
 
-    /// Cookies, caches, local storage — everything a site left on this Mac,
-    /// in every space. Clearing it signs you out of everything, which is
-    /// the point.
-    func clearSites(then done: @escaping () -> Void = {}) {
+    /// Only this profile's stores. Another profile is another browser.
+    @discardableResult
+    func clearSites() -> AnyPublisher<Void, Never> {
         pageServices.panels.forgetKept()
-        let types = WKWebsiteDataStore.allWebsiteDataTypes()
-        let sessions = pageServices.sessions.cookies
-        let cleared = DispatchGroup()
-        // This profile's: another profile is another browser.
-        for store in directory.stores(of: profileID) {
-            sessions.forget(store)
-            cleared.enter()
-            store.removeData(ofTypes: types, modifiedSince: .distantPast) {
-                sessions.forgotten(store)
-                cleared.leave()
-            }
-        }
-        cleared.notify(queue: .main, execute: done)
-        // And the tabs Backups kept copies of (see Backups).
+        let cleared = pageServices.sessions.removal.clear(.sites, in: directory.stores(of: profileID))
         windows.journals.backups.wipe()
         announce("Signed out of everything")
+        return cleared
     }
 
-    /// Only what was fetched to draw pages, not what identifies you: the
-    /// HTTP caches, and the copies sites' service workers keep in Cache
-    /// Storage. Without those a worker answering from its own copy kept
-    /// serving a site's old version through every clear (idea 793). The
-    /// workers themselves stay, with the push subscriptions and offline data
-    /// they hold: one that finds its copy gone fetches the page again, and
-    /// Cookies and sign-ins removes them as it removes everything.
-    func clearCache(then done: @escaping () -> Void = {}) {
-        let types: Set<String> = [
-            WKWebsiteDataTypeDiskCache,
-            WKWebsiteDataTypeMemoryCache,
-            WKWebsiteDataTypeOfflineWebApplicationCache,
-            WKWebsiteDataTypeFetchCache,
-        ]
-        let sessions = pageServices.sessions.cookies
-        let cleared = DispatchGroup()
-        for store in directory.stores(of: profileID) {
-            cleared.enter()
-            store.removeData(ofTypes: types, modifiedSince: .distantPast) { cleared.leave() }
-        }
-        // And what Search fetched itself through its proxied session
-        // (ProxySessions.session: extensions from the Web Store, update
-        // checks), kept in ~/Library/Caches beside WebKit's (idea 1438).
-        URLCache.shared.removeAllCachedResponses()
-        cleared.notify(queue: .main, execute: done)
+    @discardableResult
+    func clearCache() -> AnyPublisher<Void, Never> {
+        let cleared = pageServices.sessions.removal.clear(.cache, in: directory.stores(of: profileID))
         announce("Cache cleared")
+        return cleared
     }
 
     /// `space`: nil for everywhere you have been, or a space for the

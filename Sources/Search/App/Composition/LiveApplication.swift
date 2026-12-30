@@ -65,7 +65,7 @@ final class LiveApplication: ApplicationSource {
         let separate: Bool
         if #available(macOS 15.4, *) { separate = settings.bool(forKey: "profiles.extensions") }
         else { separate = false }
-        return BrowserProxy(defaults: settings, passwords: ProxySecret(), sessions: ProxySessions(),
+        return BrowserProxy(defaults: settings, passwords: ProxySecret(), sessions: ProxySessions(responses: .application),
                             separateProfiles: separate)
     }()
     private(set) lazy var directory = ProfileDirectory.production(settings: settings, backups: backups, writer: writer,
@@ -115,7 +115,8 @@ final class LiveApplication: ApplicationSource {
         let notifications = SiteNotifications(preferences: preferences, windows: windows,
                                               deliver: !Store.testing)
         let sessions = WebsiteSessions(settings: settings, directory: directory, folder: folder,
-                                       policy: network, observeInput: true, restorations: network.restorations)
+                                       responses: proxy.sessions.responses, policy: network, observeInput: true,
+                                       restorations: network.restorations)
         let location = SiteLocation(source: Store.testing ? nil : SystemLocationSource())
         locationNotice = location.refused.sink { [weak windows] in
             windows?.front?.announce("macOS isn't sharing your location with Search")

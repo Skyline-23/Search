@@ -7137,14 +7137,14 @@ final class Bench {
             // Settings › Privacy › Clear › Cache, answered once every store
             // of the profile has let go of it.
             if request["clearcache"] as? Bool == true {
-                browser.clearCache { answer(["ok": true]) }
+                channel.keep(browser.clearCache().sink { [weak channel] in channel?.send(["ok": true]) })
                 return
             }
             // History › Clear…'s other two lines, Cookies and sign-ins
             // answered once every store of the profile is emptied.
             if request["clearhistory"] as? Bool == true { browser.clearHistory() }
             if request["clearsites"] as? Bool == true {
-                browser.clearSites { answer(["ok": true]) }
+                channel.keep(browser.clearSites().sink { [weak channel] in channel?.send(["ok": true]) })
                 return
             }
             answer(["ok": true])
