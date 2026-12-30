@@ -1,4 +1,6 @@
+import Combine
 import Foundation
+import os
 import Darwin
 
 // What another browser exported to a file, brought in: the way in from a
@@ -55,41 +57,22 @@ enum ImportFile {
         }
     }
 
-    /// A cancellation flag shared with the worker. The callback is invoked
-    /// outside the state lock so it may safely cancel the import itself.
+    /// Readers can report from several threads. State changes are protected
+    /// by one short lock. Only one sender drains updates, always outside the
+    /// lock so a subscriber can cancel or report again. Combine's subject
+    /// does not itself declare Sendable.
     final class Control: @unchecked Sendable {
-        private let lock = NSLock()
-        private let callbackLock = NSRecursiveLock()
-        private let progress: (Progress) -> Void
-        private var cancelled = false
-        private var greatestCompleted = 0
-        private var lastMessage: String?
-        private var lastEmission: TimeInterval = 0
-        private var hasEmitted = false
+        private let events = PassthroughSubject<Progress, Never>()
+        var progress: AnyPublisher<Progress, Never> { events.eraseToAnyPublisher() }
+        private let state = OSAllocatedUnfairLock(initialState: State())
 
-        init(progress: @escaping (Progress) -> Void = { _ in }) {
-            self.progress = progress
-        }
-
-        func cancel() {
-            lock.lock()
-            cancelled = true
-            lock.unlock()
-        }
-
-        var isCancelled: Bool {
-            lock.lock()
-            defer { lock.unlock() }
-            return cancelled
-        }
+        func cancel() { state.withLock { $0.cancelled = true } }
+        var isCancelled: Bool { state.withLock { $0.cancelled } }
 
         func checkCancellation() throws {
             if isCancelled { throw CancellationError() }
         }
 
-        /// Reports at most about ten updates a second across all messages.
-        /// Counts reset when the message changes and stay monotonic within a
-        /// phase; a new phase waits for the next throttle window.
         func report(_ progress: Progress) {
             emit(progress, force: false)
         }
@@ -99,37 +82,52 @@ enum ImportFile {
         }
 
         private func emit(_ progress: Progress, force: Bool) {
-            callbackLock.lock()
-            defer { callbackLock.unlock() }
-
-            lock.lock()
-            let phaseChanged = lastMessage != progress.message
-            if phaseChanged {
-                lastMessage = progress.message
-                greatestCompleted = progress.completed
-            } else {
-                greatestCompleted = max(greatestCompleted, progress.completed)
+            var next = state.withLock { $0.accept(progress, force: force) }
+            while let value = next {
+                events.send(value)
+                next = state.withLock { $0.next() }
             }
-            let completed = greatestCompleted
-            let normalized = Progress(
-                message: progress.message,
-                completed: completed,
-                total: progress.total.map { max($0, completed) }
-            )
-            let now = ProcessInfo.processInfo.systemUptime
-            let enoughTime = now - lastEmission >= 0.1
-            let shouldEmit = !cancelled && (force || !hasEmitted || enoughTime)
-            if shouldEmit {
-                lastEmission = now
-                hasEmitted = true
-            }
-            lock.unlock()
-
-            if shouldEmit { progressCallback(normalized) }
         }
 
-        private func progressCallback(_ value: Progress) {
-            progress(value)
+        private struct State {
+            var cancelled = false
+            private var message: String?
+            private var greatest = 0
+            private var last: DispatchTime?
+            private var sending = false
+            private var pending: [Progress] = []
+
+            mutating func accept(_ update: Progress, force: Bool) -> Progress? {
+                guard !cancelled else { return nil }
+                if message != update.message {
+                    message = update.message
+                    greatest = update.completed
+                } else {
+                    greatest = max(greatest, update.completed)
+                }
+                // Share the ten updates per second across all phases and
+                // filenames. The final count always gets through.
+                let now = DispatchTime.now()
+                if !force, let last, now < last + .milliseconds(100) { return nil }
+                last = now
+                let value = Progress(message: update.message, completed: greatest,
+                                     total: update.total.map { max($0, greatest) })
+                if sending {
+                    pending.append(value)
+                    return nil
+                }
+                sending = true
+                return value
+            }
+
+            mutating func next() -> Progress? {
+                guard !cancelled, !pending.isEmpty else {
+                    sending = false
+                    pending.removeAll()
+                    return nil
+                }
+                return pending.removeFirst()
+            }
         }
     }
 

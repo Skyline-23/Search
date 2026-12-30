@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import XCTest
 import Darwin
@@ -116,14 +117,33 @@ final class ImportFileTests: WindowTestCase {
         }
     }
 
+    func testProgressObserversCanCancelWithoutAffectingAnIndependentRead() throws {
+        let first = ImportFile.Control(), second = ImportFile.Control()
+        var values: [String] = []
+        let observer = first.progress.sink { update in
+            values.append(update.message)
+            first.cancel()
+        }
+        let other = second.progress.sink { values.append($0.message) }
+        first.report(.init(message: "First"))
+        XCTAssertThrowsError(try first.checkCancellation())
+        XCTAssertNoThrow(try second.checkCancellation())
+        second.report(.init(message: "Second"))
+        observer.cancel()
+        other.cancel()
+        XCTAssertEqual(values, ["First", "Second"])
+    }
+
     func testProgressResetsForNewStagesAndThrottlesRepeatedUpdates() {
         let lock = NSLock()
         var updates: [ImportFile.Progress] = []
-        let control = ImportFile.Control { update in
+        let control = ImportFile.Control()
+        let observer = control.progress.sink { update in
             lock.lock()
             updates.append(update)
             lock.unlock()
         }
+        defer { observer.cancel() }
 
         let started = ProcessInfo.processInfo.systemUptime
         control.report(.init(message: "Reading file", completed: 0, total: 100_000))
@@ -150,11 +170,13 @@ final class ImportFileTests: WindowTestCase {
     func testProgressThrottleBoundsRapidDistinctFileMessages() {
         let lock = NSLock()
         var updates: [ImportFile.Progress] = []
-        let control = ImportFile.Control { update in
+        let control = ImportFile.Control()
+        let observer = control.progress.sink { update in
             lock.lock()
             updates.append(update)
             lock.unlock()
         }
+        defer { observer.cancel() }
 
         let started = ProcessInfo.processInfo.systemUptime
         control.report(.init(message: "Folder: Scanning", completed: 0))
@@ -201,7 +223,9 @@ final class ImportFileTests: WindowTestCase {
         }
 
         var updates: [ImportFile.Progress] = []
-        let control = ImportFile.Control { updates.append($0) }
+        let control = ImportFile.Control()
+        let observer = control.progress.sink { updates.append($0) }
+        defer { observer.cancel() }
         let imported = try ImportFile.read(file, control: control)
         XCTAssertEqual(imported.passwords, [csv])
         XCTAssertTrue(updates.contains { $0.message == "passwords.csv: Reading CSV" })
@@ -210,7 +234,9 @@ final class ImportFileTests: WindowTestCase {
 
         updates.removeAll()
         let safeToSkip = "url,username,password\n,alice,\(secret)\n"
-        let vaultControl = ImportFile.Control { updates.append($0) }
+        let vaultControl = ImportFile.Control()
+        let vaultObserver = vaultControl.progress.sink { updates.append($0) }
+        defer { vaultObserver.cancel() }
         let result = Vault.take(csv: safeToSkip, control: vaultControl)
         XCTAssertEqual(result.kept, 0)
         XCTAssertEqual(result.skipped, 1)

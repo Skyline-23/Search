@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import UniformTypeIdentifiers
 
 extension Browser {
@@ -154,7 +155,10 @@ extension Browser {
         if !replacing, takeSettingsFile(url) { return }
         // Search's own spaces file (File › Export Spaces…): its spaces.
         if !replacing, let said = takeSpacesFile(url) { announce(said); return }
-        Task { announce((await takeFile(url, replacing: replacing ? { [weak self] in self?.confirmReplacing($0, $1, dropped: $2) ?? false } : nil)).said) }
+        Task {
+            let result = await takeFile(url, replacing: replacing)
+            announce(result.said)
+        }
     }
 
     /// Asked before a file's bookmarks take the place of these: what goes
@@ -199,28 +203,28 @@ extension Browser {
         return text
     }
 
-    /// `replacing`: the file's bookmarks take the place of these, once it
-    /// says yes, given how many come and how many go (asked only when
-    /// there are some here to lose); a no brings nothing in.
+    /// Replacing an existing library requires confirmation of the counts
+    /// before anything is imported. Declining leaves the library alone.
     @discardableResult
-    func takeFile(_ url: URL, replacing confirm: ((_ incoming: Int, _ current: Int, _ dropped: Int) -> Bool)? = nil) async -> FileTake {
+    func takeFile(_ url: URL, replacing: Bool = false) async -> FileTake {
         let imports = fileTransfers.imports
         let id = UUID()
-        let control = ImportFile.Control { [weak self] progress in
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.fileImport?.id == id, self.fileImport?.cancelling == false else { return }
-                self.fileImport?.message = progress.message
-                self.fileImport?.completed = progress.completed
-                self.fileImport?.total = progress.total
-            }
-        }
+        let control = ImportFile.Control()
         guard fileImport == nil, imports.start(id, control: control) else {
             return FileTake(said: "An import is already running", bookmarks: 0, already: 0, places: 0,
                             kept: 0, skipped: 0, cancelled: false)
         }
         fileImport = FileImportJob(id: id, filename: url.lastPathComponent, message: "Reading…")
         fileImportControl = control
+        let updates = control.progress.receive(on: DispatchQueue.main).sink { [weak self] progress in
+            guard let self, var job = self.fileImport, job.id == id, !job.cancelling else { return }
+            job.message = progress.message
+            job.completed = progress.completed
+            job.total = progress.total
+            self.fileImport = job
+        }
         defer {
+            updates.cancel()
             imports.finish(id)
             if fileImport?.id == id { fileImport = nil; fileImportControl = nil }
         }
@@ -238,8 +242,8 @@ extension Browser {
             safari = found.fromSafari
             try control.checkCancellation()
             let name = found.fromSafari ? "Safari" : url.deletingPathExtension().lastPathComponent
-            if !found.bookmarks.isEmpty, let confirm {
-                guard bookmarks.isEmpty || confirm(Bookmarks.count(found.bookmarks), bookmarks.count, found.droppedBookmarks) else {
+            if !found.bookmarks.isEmpty, replacing {
+                guard bookmarks.isEmpty || confirmReplacing(Bookmarks.count(found.bookmarks), bookmarks.count, dropped: found.droppedBookmarks) else {
                     control.cancel()
                     throw CancellationError()
                 }
@@ -286,7 +290,7 @@ extension Browser {
         if kept > 0 || skipped > 0 { passwordList.changed() }
         func count(_ n: Int, _ one: String, _ many: String) -> String { n == 1 ? "1 \(one)" : "\(n) \(many)" }
         var parts: [String] = []
-        if mergedBookmarks, confirm != nil {
+        if mergedBookmarks, replacing {
             parts.append("\(count(replaced, "bookmark", "bookmarks")) in place of the ones before")
         }
         if added > 0 || already > 0 {
