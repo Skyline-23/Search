@@ -12,19 +12,16 @@ import XCTest
 final class SpeedBenchTests: WindowTestCase {
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
-    private static var results: [String: [String: Double]] = [:]
 
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
-    }
-
-    override class func tearDown() {
-        if let out = ProcessInfo.processInfo.environment["SPEED_OUT"],
-           let data = try? JSONSerialization.data(withJSONObject: results, options: [.prettyPrinted, .sortedKeys]) {
-            try? data.write(to: URL(fileURLWithPath: out))
+        guard let out = ProcessInfo.processInfo.environment["SPEED_OUT"] else { return }
+        do {
+            try Data("{}".utf8).write(to: URL(fileURLWithPath: out), options: .atomic)
+        } catch {
+            XCTFail("Cannot initialize benchmark output: \(error)")
         }
-        super.tearDown()
     }
 
     override func setUp() async throws {
@@ -327,7 +324,19 @@ final class SpeedBenchTests: WindowTestCase {
     // MARK: - helpers
 
     private func record(_ name: String, _ values: [String: Double]) {
-        Self.results[name] = values
+        // Benchmarks run serially. Write after each measured interval so
+        // the next case needs no mutable process-wide accumulator.
+        guard let out = ProcessInfo.processInfo.environment["SPEED_OUT"] else { return }
+        let file = URL(fileURLWithPath: out)
+        do {
+            var results = try JSONDecoder().decode([String: [String: Double]].self, from: Data(contentsOf: file))
+            results[name] = values
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try encoder.encode(results).write(to: file, options: .atomic)
+        } catch {
+            XCTFail("Cannot record \(name): \(error)")
+        }
         print("SPEED \(name) \(values)")
     }
 
