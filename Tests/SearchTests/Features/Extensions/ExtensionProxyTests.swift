@@ -282,6 +282,10 @@ final class ExtensionProxyTests: XCTestCase {
         let client = NWConnection(to: .hostPort(host: "127.0.0.1", port: .init(rawValue: relay)!), using: .tcp)
         defer { client.cancel() }
         try await client.ready(on: .global())
+        return try await ping(using: client, to: target, signIn: signIn)
+    }
+
+    private static func ping(using client: NWConnection, to target: String, signIn: String) async throws -> (String, String) {
         try await client.sendAll(Data("CONNECT \(target) HTTP/1.1\r\nHost: \(target)\r\n\(signIn)\r\n".utf8))
         let (head, _) = try await client.readHead()
         let status = String(decoding: head, as: UTF8.self).components(separatedBy: "\r\n").first ?? ""
@@ -822,21 +826,37 @@ final class ExtensionProxyTests: XCTestCase {
         XCTAssertFalse(back.contains(" 200 "), back)
     }
 
-    /// A burst of Search's own connections all get through: none waits
-    /// long enough to be let go.
+    /// A page with many hosts signs in all its connections together. Opening
+    /// 150 sockets at once can lose a connection before NWListener delivers
+    /// it. Bound only the TCP setup at each end of the fixture.
     func testABurstOfSearchsOwnGetsThrough() async throws {
-        let echo = try await echo()
+        let destinations = [try await echo(), try await echo(), try await echo()]
+        defer { withExtendedLifetime(destinations) {} }
         let relay = ExtensionProxyRelay()
         relay.rules = try ExtensionProxyRules.read(["mode": "direct"])
         let port = try await Self.start(relay)
         defer { relay.stop() }
         let sign = signIn(relay)
-        let through = await withTaskGroup(of: Bool.self) { group -> Int in
-            for _ in 0..<150 {
-                group.addTask { (try? await Self.ping(through: port, to: "127.0.0.1:\(echo.port)", signIn: sign))?.1 == "ping" }
+        let clients = (0..<150).map { _ in
+            NWConnection(to: .hostPort(host: "127.0.0.1", port: .init(rawValue: port)!), using: .tcp)
+        }
+        defer { clients.forEach { $0.cancel() } }
+        let batch = clients.count / destinations.count
+        for start in stride(from: 0, to: clients.count, by: batch) {
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                for client in clients[start...].prefix(batch) {
+                    group.addTask { try await client.ready(on: .global()) }
+                }
+                try await group.waitForAll()
+            }
+        }
+        let through = try await withThrowingTaskGroup(of: String.self) { group in
+            for (index, client) in clients.enumerated() {
+                let target = "127.0.0.1:\(destinations[index % destinations.count].port)"
+                group.addTask { try await Self.ping(using: client, to: target, signIn: sign).1 }
             }
             var count = 0
-            for await ok in group where ok { count += 1 }
+            for try await reply in group where reply == "ping" { count += 1 }
             return count
         }
         XCTAssertEqual(through, 150)
