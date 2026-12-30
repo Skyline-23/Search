@@ -1631,7 +1631,7 @@ struct ContentView: View {
             // buttons, and on a light window they come out nearly white. Ours
             // go on in their place until the app comes back.
             .onReceive(held.lightsMoved) { measureLights() }
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            .onReceive(browser.windows.desktop.appEvents.publisher(for: NSApplication.didResignActiveNotification)) { _ in
                 browser.tabSwitcher.cancel()
                 if browser.commandHeld { browser.commandHeld = false }
                 if browser.spaceKeysHeld { browser.spaceKeysHeld = false }
@@ -1645,7 +1645,7 @@ struct ContentView: View {
                 browser.appLeft()
                 SecureInput.scheduleRelease()
             }
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
+            .onReceive(browser.windows.desktop.appEvents.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
                 if ours(note) != nil {
                     browser.windows.becameKey(browser)
                     browser.windowReturned()
@@ -1656,16 +1656,16 @@ struct ContentView: View {
                 browser.windowReturned()
                 SecureInput.scheduleRelease()
             }
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didDeminiaturizeNotification)) { note in
+            .onReceive(browser.windows.desktop.appEvents.publisher(for: NSWindow.didDeminiaturizeNotification)) { note in
                 if let window, (note.object as? NSWindow) === window { browser.windowReturned() }
             }
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMoveNotification)) { note in
+            .onReceive(browser.windows.desktop.appEvents.publisher(for: NSWindow.didMoveNotification)) { note in
                 if ours(note) != nil { browser.windowMoved() }
             }
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { note in
+            .onReceive(browser.windows.desktop.appEvents.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { note in
                 if ours(note) != nil { browser.windowVisibilityChanged() }
             }
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
+            .onReceive(browser.windows.desktop.appEvents.publisher(for: NSWindow.didResignKeyNotification)) { note in
                 if let window, (note.object as? NSWindow) === window {
                     browser.tabSwitcher.cancel()
                     if browser.commandHeld { browser.commandHeld = false }
@@ -1673,10 +1673,10 @@ struct ContentView: View {
                     SecureInput.scheduleRelease()
                 }
             }
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.willEnterFullScreenNotification)) { note in
+            .onReceive(browser.windows.desktop.appEvents.publisher(for: NSWindow.willEnterFullScreenNotification)) { note in
                 if let window = ours(note) { browser.fullScreen = true; FullScreenReveal.of(window, browser: browser).entering(); resting?.isHidden = true }
             }
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
+            .onReceive(browser.windows.desktop.appEvents.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
                 if let window = ours(note) {
                     browser.fullScreen = false
                     FullScreenReveal.of(window, browser: browser).leaving()
@@ -1686,26 +1686,26 @@ struct ContentView: View {
             }
             // And as it is once there, or back: a way in that macOS gave up
             // on half way says so only by where the window ends up.
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
+            .onReceive(browser.windows.desktop.appEvents.publisher(for: NSWindow.didEnterFullScreenNotification)) { note in
                 if let window = ours(note) {
                     browser.fullScreen = window.styleMask.contains(.fullScreen)
                     if browser.fullScreen { FullScreenReveal.of(window, browser: browser).entering() }
                     browser.paintGround(window)
                 }
             }
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
+            .onReceive(browser.windows.desktop.appEvents.publisher(for: NSWindow.didExitFullScreenNotification)) { note in
                 if let window = ours(note) {
                     browser.fullScreen = window.styleMask.contains(.fullScreen)
                     browser.paintGround(window)
                 }
             }
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeScreenNotification)) { note in
+            .onReceive(browser.windows.desktop.appEvents.publisher(for: NSWindow.didChangeScreenNotification)) { note in
                 if let window = ours(note) { browser.paintGround(window) }
             }
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            .onReceive(browser.windows.desktop.appEvents.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
                 if let window, browser.window === window { browser.paintGround(window) }
             }
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            .onReceive(browser.windows.desktop.appEvents.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 resting?.isHidden = true
                 browser.appBack()
             }

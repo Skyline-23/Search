@@ -986,11 +986,10 @@ final class Browsers {
         // window it had when it was hidden: the browser's came up beside
         // the small window or the panel. They go again.
         guard unhiding == nil else { return }
-        unhiding = NotificationCenter.default.addObserver(
-            forName: NSApplication.didUnhideNotification, object: nil, queue: .main
-        ) { [weak self] _ in MainActor.assumeIsolated { self?.putAway() } }
+        unhiding = desktop.appEvents.publisher(for: NSApplication.didUnhideNotification)
+            .sink { [weak self] _ in self?.putAway() }
     }
-    private var unhiding: Any?
+    private var unhiding: AnyCancellable?
 
     /// Whether a window is one kept off screen — for the bench.
     func isAway(_ window: NSWindow?) -> Bool { away.contains { $0 === window } }
@@ -1026,6 +1025,7 @@ final class Browsers {
     func bringBack() -> Bool {
         guard keptAway else { return false }
         keptAway = false
+        unhiding = nil
         let windows = away
         away = []
         for window in windows {
@@ -1338,7 +1338,7 @@ final class Browsers {
     /// The window has moved or changed size.
     func watchFrames() {
         guard watching.isEmpty else { return }
-        let center = NotificationCenter.default
+        let center = desktop.appEvents
         // AppKit posts window lifecycle events on the main thread. Keep
         // willClose synchronous so the next session write sees the removal.
         for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {

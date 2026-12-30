@@ -15,6 +15,26 @@ final class WindowScopeTests: XCTestCase {
         _ = NSApplication.shared
     }
 
+    func testOnlyTheOwnersWindowNotificationsCanShutItsLastWindow() {
+        let owner = isolatedWindows()
+        let other = isolatedWindows()
+        let browser = owner.makeWindow(record: WindowRecord())
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 480),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { browser.window = nil; window.close() }
+        owner.register(browser)
+        browser.window = window
+        owner.watchFrames()
+        owner.watchFrames()
+        other.watchFrames()
+        other.desktop.appEvents.post(name: NSWindow.willCloseNotification, object: window)
+        XCTAssertFalse(browser.shut)
+        owner.desktop.appEvents.post(name: NSWindow.willCloseNotification, object: window)
+        XCTAssertTrue(browser.shut)
+        XCTAssertTrue(other.all.isEmpty)
+    }
+
     func testDisplayObserverCancellationReleasesOnlyItsSampler() async throws {
         guard let screen = NSScreen.main ?? NSScreen.screens.first else {
             throw XCTSkip("A display link requires a display")
