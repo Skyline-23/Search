@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import WebKit
 import XCTest
@@ -481,9 +482,10 @@ final class FormFieldCorpusTests: WindowTestCase {
             let target = try XCTUnwrap(MessageCodeTarget(tab: tab, active: tab, document: 1, committed: fixture.url,
                                                          field: field, enabled: true, privateTab: false, agent: false))
             XCTAssertNil(web.contentType)
-            var eligible = true
             // The fixture has no network connection or TLS chain.
-            web.updateMessageCodeHint(target, frame: frame, checkTrust: { _, _ in true }, current: { eligible })
+            let focus = FieldFocus()
+            web.updateMessageCodeHint(target, frame: frame, focus: focus)
+            focus.verified.send(true)
             for _ in 0..<100 where web.contentType == nil || web.inputContext == nil {
                 try await Task.sleep(for: .milliseconds(10))
             }
@@ -494,9 +496,9 @@ final class FormFieldCorpusTests: WindowTestCase {
             window.testKey = false
             XCTAssertNil(text.contentType)
             window.testKey = true
-            eligible = false
+            focus.eligible = false
             XCTAssertNil(text.contentType, "stale focus cannot advertise a code")
-            eligible = true
+            focus.eligible = true
             XCTAssertNil(window.attachedSheet)
             let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
                 timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "\u{1b}",
@@ -527,9 +529,8 @@ final class FormFieldCorpusTests: WindowTestCase {
             XCTAssertEqual(afterEscape?["count"] as? Int, 1)
             XCTAssertEqual(afterEscape?["focused"] as? Bool, true)
             XCTAssertEqual(afterEscape?["value"] as? String, "001234")
-            web.updateMessageCodeHint(target, frame: frame, checkTrust: { _, _ in
-                XCTFail("Moving the same field must not reopen a dismissed hint"); return false
-            }, current: { true })
+            web.updateMessageCodeHint(target, frame: frame, focus: focus)
+            XCTAssertEqual(focus.checks, 1, "Moving the field must not reopen a dismissed hint")
             XCTAssertFalse(web.handleMessageCodeEscape(escape))
             web.clearMessageCodeHint()
             _ = try await call(web, """
@@ -540,10 +541,22 @@ final class FormFieldCorpusTests: WindowTestCase {
             XCTAssertNotEqual(field, newField)
             let refocused = try XCTUnwrap(MessageCodeTarget(tab: tab, active: tab, document: 1, committed: fixture.url,
                                                              field: newField, enabled: true, privateTab: false, agent: false))
-            let denied = expectation(description: "Trust was checked")
-            web.updateMessageCodeHint(refocused, frame: frame, checkTrust: { _, _ in denied.fulfill(); return false }, current: { true })
-            await fulfillment(of: [denied], timeout: 2)
-            XCTAssertNil(text.contentType, "a denied connection must not annotate the input")
+            let cancelled = focus.cancelled
+            web.updateMessageCodeHint(refocused, frame: frame, focus: focus)
+            XCTAssertEqual(focus.checks, 2)
+            web.clearMessageCodeHint()
+            XCTAssertEqual(focus.cancelled, cancelled + 1)
+            focus.verified.send(true)
+            let denied = FieldFocus()
+            web.updateMessageCodeHint(refocused, frame: frame, focus: denied)
+            XCTAssertEqual(denied.checks, 1)
+            denied.verified.send(false)
+            // Run after the trust publisher's delivery to the main queue.
+            await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+            XCTAssertNil(text.contentType, "neither a late reply nor a denied connection may annotate the input")
+            web.updateMessageCodeHint(refocused, frame: frame, focus: denied)
+            XCTAssertEqual(denied.checks, 2, "Denied requests must release the field")
+            web.clearMessageCodeHint()
         }
     }
 
@@ -551,6 +564,21 @@ final class FormFieldCorpusTests: WindowTestCase {
         let image = try await web.takeSnapshot(configuration: nil)
         let bitmap = try XCTUnwrap(image.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0) })
         try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: file)
+    }
+
+    private final class FieldFocus: MessageCodeFocus {
+        var eligible = true
+        var checks = 0
+        var cancelled = 0
+        let verified = PassthroughSubject<Bool, Never>()
+
+        func isCurrent(_ target: MessageCodeTarget, on page: PageView) -> Bool { eligible }
+
+        func trust(_ target: MessageCodeTarget, on page: PageView) -> AnyPublisher<Bool, Never> {
+            checks += 1
+            return verified.handleEvents(receiveCancel: { [weak self] in self?.cancelled += 1 })
+                .eraseToAnyPublisher()
+        }
     }
 
     // NoWindows prohibits app activation. Vary only key-window status; the

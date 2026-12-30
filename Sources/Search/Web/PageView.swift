@@ -50,10 +50,9 @@ final class PageView: WKWebView, NSTextContent {
     // WKWebView is itself the AppKit text-input client while a DOM input is
     // focused. Annotate that responder; never move the caret to a second field.
     private var requestedContentType: NSTextContentType?
-    private var currentCodeFocus: (() -> Bool)?
-    private var codeTarget: MessageCodeTarget?
-    private var codeFrame: WKFrameInfo?
-    private var codeCheck: Task<Void, Never>?
+    private var codeHint: MessageCodeHint?
+    private var dismissedCode: MessageCodeTarget?
+    private var codeCheck: AnyCancellable?
 
     @objc dynamic var contentType: NSTextContentType? {
         get {
@@ -66,23 +65,20 @@ final class PageView: WKWebView, NSTextContent {
     private var hasCodeFocus: Bool {
         guard let window, window.isKeyWindow, window.firstResponder === self,
               window.attachedSheet == nil else { return false }
-        return currentCodeFocus?() == true
+        guard let hint = codeHint else { return false }
+        return hint.focus.isCurrent(hint.target, on: self)
     }
 
     func clearMessageCodeHint(untilRefocus: Bool = false) {
-        guard let previous = codeTarget else { return }
-        codeCheck?.cancel()
+        // After Escape keep just the field identity. A scroll or mouse-up
+        // reports it again, but only a new focus may show another hint.
+        dismissedCode = untilRefocus ? codeHint?.target : nil
+        guard let previous = codeHint else { return }
+        codeHint = nil
         codeCheck = nil
         contentType = nil
-        currentCodeFocus = nil
-        callAsyncJavaScript("window.__officeForms?.disarmCode(field);",
-                            arguments: ["field": previous.field], in: codeFrame, in: Web.world) { _ in }
-        // A scroll or mouse-up reports the same field again. After Escape it
-        // stays dismissed; a fresh focus gets a new field token.
-        if !untilRefocus {
-            codeTarget = nil
-            codeFrame = nil
-        }
+        callInSearch("window.__officeForms?.disarmCode(field);",
+                     arguments: ["field": previous.target.field], in: previous.frame)
         inputContext?.invalidateCharacterCoordinates()
     }
 
@@ -99,30 +95,15 @@ final class PageView: WKWebView, NSTextContent {
         return true
     }
 
-    func updateMessageCodeHint(_ target: MessageCodeTarget?, frame: WKFrameInfo,
-                               checkTrust: @escaping (PageView, URL) async -> Bool = { web, page in
-                                   guard let host = page.host(), let trust = web.serverTrust else { return false }
-                                   return await MessageCodeTarget.trusts(trust, host: host)
-                               }, current: @escaping () -> Bool) {
-        guard target != codeTarget else { return }
+    func updateMessageCodeHint(_ target: MessageCodeTarget?, frame: WKFrameInfo, focus: any MessageCodeFocus) {
+        guard let target else { return clearMessageCodeHint() }
+        guard target != dismissedCode, target != codeHint?.target else { return }
         clearMessageCodeHint()
-        guard let target else { return }
-        codeTarget = target
-        codeFrame = frame
-        currentCodeFocus = current
-        codeCheck = Task { [weak self] in
-            guard let self else { return }
-            let trusted = await checkTrust(self, target.page)
-            guard !Task.isCancelled else { return }
-            guard trusted, current() else { clearMessageCodeHint(); return }
-            let armed = await withCheckedContinuation { continuation in
-                self.callAsyncJavaScript("return !!window.__officeForms?.armCode(field);",
-                                    arguments: ["field": target.field], in: frame, in: Web.world) { result in
-                    continuation.resume(returning: (try? result.get()) as? Bool == true)
-                }
-            }
-            guard !Task.isCancelled else { return }
-            guard current(), armed else { clearMessageCodeHint(); return }
+        let hint = MessageCodeHint(target: target, frame: frame, focus: focus)
+        codeHint = hint
+        codeCheck = hint.arm(on: self).sink { [weak self] armed in
+            guard let self, codeHint?.target == target else { return }
+            guard armed, hasCodeFocus else { return clearMessageCodeHint() }
             contentType = .oneTimeCode
             inputContext?.invalidateCharacterCoordinates()
         }

@@ -8,13 +8,7 @@ extension Browser {
         let target = MessageCodeTarget(tab: tab.id, active: activeID, document: tab.documentGeneration,
                                        committed: tab.committed, field: field, enabled: focused && prefs.offersMessageCodes,
                                        privateTab: tab.shy, agent: tab.agent)
-        web.updateMessageCodeHint(target, frame: frame) { [weak self, weak tab, weak web] in
-            guard let self, let tab, let web, let target else { return false }
-            return prefs.offersMessageCodes && !tab.agent && !tab.shy && activeID == tab.id &&
-                tab.built === web && web.url == target.page && tab.committed == target.page &&
-                tab.documentGeneration == target.document && tab.codeFieldID == target.field &&
-                web.hasOnlySecureContent
-        }
+        web.updateMessageCodeHint(target, frame: frame, focus: TabCodeFocus(browser: self, tab: tab))
     }
 
     func consider(_ submission: PageFormSession.Offer, from tab: Tab) {
