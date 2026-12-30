@@ -89,12 +89,12 @@ struct CursorGround: NSViewRepresentable {
 struct Line<Control: View>: View {
     let title: String
     let detail: String?
-    @ViewBuilder let control: () -> Control
+    let control: Control
 
-    init(_ title: String, _ detail: String? = nil, @ViewBuilder control: @escaping () -> Control) {
+    init(_ title: String, _ detail: String? = nil, @ViewBuilder control: () -> Control) {
         self.title = title
         self.detail = detail
-        self.control = control
+        self.control = control()
     }
 
     var body: some View {
@@ -107,7 +107,7 @@ struct Line<Control: View>: View {
                 }
             }
             Spacer(minLength: 8)
-            control()
+            control
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
@@ -116,10 +116,10 @@ struct Line<Control: View>: View {
 
 /// A card of settings lines (Plate.swift).
 struct Card<Content: View>: View {
-    @ViewBuilder let content: () -> Content
+    @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(spacing: 0) { content() }
+        VStack(spacing: 0) { content }
             .background(Palette.ground)
             .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))

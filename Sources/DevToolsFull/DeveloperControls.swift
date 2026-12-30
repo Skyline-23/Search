@@ -79,15 +79,15 @@ extension View {
 /// where its control goes, every field the same width so they line up.
 struct DeveloperSettingsFieldLine<Field: View>: View {
     let title: String
-    @ViewBuilder let field: () -> Field
+    let field: Field
 
-    init(_ title: String, @ViewBuilder field: @escaping () -> Field) {
+    init(_ title: String, @ViewBuilder field: () -> Field) {
         self.title = title
-        self.field = field
+        self.field = field()
     }
 
     var body: some View {
-        Line(title) { field().frame(width: 260) }
+        Line(title) { field.frame(width: 260) }
     }
 }
 
@@ -111,17 +111,17 @@ struct DeveloperSettingsHeading: View {
 /// field inside takes the settings field's look.
 struct DeveloperSettingsGroup<Content: View>: View {
     let title: String
-    @ViewBuilder let content: () -> Content
+    let content: Content
 
-    init(_ title: String, @ViewBuilder content: @escaping () -> Content) {
+    init(_ title: String, @ViewBuilder content: () -> Content) {
         self.title = title
-        self.content = content
+        self.content = content()
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             DeveloperSettingsHeading(title)
-            Card { content() }
+            Card { content }
                 .developerSettingsField()
         }
     }
@@ -130,10 +130,10 @@ struct DeveloperSettingsGroup<Content: View>: View {
 /// The last line of a settings card: a field with its button, or the
 /// card's own action, in a Line's insets.
 struct DeveloperSettingsFoot<Content: View>: View {
-    @ViewBuilder let content: () -> Content
+    @ViewBuilder let content: Content
 
     var body: some View {
-        HStack(spacing: 8) { content() }
+        HStack(spacing: 8) { content }
             .developerSettingsField()
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
