@@ -16,7 +16,6 @@ takes the tab, and ⌃Tab no longer does.
 Nothing here makes, shows or brings forward a window.
 """
 import json
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -24,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import split_view as sv  # noqa: E402
 
-sv.use("hub-va-group")
+sv.fresh_world("hub-va-group")
 
 
 def space(**f): return sv.cmd({"do": "space", **f})
@@ -39,8 +38,8 @@ def ids(): return {s["name"]: s["id"] for s in json.load(open(f"{sv.SUPPORT}/spa
 def main():
     t = sv.T()
     try:
-        sv.setup(**{"spaces": True, "tabs.groups": True})
-        sv.launch()
+        settings = sv.probe_arguments(**{"spaces": True, "tabs.groups": True})
+        sv.launch(arguments=settings)
         space(action="new", name="Two")
         space(action="go", index=1); time.sleep(0.6)
         a, b, c = (sv.page(n) for n in ("alpha", "beta", "gamma"))
@@ -67,7 +66,7 @@ def main():
         g = group()
         t.ok("gone there: one group, folded, with its three tabs",
              [(x["name"], x["collapsed"], len(x["tabs"])) for x in g["groups"]] == [("Folder", True, 3)], g)
-        sv.quit(); time.sleep(1); sv.launch(); time.sleep(1)
+        sv.quit(); time.sleep(1); sv.launch(arguments=settings); time.sleep(1)
         space(action="go", index=2); time.sleep(0.8)
         g = group()
         t.ok("after a relaunch, still there", [(x["name"], len(x["tabs"])) for x in g["groups"]] == [("Folder", 3)], g)
@@ -76,9 +75,10 @@ def main():
         # ⌃Tab's switcher on ⌥E.
         shortcuts = json.dumps({"tabs.recent": {"key": {"key": "e", "command": False, "shift": False,
                                                         "option": True, "control": False}}})
-        subprocess.run(["defaults", "write", sv.SUITE, "shortcuts", "-data",
-                        shortcuts.encode().hex()], check=True)
-        sv.launch(); time.sleep(1)
+        # The shortcut store reads Data. Give this launch the same
+        # property-list bytes without depending on another process.
+        sv.launch(arguments=settings + ["-shortcuts", "<" + shortcuts.encode().hex() + ">"])
+        time.sleep(1)
         space(action="go", index=1); time.sleep(0.6)
         x, y = sv.page("one"), sv.page("two")
         sv.sp("select", id=x); time.sleep(0.3)

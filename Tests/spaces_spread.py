@@ -9,7 +9,6 @@ colour with the window's ground showing between them; pressed again, they go.
 """
 import os
 import shutil
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -22,7 +21,7 @@ try:
 except ImportError:
     sys.exit("spaces_spread needs Pillow (python3 -m pip install pillow)")
 
-sv.use("spaces-spread")
+sv.fresh_world("spaces-spread")
 OUT = Path(sv.SUPPORT) / "frames"
 
 
@@ -41,9 +40,8 @@ def spread(name):
 def main():
     t = sv.T()
     try:
-        sv.setup(sidebar=True, spaces=True, **{"spaces.spread": True})
-        subprocess.run(["defaults", "write", sv.SUITE, "look", "-string", "light"])
-        sv.launch()
+        settings = sv.probe_arguments(sidebar=True, spaces=True, **{"spaces.spread": True})
+        sv.launch(arguments=settings + ["-look", "light"])
         sv.cmd({"do": "resize", "width": 1300, "height": 820, "steps": 1})
         time.sleep(1.5)
         for url in ["https://example.com/one", "https://example.org/two"]:
@@ -109,9 +107,12 @@ def main():
              when[0] <= when[1] <= when[2] and when[2] > when[0], (when, [f["t"] for f in film]))
         time.sleep(0.6)
         page_spread = pane()
-        # The tray, 84, and three panels of 200 with their gaps: 714.
-        t.ok("the page shrinks to fit beside the panels, its far edge where it was",
-             page_before and page_spread and page_spread[0] >= 714 and abs(page_spread[1] - page_before[1]) <= 2,
+        # At 1300 pt the page keeps at least half the window (#2074).
+        # The tray fits two full panels and the visible half of the next.
+        panel_edge = 84 + 2 * (200 + 10) + 200 / 2
+        t.ok("the page keeps half the window, its far edge where it was",
+             page_before and page_spread and abs(page_spread[0] - panel_edge) <= 2
+             and page_spread[1] - page_spread[0] >= 650 and abs(page_spread[1] - page_before[1]) <= 2,
              (page_before, page_spread))
         scale = after.size[0] / 1300
         # Right of the column (240 or so wide), where the panels lie: the
@@ -131,8 +132,10 @@ def main():
         time.sleep(0.5)
         now = names()
         t.ok("a panel dragged to the front moves its space there, saved", now == [was[2], was[0], was[1]], (was, now))
-        kept = subprocess.run(["defaults", "read", sv.SUITE, "spaces.orderKept"], capture_output=True, text=True).stdout.strip()
-        t.ok("and the order is kept as the user's", kept == "1", kept)
+        # Read the setting on the owner of this window. A different
+        # process can see an older domain while defaults are syncing.
+        kept = sv.cmd({"do": "space"})["orderKept"]
+        t.ok("and the order is kept as the user's", kept is True, kept)
         shown = Image.open(moved).convert("RGB")
         redrawn = sum(1 for a, b in zip(after.crop(band).getdata(), shown.crop(band).getdata())
                       if max(abs(x - y) for x, y in zip(a, b)) > 12)

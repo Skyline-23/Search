@@ -6839,6 +6839,7 @@ final class Bench {
                 },
                 "every": browser.everySpace.map(\.name),
                 "on": browser.prefs.usesSpaces,
+                "orderKept": browser.defaults.bool(forKey: "spaces.orderKept"),
                 "current": browser.space.name,
                 "fromFolder": browser.spaceFromFolder?.title ?? "",
                 "home": browser.homeSpaceID.uuidString,
