@@ -4,6 +4,7 @@ import WebKit
 import XCTest
 @testable import Search
 import SearchPluginAPI
+import TransientPreferences
 
 private typealias PageTab = Search.Tab
 
@@ -113,7 +114,7 @@ final class DevToolsTests: XCTestCase {
     // The fallback store a package gets if its suite is ever refused: in
     // memory, never Search's own settings.
     func test1bMemoryDefaultsStayInMemory() {
-        let store = DevToolsMemoryDefaults()
+        let store = MemoryDefaults()
         let key = "devtools.memory.\(UUID().uuidString)"
         store.set(true, forKey: key)
         store.set(["a"], forKey: key + ".list")

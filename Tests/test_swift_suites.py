@@ -42,6 +42,12 @@ class SwiftSuitesTests(unittest.TestCase):
         delivery = self.plan.select([Path("Sources/EventDelivery/Once.swift")])
         self.assertTrue(chosen | {"EventDeliveryTests"} <= delivery)
 
+    def test_transient_preferences_reach_app_fixtures_without_pulling_in_plugins(self):
+        chosen = self.plan.select([Path("Sources/TransientPreferences/MemoryDefaults.swift")])
+        self.assertTrue({"TransientPreferencesTests", "SearchWindowTests", "SearchSettingsTests"} <= chosen)
+        self.assertNotIn("DevToolsFullUnitTests", chosen)
+        self.assertNotIn("ExtensionRelayTests", chosen)
+
     def test_native_messaging_covers_passwords_and_extensions_but_runs_independently(self):
         chosen = self.plan.select([Path("Sources/NativeMessaging/HostPipe.swift")])
         self.assertTrue({"SearchApplePasswordsTests", "SearchExtensionTests", "NativeMessagingTests"} <= chosen)
