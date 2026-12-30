@@ -64,25 +64,18 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
                   tab["url"] as? String == at.absoluteString else { return ["handled": false] }
             // A worker and several extension pages may hear the same relay.
             // They share one delivery and one reply, never repeat its side effects.
-            return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Any, Error>) in
-                if var existing = document.deliveries[token] {
-                    if let reply = existing.reply { continuation.resume(with: reply) }
-                    else {
-                        existing.waiters.append(continuation)
-                        document.deliveries[token] = existing
-                    }
-                    return
-                }
-                document.deliveries[token] = Delivery(waiters: [continuation])
-                // A callback with a weak owner lets close release the view and
-                // reject all callers immediately, even if page code never replies.
-                document.web.callAsyncJavaScript(
-                    "return await globalThis.__searchOffscreenDispatch(message, sender);",
-                    arguments: ["message": message, "sender": sender], in: nil, in: .page
-                ) { [weak document] result in
-                    MainActor.assumeIsolated { document?.replied(to: token, with: result) }
-                }
+            if let delivery = document.deliveries[token] { return try await delivery.value() }
+            let delivery = Delivery()
+            document.deliveries[token] = delivery
+            // A weak owner lets close reject all callers even if page code
+            // never replies. A second caller observes the same delivery.
+            document.web.callAsyncJavaScript(
+                "return await globalThis.__searchOffscreenDispatch(message, sender);",
+                arguments: ["message": message, "sender": sender], in: nil, in: .page
+            ) { [weak document] result in
+                document?.replied(to: token, with: result)
             }
+            return try await delivery.value()
         }
 
         func contexts(for id: String, matching filter: [String: Any]) -> [[String: Any]] {
@@ -131,21 +124,39 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         try await withCheckedThrowingContinuation { readiness.append($0) }
     }
     private var tabID: Int?
-    private struct Delivery {
-        var reply: Result<Any, Error>?
-        var waiters: [CheckedContinuation<Any, Error>]
+    // Only readiness crosses the continuation. Keep WebKit values on
+    // their actor, including after this token leaves the bounded cache.
+    @MainActor private final class Delivery {
+        private var reply: Result<Any, Error>?
+        private var waiters: [CheckedContinuation<Void, Never>] = []
+
+        func value() async throws -> Any {
+            if let reply { return try reply.get() }
+            await withCheckedContinuation { waiters.append($0) }
+            guard let reply else { throw CancellationError() }
+            return try reply.get()
+        }
+
+        @discardableResult
+        func finish(_ result: Result<Any, Error>) -> Bool {
+            guard reply == nil else { return false }
+            reply = result
+            let waiting = waiters
+            waiters.removeAll()
+            waiting.forEach { $0.resume() }
+            return true
+        }
     }
+
     private var deliveries: [String: Delivery] = [:]
     private var deliveryOrder: [String] = []
 
     private func replied(to token: String, with result: Result<Any, Error>) {
-        guard let pending = deliveries[token], pending.reply == nil else { return }
-        deliveries[token] = Delivery(reply: result, waiters: [])
+        guard deliveries[token]?.finish(result) == true else { return }
         deliveryOrder.append(token)
         // Pending deliveries must stay indexed until settled; otherwise a
         // second relay could repeat their side effects while the first waits.
         if deliveryOrder.count > 128 { deliveries[deliveryOrder.removeFirst()] = nil }
-        pending.waiters.forEach { $0.resume(with: result) }
     }
 
     private var context: [String: Any] {
@@ -241,10 +252,9 @@ final class ExtensionOffscreen: NSObject, WKNavigationDelegate, WKUIDelegate, WK
         web.navigationDelegate = nil
         web.uiDelegate = nil
         web.stopLoading()
-        let waiters = deliveries.values.flatMap(\.waiters)
+        for delivery in deliveries.values { delivery.finish(.failure(error)) }
         deliveries.removeAll()
         deliveryOrder.removeAll()
-        waiters.forEach { $0.resume(throwing: error) }
         finish(.failure(error))
     }
 
