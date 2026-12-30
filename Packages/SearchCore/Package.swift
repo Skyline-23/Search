@@ -40,5 +40,6 @@ let package = Package(
         .testTarget(name: "HistorySearchTests", dependencies: ["HistorySearch"]),
         .testTarget(name: "SyncModelsTests", dependencies: ["SyncModels"]),
         .testTarget(name: "AutofillRulesTests", dependencies: ["AutofillRules"])
-    ]
+    ],
+    swiftLanguageModes: [.v6]
 )

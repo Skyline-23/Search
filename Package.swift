@@ -51,8 +51,7 @@ let appTests: [Target] = suites.map { suite in
         dependencies: ["Search", "NoWindows"] + suite.imports,
         path: "Tests/SearchTests",
         exclude: excluded,
-        sources: suite.folders + ["Fixtures/" + suite.name],
-        swiftSettings: [.swiftLanguageMode(.v5)]
+        sources: suite.folders + ["Fixtures/" + suite.name]
     )
 }
 
@@ -71,16 +70,14 @@ let package = Package(
         // What Search and a developer tools package say to each other.
         .target(
             name: "SearchPluginAPI",
-            path: "Sources/SearchPluginAPI",
-            swiftSettings: [.swiftLanguageMode(.v6)]
+            path: "Sources/SearchPluginAPI"
         ),
         .target(
             name: "DevToolsLite",
             dependencies: ["SearchPluginAPI"],
             path: "Sources/DevToolsLite",
             // What build.sh puts in the feed for it, not code.
-            exclude: ["package.json"],
-            swiftSettings: [.swiftLanguageMode(.v6)]
+            exclude: ["package.json"]
         ),
         // Developer Tools Full: the Chrome-style panels. Its Lighthouse,
         // Recorder and device toolbar are Lite's, the same sources compiled
@@ -89,14 +86,12 @@ let package = Package(
             name: "DevToolsFull",
             dependencies: ["SearchPluginAPI"],
             path: "Sources/DevToolsFull",
-            exclude: ["package.json"],
-            swiftSettings: [.swiftLanguageMode(.v6)]
+            exclude: ["package.json"]
         ),
         .executableTarget(
             name: "SearchLauncher",
             dependencies: ["Search"],
-            path: "Sources/SearchLauncher",
-            swiftSettings: [.swiftLanguageMode(.v6)]
+            path: "Sources/SearchLauncher"
         ),
         .target(
             name: "Search",
@@ -114,8 +109,7 @@ let package = Package(
                 .product(name: "SyncModels", package: "SearchCore"),
                 .product(name: "AutofillRules", package: "SearchCore")
             ],
-            path: "Sources/Search",
-            swiftSettings: [.swiftLanguageMode(.v6)]
+            path: "Sources/Search"
         ),
         // Test-only: keeps every window the unit tests make off the screen.
         .target(
@@ -128,8 +122,8 @@ let package = Package(
         .testTarget(
             name: "DevToolsFullUnitTests",
             dependencies: ["DevToolsFull"],
-            path: "Tests/DevToolsFullUnitTests",
-            swiftSettings: [.swiftLanguageMode(.v6)]
+            path: "Tests/DevToolsFullUnitTests"
         )
-    ] + appTests
+    ] + appTests,
+    swiftLanguageModes: [.v6]
 )
