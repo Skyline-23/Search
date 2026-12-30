@@ -149,7 +149,7 @@ struct IconTileRow<Content: View>: View {
                     .padding(.leading, pillOn ? 8 : 0)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
-                    .onHover { hovering = $0 }
+                    .onHover(updating: $hovering)
                     .onTapGesture {
                         guard interactive else { return }
                         browser.clearTabSelection()
@@ -168,7 +168,7 @@ struct IconTileRow<Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         // The pill is pressed across tile and title together.
         .contentShape(Rectangle())
-        .onHover { overPill = $0 }
+        .onHover(updating: $overPill)
         .background { if pillOn { pillGround.animation(prefs.motion.quick, value: live) } }
         .overlay {
             if pillOn, selected {
@@ -274,7 +274,7 @@ struct PinSquareTitle: View {
             }
             .frame(height: cellHeight)
             .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .onHover { hovering = $0 }
+            .onHover(updating: $hovering)
             .background { pillGround.animation(prefs.motion.quick, value: live) }
             .overlay {
                 if selected {
@@ -304,7 +304,7 @@ struct PinSquareTitle: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(height: Metrics.iconTile)
                 .contentShape(Rectangle())
-                .onHover { hovering = $0 }
+                .onHover(updating: $hovering)
                 .onTapGesture {
                     browser.clearTabSelection()
                     browser.select(tab, taking: true)
@@ -486,11 +486,7 @@ struct IconTile: View {
         })
         .modifier(ModifiedTabClick(browser: browser, tab: tab, enabled: interactive))
         .overlay { if interactive { MiddleClick { [browser, tab] in browser.close(tab) } } }
-        .onHover { over in
-            hovering = over
-            // A glance at its page, as a row in the column has (PinPreview.swift).
-            if interactive, glances { browser.popovers.pinPreview.hover(over, tab: tab, in: browser) }
-        }
+        .onHover(updating: $hovering, previewing: interactive && glances ? tab : nil, in: browser)
         .task(id: closable && !middle && (hovering || overCross)) {
             guard closable && !middle && (hovering || overCross) else { dwelled = false; return }
             try? await Task.sleep(for: Self.crossDwell)
@@ -562,7 +558,9 @@ struct IconTile: View {
             .opacity(crossShows ? 1 : 0)
             .overlay { CloseClick(clicks: browser.windows.tabDrag.clicks, armed: crossShows) { [browser, tab] in browser.close(tab) } }
             .contentShape(Circle())
-            .onHover { over in overCross = over && dwelled }
+            .onHover { [cross = $overCross, ready = $dwelled] over in
+                cross.wrappedValue = over && ready.wrappedValue
+            }
             .offset(x: Self.crossFrame.minX, y: Self.crossFrame.minY)
     }
 
@@ -621,9 +619,9 @@ struct CornerSpeaker: View {
         .buttonStyle(CornerSpeakerStyle(hovering: hovering))
         .help(tab.muted ? "Unmute Tab" : "Mute Tab")
         .offset(x: size * 3 / 13, y: size * 3 / 13)
-        .onHover { over in
-            hovering = over
-            if over { speakers.hovered.insert(tab.id) } else { speakers.hovered.remove(tab.id) }
+        .onHover { [hovering = $hovering, speakers, id = tab.id] over in
+            hovering.wrappedValue = over
+            if over { speakers.hovered.insert(id) } else { speakers.hovered.remove(id) }
         }
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
             if Store.testing { speakers.frames[tab.id] = frame }

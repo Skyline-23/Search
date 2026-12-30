@@ -1187,7 +1187,7 @@ private struct TabPill: View, Equatable {
         }
         .animation(uiMotion.quick, value: pinned && CornerSpeaker.shows(for: tab))
         .overlay { MiddleClick { [browser, tab, closing] in closing.perform(on: tab, in: browser) } }
-        .onHover { hovering = $0 }
+        .onHover(updating: $hovering)
         // The dwell starts again each time the tab becomes the one you're
         // on: picked by a click, the pointer is on it already.
         .task(id: compact && live && hovering) {

@@ -3647,11 +3647,7 @@ private struct PinSquare: View, Equatable {
         .animation(uiMotion.quick, value: CornerSpeaker.shows(for: tab))
         // Put down, like ⌘W: close() is what knows a pin isn't removed.
         .overlay { MiddleClick { browser.close(tab) } }
-        .onHover { on in
-            hovering = on
-            // A glance at its page, when it is asked for (PinPreview.swift).
-            if !inMap { browser.popovers.pinPreview.hover(on, tab: tab, in: browser) }
-        }
+        .onHover(updating: $hovering, previewing: inMap ? nil : tab, in: browser)
         .contextMenu { TabMenu(browser: browser, tab: tab) }
         // Another space's page draws its squares too: only this space's say
         // where they are.
@@ -4355,7 +4351,7 @@ struct Speaker: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .onHover { hovering = $0 }
+        .onHover(updating: $hovering)
         .help(tab.muted ? "Unmute Tab" : "Mute Tab")
         .animation(tab.services.prefs.motion.quick, value: hovering)
     }
