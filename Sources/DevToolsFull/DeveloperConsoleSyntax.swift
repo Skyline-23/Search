@@ -5,24 +5,28 @@ import JavaScriptCore
 /// JavaScriptCore context of its own has none. Functions are only
 /// built, never called, so nothing the prompt holds runs here.
 @MainActor
-enum DeveloperConsoleSyntax {
+final class DeveloperConsoleSyntax {
     struct Prepared: Equatable {
         var expression: String
         /// Run as an async function: its promise is awaited for the result.
         var awaited = false
     }
 
-    private static let context: JSContext? = JSContext()
+    // Ordinary expressions do not need the parser. The first syntax
+    // check creates a context for this inspection only.
+    private lazy var context = JSContext()
 
     /// Whether `body` parses as a function body; `async` for an async one.
-    static func parses(_ body: String, async: Bool = false) -> Bool {
+    private func parses(_ body: String, async: Bool = false) -> Bool {
         guard let context else { return false }
         context.exception = nil
         context.setObject(body, forKeyedSubscript: "consoleSource" as NSString)
         context.evaluateScript(async ? "new (async function () {}).constructor(consoleSource)" : "new Function(consoleSource)")
-        let ok = context.exception == nil
-        context.exception = nil
-        return ok
+        defer {
+            context.exception = nil
+            context.setObject(nil, forKeyedSubscript: "consoleSource" as NSString)
+        }
+        return context.exception == nil
     }
 
     /// As Chrome's Console runs the prompt: `{a: 1}` as an object literal,
@@ -30,7 +34,7 @@ enum DeveloperConsoleSyntax {
     /// An expression gives its value; statements give the value of a last
     /// expression on its own line, and names they declare at the start of a
     /// line with `const`, `let` or `var` become globals, as Chrome makes them.
-    static func prepare(_ source: String, paused: Bool) -> Prepared {
+    func prepare(_ source: String, paused: Bool) -> Prepared {
         let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.hasPrefix("{"), trimmed.hasSuffix("}"), parses("return (" + trimmed + "\n)") {
             return Prepared(expression: "(" + trimmed + "\n)")

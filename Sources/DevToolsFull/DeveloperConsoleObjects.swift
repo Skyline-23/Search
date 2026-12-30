@@ -1003,6 +1003,7 @@ enum ConsoleInput {
 /// the file a console link asked Sources to show.
 @MainActor
 final class DeveloperConsoleStore: ObservableObject {
+    private(set) lazy var syntax = DeveloperConsoleSyntax()
     @Published var expanded = Set<String>()
     @Published private(set) var properties: [String: [ConsoleProperty]] = [:]
     @Published private(set) var truncated = Set<String>()
@@ -1204,7 +1205,7 @@ extension DeveloperToolsSession {
         let nodes = consoleStore.inspectedNodes
         let gesture = consoleStore.settings.userActivation
         let place = consolePlace()
-        let prepared = DeveloperConsoleSyntax.prepare(expression, paused: paused || place["callFrameId"] != nil)
+        let prepared = consoleStore.syntax.prepare(expression, paused: paused || place["callFrameId"] != nil)
         let target = place["targetId"] as? String
         Task { [weak self] in
             guard let self else { return }
