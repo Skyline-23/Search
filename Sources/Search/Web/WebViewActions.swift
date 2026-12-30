@@ -82,13 +82,10 @@ extension WKWebView {
         (try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isVolumeKey]))?.isVolume == true
     }
 
-    /// JavaScript run in Search's own world (see Web.world), where its page
-    /// scripts are, answered the way `evaluateJavaScript` answers: the value,
-    /// or nil for none or an error.
-    func evaluateInSearch(_ js: String, in frame: WKFrameInfo? = nil, then: ((Any?) -> Void)? = nil) {
-        evaluateJavaScript(js, in: frame, in: Web.world) { result in
-            then?(try? result.get())
-        }
+    /// Fire-and-forget in Search's isolated world. A reader uses
+    /// `evaluation` to keep the reply with the request's lifetime.
+    func evaluateInSearch(_ js: String, in frame: WKFrameInfo? = nil) {
+        evaluateJavaScript(js, in: frame, in: Web.world, completionHandler: nil)
     }
 
     func evaluation(_ script: String, in frame: WKFrameInfo? = nil) -> Future<Any?, Never> {
