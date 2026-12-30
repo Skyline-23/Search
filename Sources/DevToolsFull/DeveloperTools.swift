@@ -58,6 +58,7 @@ final class DeveloperToolsSession: ObservableObject {
     let panelKeys = DeveloperPanelKeys()
     let defaults: UserDefaults
     let clipboard: DeveloperClipboard
+    let captures: InspectorCaptures
     let shell: DeveloperToolsShell
     let files: DeveloperSourceFiles
     var isClosed: Bool { disconnectTask != nil }
@@ -210,12 +211,14 @@ final class DeveloperToolsSession: ObservableObject {
     }
 
     init(web: WKWebView, client: SearchDevToolsHost?, defaults: UserDefaults,
-         clipboard: DeveloperClipboard, shell: DeveloperToolsShell, files: DeveloperSourceFiles, properties: DeveloperCSSCatalog,
+         clipboard: DeveloperClipboard, captures: InspectorCaptures,
+         shell: DeveloperToolsShell, files: DeveloperSourceFiles, properties: DeveloperCSSCatalog,
          cookieWrites: DeveloperApplication.CookieWrites, formatting: SourceFormattingChoices,
          previews: DeveloperPreviewFiles?, console: DeveloperConsoleStore, after closing: Task<Void, Never>?) {
         self.web = web
         self.client = client
         self.clipboard = clipboard
+        self.captures = captures
         world = client?.isolatedWorld ?? .defaultClient
         self.shell = shell
         self.files = files
@@ -335,6 +338,7 @@ final class DeveloperToolsSession: ObservableObject {
 
     func disconnect() -> Task<Void, Never> {
         if let disconnectTask { return disconnectTask }
+        captures.cancel()
         extensionPanels.stop()
         if userAgentOverride != nil { setUserAgentOverride(nil) }
         consoleStore.disconnect()
@@ -645,6 +649,7 @@ final class DeveloperToolsSession: ObservableObject {
                 let id = frame["loaderId"] as? String
                 if navigationID != id {
                     navigationID = id
+                    captures.cancel()
                     memory.invalidateObjectIDs()
                     documentChanged = true
                     navigated = true

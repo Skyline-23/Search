@@ -93,7 +93,7 @@ let package = Package(
         // into each (Sources/DevToolsShared, linked in as Shared/).
         .target(
             name: "DevToolsFull",
-            dependencies: ["SearchPluginAPI"],
+            dependencies: ["SearchPluginAPI", "PageRendering"],
             path: "Sources/DevToolsFull",
             exclude: ["package.json"]
         ),

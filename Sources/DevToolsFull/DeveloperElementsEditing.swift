@@ -699,7 +699,7 @@ extension DeveloperToolsSession {
         let host = isPrivate ? nil : address?.host()
         run(inCurrentDocument: true) { session in
             let data = try await session.snapshot(id)
-            DeveloperScreenshot.save(data, host: host)
+            await DeveloperScreenshot.save(data, host: host)
         }
     }
 

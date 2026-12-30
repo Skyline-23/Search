@@ -1,4 +1,5 @@
 import AppKit
+import PageRendering
 import Combine
 import SearchPluginAPI
 import SwiftUI
@@ -152,6 +153,7 @@ final class DeveloperInspection {
 final class DeveloperTools: ObservableObject {
     let inspection = DeveloperInspection()
     private lazy var properties = DeveloperCSSCatalog()
+    private lazy var renderer = CaptureRenderer()
     lazy var cookieWrites = DeveloperApplication.CookieWrites()
     lazy var reloads = DeveloperServiceWorkerReloads(defaults: defaults, inspection: inspection)
     lazy var files = DeveloperSourceFiles(defaults: defaults, inspection: inspection)
@@ -222,7 +224,8 @@ final class DeveloperTools: ObservableObject {
             close()
             let isPrivate = owner?.host?.isPrivate(web) ?? true
             let opened = DeveloperToolsSession(web: web, client: owner?.host, defaults: defaults,
-                                                   clipboard: clipboard, shell: shell, files: files, properties: properties,
+                                                   clipboard: clipboard, captures: InspectorCaptures(renderer: renderer),
+                                                   shell: shell, files: files, properties: properties,
                                                    cookieWrites: cookieWrites, formatting: sourceFormatting(isPrivate: isPrivate),
                                                    previews: isPrivate ? nil : owner?.previewFolder.map(DeveloperPreviewFiles.init),
                                                    console: console(isPrivate: isPrivate), after: closing)

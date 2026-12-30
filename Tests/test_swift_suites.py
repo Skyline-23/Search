@@ -32,13 +32,15 @@ class SwiftSuitesTests(unittest.TestCase):
         chosen = self.plan.select([CORE / "Sources/WebGeometry/SnapGeometry.swift"])
         # Includes the application dependents of both Find and Capture.
         self.assertEqual(chosen, {"WebGeometryTests", "PageRenderingTests", "SearchAddressTests", "SearchDocumentTests",
+                                  "DevToolsFullUnitTests", "SearchDeveloperTests", "SearchExtensionTests",
                                   "SearchLibraryTests", "SearchSignInTests", "SearchWindowTests",
                                   "SearchWebTests", "SearchTabTests"})
         self.assertEqual(self.plan.select([CORE / "Tests/WebGeometryTests/CapturePlanTests.swift"]), {"WebGeometryTests"})
 
     def test_renderer_and_inspector_changes_reach_the_running_host(self):
         renderer = self.plan.select([Path("Sources/PageRendering/CaptureRenderer.swift")])
-        self.assertEqual(renderer, {"PageRenderingTests", "SearchDocumentTests", "SearchWebTests", "SearchTabTests"})
+        self.assertEqual(renderer, {"PageRenderingTests", "SearchDocumentTests", "SearchWebTests", "SearchTabTests",
+                                    "DevToolsFullUnitTests", "SearchDeveloperTests", "SearchExtensionTests"})
         for path, product in (("PageRenderingTests", "CaptureRendererTests"), ("DevToolsFullUnitTests", "PanelKeyTests")):
             self.assertEqual(self.plan.select([Path(f"Tests/{path}/{product}.swift")]), {path})
         for module in ("DevToolsFull", "DevToolsShared", "SearchPluginAPI"):
