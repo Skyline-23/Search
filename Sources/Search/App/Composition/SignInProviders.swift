@@ -2,7 +2,7 @@ import AppKit
 import Combine
 
 enum AppleConnectionEvent {
-    case sleep, wake, quit
+    case sleep, wake, quit, disabled, retentionChanged
 
     @MainActor
     static func events(for desktop: any DesktopActivity) -> AnyPublisher<Self, Never> {
@@ -45,5 +45,24 @@ struct SignInProviders {
     func window() -> SignInServices {
         SignInServices(cards: cards, passwords: passwords, library: library, importer: importer,
                        apple: apple.forWindow(), passkeys: passkeys)
+    }
+}
+
+/// Read the current choice at each suspension boundary. Changes to the
+/// keeper setting are delivered after @Published has stored the new value.
+@MainActor
+protocol ApplePairingPolicy {
+    var keepsPairing: Bool { get }
+    var pairingChanges: AnyPublisher<AppleConnectionEvent, Never> { get }
+}
+
+extension Preferences: ApplePairingPolicy {
+    var keepsPairing: Bool { applePasswords && appleStaysConnected }
+
+    var pairingChanges: AnyPublisher<AppleConnectionEvent, Never> {
+        let disabled = $applePasswords.dropFirst().filter { !$0 }.map { _ in AppleConnectionEvent.disabled }
+        let changed = $appleStaysConnected.dropFirst().receive(on: DispatchQueue.main)
+            .map { _ in AppleConnectionEvent.retentionChanged }
+        return disabled.merge(with: changed).eraseToAnyPublisher()
     }
 }

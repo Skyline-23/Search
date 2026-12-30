@@ -63,7 +63,7 @@ extension XCTestCase {
                                         temporary: folder.appendingPathComponent("Temporary", isDirectory: true))
         let media = MediaKeysKeeper(activity: Just(false).eraseToAnyPublisher(),
                                     preference: prefs.$keepsMediaKeys.eraseToAnyPublisher())
-        let apple = ApplePasswords(helper: StandInLink(), prefs: prefs)
+        let apple = ApplePasswords(helper: StandInLink(), policy: prefs)
         addTeardownBlock { @MainActor in
             writer.drain()
             extensions.clear()

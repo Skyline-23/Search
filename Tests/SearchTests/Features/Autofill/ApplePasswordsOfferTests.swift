@@ -134,7 +134,7 @@ final class ApplePasswordsOfferTests: XCTestCase {
         let link = StandInLink()
         link.offers.asks = true
         let windows = isolatedWindows { app in
-            app.signIn.apple = ApplePasswords(helper: link, prefs: app.preferences)
+            app.signIn.apple = ApplePasswords(helper: link, policy: app.preferences)
         }
         let browser = windows.makeWindow(record: WindowRecord())
         browser.credentials.appleOffer = ApplePasswordsOffer(store: store)

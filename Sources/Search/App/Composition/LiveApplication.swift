@@ -361,7 +361,7 @@ private final class ApplicationAppleConnections: AppleConnections {
     private lazy var helper: any ApplePasswordHelper = probe == nil
         ? InstalledPasswordHelper(hosts: hosts, socket: socket) : StandInLink(socket: socket)
     private(set) lazy var keeper = ApplePasswords(helper: helper,
-                                                 prefs: preferences, pairings: pairings, findKept: { [socket] in
+                                                 policy: preferences, pairings: pairings, findKept: { [socket] in
         guard #available(macOS 15.4, *) else { return nil }
         let link = KeeperLink(socket: socket, launch: nil)
         return (try? await link.start()) == nil ? nil : link
