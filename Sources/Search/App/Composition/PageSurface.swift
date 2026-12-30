@@ -62,7 +62,7 @@ final class PageSurface {
     let views: NSHashTable<PageView>
     let styles: SiteStyles
     let youtubeHosts: [String]
-    private(set) lazy var presentation = InWindowFullScreen()
+    private(set) lazy var presentation = InWindowFullScreen(events: input.events)
 
     /// The size the last page seen in a window was given, which a tab's new
     /// page starts at (Tab.build, #2488) until its stage sizes it.

@@ -158,7 +158,7 @@ final class LiveApplication: ApplicationSource {
         let icons = Favicons(folder: folder.appendingPathComponent("icons", isDirectory: true),
                              network: ProfileIconNetwork(proxy: proxy))
         let pages = PageDependencies(
-            input: PageInput(physical: !Store.testing, motion: preferences.motion), processes: processes,
+            input: PageInput(physical: !Store.testing, motion: preferences.motion, events: desktop.appEvents), processes: processes,
             pictures: sleepingPictures,
             retries: PageRetries(paths: Store.testing ? Empty().eraseToAnyPublisher() : NetworkPathState.system(),
                                  probe: Store.testing ? .init() : nil),

@@ -59,11 +59,13 @@ final class InWindowFullScreen {
     private let sessions = NSMapTable<NSWindow, Session>.weakToStrongObjects()
     private static let watchdogLimit: TimeInterval = 30
 
+    private let center: NotificationCenter
     private var windowWatches = Set<AnyCancellable>()
+
+    init(events: NotificationCenter) { center = events }
 
     private func observeWindows() {
         guard windowWatches.isEmpty else { return }
-        let center = NotificationCenter.default
         center.publisher(for: NSWindow.didEnterFullScreenNotification).sink { [weak self] note in
             guard let self, let window = note.object as? NSWindow, let session = sessions.object(forKey: window),
                   session.phase == .entering else { return }

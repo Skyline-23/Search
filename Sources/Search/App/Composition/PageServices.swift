@@ -19,15 +19,17 @@ final class TestPaymentFrames {
 /// Escape and pointer capture can cross windows, but cannot cross launches.
 @MainActor
 final class PageInput {
+    let events: NotificationCenter
     private let physical: Bool
     /// Keys already used by the page which WebKit reported as unused.
     var quieted = 0
     private(set) lazy var pointer = PointerLock(physical: physical, motion: motion)
-    private(set) lazy var escape = FullScreenEscape(present: physical, motion: motion)
+    private(set) lazy var escape = FullScreenEscape(present: physical, motion: motion, events: events)
 
     private let motion: Motion
 
-    init(physical: Bool, motion: Motion) {
+    init(physical: Bool, motion: Motion, events: NotificationCenter) {
+        self.events = events
         self.physical = physical
         self.motion = motion
     }

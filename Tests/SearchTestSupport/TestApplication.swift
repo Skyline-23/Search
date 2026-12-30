@@ -90,8 +90,9 @@ extension XCTestCase {
         let blocking = PageBlocking(store: nil, settings: store, cache: folder.appendingPathComponent("Filters"),
                                     downloads: OfflineFilters(), sites: .init())
         let processes = PageProcesses.isolated()
+        let desktop = TestDesktopActivity()
         let pages = PageDependencies(
-            input: PageInput(physical: false, motion: prefs.motion), processes: processes,
+            input: PageInput(physical: false, motion: prefs.motion, events: desktop.appEvents), processes: processes,
             pictures: SleepingPictures(root: folder.appendingPathComponent("Sleeping", isDirectory: true)),
             retries: PageRetries(paths: Empty().eraseToAnyPublisher(), probe: .init()),
             learnedSites: LearnedSites(file: folder.appendingPathComponent("search-sites.json"), writer: writer,
@@ -121,7 +122,6 @@ extension XCTestCase {
         let locks = Empty<Void, Never>(completeImmediately: false).eraseToAnyPublisher()
         let protection = PasswordProtection(settings: store, owner: owner, locks: locks)
         let cards = CardKeeper(shelf: MemoryShelf(), proof: CardProof(owner: owner, locks: locks), settings: store)
-        let desktop = TestDesktopActivity()
         let tools = WindowTools(
             curtain: Curtain(file: folder.appendingPathComponent("hidden.json")),
             floater: Search.Float(settings: store, motion: prefs.motion, flicks: prefs.$floatFlicks, minimizes: prefs.$floatMinimizes),

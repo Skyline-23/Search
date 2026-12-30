@@ -46,7 +46,10 @@ final class FullScreenEscape {
 
     private let motion: Motion
 
-    init(present: Bool, motion: Motion) {
+    private let events: NotificationCenter
+
+    init(present: Bool, motion: Motion, events: NotificationCenter) {
+        self.events = events
         self.present = present
         self.motion = motion
     }
@@ -265,7 +268,7 @@ final class FullScreenEscape {
     private func watch(_ window: NSWindow) {
         unwatchWindow()
         for name in [NSWindow.willExitFullScreenNotification, NSWindow.willCloseNotification] {
-            NotificationCenter.default.publisher(for: name, object: window)
+            events.publisher(for: name, object: window)
                 .sink { [weak self] _ in self?.disarm() }
                 .store(in: &windowWatch)
         }
