@@ -564,7 +564,7 @@ struct DownloadsPanel: View {
     /// so it is the same in light and dark and over whatever the list is
     /// drawn on.
     private struct FadingScroll<Content: View>: View {
-        @ViewBuilder let content: () -> Content
+        @ViewBuilder let content: Content
         /// Where the list ends, and how tall the scroll is: the end lies
         /// below the foot by the difference.
         @State private var end: CGFloat = 0
@@ -577,7 +577,7 @@ struct DownloadsPanel: View {
 
         var body: some View {
             ScrollView {
-                content()
+                content
                     // Read where it is rather than sent up as a preference:
                     // one from inside the scroll never came out of it here.
                     .background(GeometryReader { list in

@@ -206,7 +206,7 @@ struct SharedSignInsSettings: View {
     /// enough to see. It is an overlay, so the list never moves. Their
     /// content isn't clipped, so a row can cross from one card to the other
     /// (settle); the rows themselves never come near the corners.
-    private func listCard<Content: View>(@ViewBuilder _ content: @escaping () -> Content) -> some View {
+    private func listCard<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         Card(clips: false) { content() }
             .overlay(
                 RoundedRectangle(cornerRadius: 11, style: .continuous)

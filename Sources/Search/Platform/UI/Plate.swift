@@ -12,21 +12,21 @@ struct Plate<Content: View, Foot: View>: View {
     let title: String
     var width: CGFloat = 560
     let close: () -> Void
-    @ViewBuilder let content: () -> Content
-    @ViewBuilder let foot: () -> Foot
+    let content: Content
+    let foot: Foot
 
     init(
         _ title: String,
         width: CGFloat = 560,
         close: @escaping () -> Void,
-        @ViewBuilder content: @escaping () -> Content,
-        @ViewBuilder foot: @escaping () -> Foot
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder foot: () -> Foot
     ) {
         self.title = title
         self.width = width
         self.close = close
-        self.content = content
-        self.foot = foot
+        self.content = content()
+        self.foot = foot()
     }
 
     @Environment(\.asTab) private var asTab
@@ -49,12 +49,12 @@ struct Plate<Content: View, Foot: View>: View {
                     .padding(.top, 44)
                     .padding(.bottom, 20)
 
-                content()
+                content
 
                 if Foot.self != EmptyView.self {
                     Rectangle().fill(Palette.hairline).frame(height: 1)
                         .padding(.top, 18)
-                    foot()
+                    foot
                         .padding(.vertical, 14)
                 }
                 Color.clear.frame(height: 12)
@@ -78,13 +78,13 @@ struct Plate<Content: View, Foot: View>: View {
             .padding(.top, 18)
             .padding(.bottom, 14)
 
-            content()
+            content
                 .padding(.horizontal, 22)
 
             if Foot.self != EmptyView.self {
                 Rectangle().fill(Palette.hairline).frame(height: 1)
                     .padding(.top, 18)
-                foot()
+                foot
                     .padding(.horizontal, 22)
                     .padding(.vertical, 14)
             } else {
@@ -107,7 +107,7 @@ extension Plate where Foot == EmptyView {
         _ title: String,
         width: CGFloat = 560,
         close: @escaping () -> Void,
-        @ViewBuilder content: @escaping () -> Content
+        @ViewBuilder content: () -> Content
     ) {
         self.init(title, width: width, close: close, content: content, foot: { EmptyView() })
     }
@@ -118,16 +118,16 @@ struct Card<Content: View>: View {
     /// Cut at the card's rounded edge. False for a card a row may cross out
     /// of (Settings › Sign-Ins, whose rows never touch the corners).
     var clips = true
-    @ViewBuilder let content: () -> Content
+    let content: Content
 
-    init(clips: Bool = true, @ViewBuilder content: @escaping () -> Content) {
+    init(clips: Bool = true, @ViewBuilder content: () -> Content) {
         self.clips = clips
-        self.content = content
+        self.content = content()
     }
 
     var body: some View {
         let edge = RoundedRectangle(cornerRadius: 11, style: .continuous)
-        let card = VStack(spacing: 0) { content() }
+        let card = VStack(spacing: 0) { content }
             .background(Palette.ground, in: edge)
         if clips {
             card
@@ -170,12 +170,12 @@ extension EnvironmentValues {
 struct Line<Control: View>: View {
     let title: String
     let detail: String?
-    @ViewBuilder let control: () -> Control
+    let control: Control
 
-    init(_ title: String, _ detail: String? = nil, @ViewBuilder control: @escaping () -> Control) {
+    init(_ title: String, _ detail: String? = nil, @ViewBuilder control: () -> Control) {
         self.title = title
         self.detail = detail
-        self.control = control
+        self.control = control()
     }
 
     var body: some View {
@@ -193,7 +193,7 @@ struct Line<Control: View>: View {
                 }
             }
             Spacer(minLength: 8)
-            control()
+            control
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)

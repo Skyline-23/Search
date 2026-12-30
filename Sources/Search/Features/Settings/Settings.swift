@@ -2013,7 +2013,7 @@ private extension View {
 struct GroupBlock<Content: View>: View {
     let title: String
     let icon: String
-    @ViewBuilder let content: () -> Content
+    @ViewBuilder let content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -2026,7 +2026,7 @@ struct GroupBlock<Content: View>: View {
             }
             .foregroundStyle(Palette.ink.opacity(0.62))
             .padding(.leading, 2)
-            content()
+            content
         }
     }
 }
@@ -2082,7 +2082,7 @@ struct SettingRow<Control: View>: View {
     var more: String? = nil
     var wide = false
     var lit = false
-    @ViewBuilder let control: () -> Control
+    @ViewBuilder let control: Control
 
     @State private var open = false
 
@@ -2129,10 +2129,10 @@ struct SettingRow<Control: View>: View {
                     }
                 }
                 Spacer(minLength: 8)
-                if !wide { control() }
+                if !wide { control }
             }
             if wide {
-                control()
+                control
                     .padding(.leading, 38)
             }
         }
