@@ -530,6 +530,7 @@ final class DevToolsPackages: ObservableObject {
         let release = !Self.testing
         let out = staging.appendingPathComponent("out", isDirectory: true)
         try await Task.detached(priority: .utility) {
+            let files = FileManager.default
             try Self.unzip(zip, into: out)
             let found = try files.contentsOfDirectory(atPath: out.path)
             guard found.count == 1, let name = found.first, name.hasSuffix(".bundle"), !name.hasPrefix(".") else { throw Refused.layout }
