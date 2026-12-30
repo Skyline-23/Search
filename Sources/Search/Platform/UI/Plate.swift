@@ -308,3 +308,32 @@ struct QuickStyle: PrimitiveButtonStyle {
         .buttonStyle(.plain)
     }
 }
+
+/// The actions at the foot of the Bookmarks and Extensions menus.
+struct PopoverActionLabel: View {
+    let symbol: String?
+    let title: String
+    @State private var hovering = false
+
+    init(_ symbol: String?, _ title: String) {
+        self.symbol = symbol
+        self.title = title
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let symbol {
+                Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(Palette.muted).frame(width: 14)
+            } else {
+                Spacer().frame(width: 14)
+            }
+            Text(title).font(.system(size: 12.5)).foregroundStyle(Palette.ink)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hovering ? Palette.wash : .clear))
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+    }
+}

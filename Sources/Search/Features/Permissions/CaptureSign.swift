@@ -22,33 +22,31 @@ struct CaptureSign: View {
 
     var body: some View {
         if tab.capture.camera != .none {
-            mark(live: tab.capture.camera == .active, on: "video.fill", off: "video.slash.fill",
-                 tint: Color(nsColor: .systemGreen),
-                 label: tab.capture.camera == .active ? "Pause Camera" : "Resume Camera") {
-                tab.pauseCamera(tab.capture.camera == .active)
+            let label = tab.capture.camera == .active ? "Pause Camera" : "Resume Camera"
+            Button { tab.pauseCamera(tab.capture.camera == .active) } label: {
+                mark(live: tab.capture.camera == .active, on: "video.fill", off: "video.slash.fill", tint: Color(nsColor: .systemGreen))
             }
+            .buttonStyle(.plain)
+            .help(label)
+            .accessibilityLabel(label)
         }
         if tab.capture.microphone != .none {
-            mark(live: tab.capture.microphone == .active, on: "mic.fill", off: "mic.slash.fill",
-                 tint: Color(nsColor: .systemOrange),
-                 label: tab.capture.microphone == .active ? "Pause Microphone" : "Resume Microphone") {
-                tab.pauseMicrophone(tab.capture.microphone == .active)
+            let label = tab.capture.microphone == .active ? "Pause Microphone" : "Resume Microphone"
+            Button { tab.pauseMicrophone(tab.capture.microphone == .active) } label: {
+                mark(live: tab.capture.microphone == .active, on: "mic.fill", off: "mic.slash.fill", tint: Color(nsColor: .systemOrange))
             }
+            .buttonStyle(.plain)
+            .help(label)
+            .accessibilityLabel(label)
         }
     }
 
-    private func mark(live: Bool, on: String, off: String, tint: Color, label: String,
-                      act: @escaping () -> Void) -> some View {
-        Button(action: act) {
-            Image(systemName: live ? on : off)
-                .font(.system(size: 9))
-                .foregroundStyle(live ? tint : colour.opacity(0.7))
-                .frame(width: Metrics.tabGlyph, height: Metrics.tabGlyph)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(label)
-        .accessibilityLabel(label)
+    private func mark(live: Bool, on: String, off: String, tint: Color) -> some View {
+        Image(systemName: live ? on : off)
+            .font(.system(size: 9))
+            .foregroundStyle(live ? tint : colour.opacity(0.7))
+            .frame(width: Metrics.tabGlyph, height: Metrics.tabGlyph)
+            .contentShape(Rectangle())
     }
 
     /// How many marks it draws, for the room a title has left.

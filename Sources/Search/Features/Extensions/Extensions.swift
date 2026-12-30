@@ -3655,15 +3655,15 @@ private struct ExtensionMenu: View {
             }
             Divider().overlay(Palette.hairline)
             VStack(spacing: 1) {
-                Foot("storefront", "Chrome Web Store…") {
+                PopoverActionLabel("storefront", "Chrome Web Store…").onTapGesture {
                     extensions.menuOpen = false
                     (browser ?? extensions.browser)?.open(Browser.webStore, foreground: true)
                 }
-                Foot("folder", "Load Unpacked…") {
+                PopoverActionLabel("folder", "Load Unpacked…").onTapGesture {
                     extensions.menuOpen = false
                     DispatchQueue.main.async { extensions.installFolder() }
                 }
-                Foot("gearshape", "Manage Extensions…") {
+                PopoverActionLabel("gearshape", "Manage Extensions…").onTapGesture {
                     extensions.openManager(in: browser)
                 }
             }
@@ -3734,33 +3734,6 @@ private struct ExtensionMenu: View {
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
             .help(help)
-        }
-    }
-
-    private struct Foot: View {
-        let symbol: String
-        let title: String
-        let act: () -> Void
-        @State private var hovering = false
-
-        init(_ symbol: String, _ title: String, act: @escaping () -> Void) {
-            self.symbol = symbol
-            self.title = title
-            self.act = act
-        }
-
-        var body: some View {
-            HStack(spacing: 8) {
-                Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(Palette.muted).frame(width: 14)
-                Text(title).font(.system(size: 12.5)).foregroundStyle(Palette.ink)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hovering ? Palette.wash : .clear))
-            .contentShape(Rectangle())
-            .onTapGesture(perform: act)
-            .onHover { hovering = $0 }
         }
     }
 }

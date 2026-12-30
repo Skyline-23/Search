@@ -562,8 +562,7 @@ struct ColourSwatches: View {
     var body: some View {
         HStack(spacing: 10) {
             ForEach(Spaces.colours.indices, id: \.self) { index in
-                Self.swatch(selected: selected == index, name: Spaces.colourNames[index],
-                            action: { choose(index) }) {
+                Button { choose(index) } label: {
                     if index == 0 {
                         ZStack {
                             Circle().strokeBorder(Palette.faint, lineWidth: 1)
@@ -574,24 +573,29 @@ struct ColourSwatches: View {
                         Circle().fill(Spaces.colours[index])
                     }
                 }
+                .buttonStyle(ColourSwatches.Swatch(selected: selected == index, name: Spaces.colourNames[index]))
             }
         }
     }
 
     /// One size for every choice: the dot, and a ring round the one chosen.
-    static func swatch(selected: Bool, name: String, action: @escaping () -> Void,
-                        @ViewBuilder _ fill: () -> some View) -> some View {
-        Button(action: action) {
-            fill()
-                .frame(width: Self.dot, height: Self.dot)
-                .padding(3)
-                .overlay(Circle().strokeBorder(selected ? Palette.ink.opacity(0.75) : .clear, lineWidth: 1.5))
-                .contentShape(Circle())
+    struct Swatch: PrimitiveButtonStyle {
+        let selected: Bool
+        let name: String
+
+        func makeBody(configuration: Configuration) -> some View {
+            Button(role: configuration.role, action: configuration.trigger) {
+                configuration.label
+                    .frame(width: ColourSwatches.dot, height: ColourSwatches.dot)
+                    .padding(3)
+                    .overlay(Circle().strokeBorder(selected ? Palette.ink.opacity(0.75) : .clear, lineWidth: 1.5))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .help(name)
+            .accessibilityLabel(name)
+            .accessibilityAddTraits(selected ? .isSelected : [])
         }
-        .buttonStyle(.plain)
-        .help(name)
-        .accessibilityLabel(name)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -652,11 +656,11 @@ struct SpaceLookPicker: View {
                 HStack(spacing: 10) {
                     ForEach(SpaceGradient.presets.indices, id: \.self) { at in
                         let preset = SpaceGradient.presets[at]
-                        ColourSwatches.swatch(selected: choice == .preset(at), name: preset.name,
-                                              action: { browser.chooseLook(id, .preset(at)) }) {
+                        Button { browser.chooseLook(id, .preset(at)) } label: {
                             Circle().fill(LinearGradient(stops: preset.gradient.stops(count: 8),
                                                          startPoint: .topLeading, endPoint: .bottomTrailing))
                         }
+                        .buttonStyle(ColourSwatches.Swatch(selected: choice == .preset(at), name: preset.name))
                     }
                 }
             }
@@ -781,20 +785,23 @@ struct SpaceLookPicker: View {
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 ForEach(gradient.colours.indices, id: \.self) { index in
-                    ColourSwatches.swatch(selected: well == index, name: "Colour \(index + 1)", action: { well = index }) {
+                    Button { well = index } label: {
                         Circle().fill(colour(gradient.colours[index]))
                     }
+                    .buttonStyle(ColourSwatches.Swatch(selected: well == index, name: "Colour \(index + 1)"))
                 }
                 if gradient.colours.count < SpaceGradient.most {
-                    round("plus", "Add a Colour") {
+                    Button {
                         browser.editGradient(id) { $0.colours.append($0.colours.last ?? SpaceGradient.swatches[0].hex) }
                         well = min(gradient.colours.count, SpaceGradient.most - 1)
-                    }
+                    } label: { colourControl("plus", "Add a Colour") }
+                    .buttonStyle(.plain)
                 } else {
-                    round("minus", "Remove the Last Colour") {
+                    Button {
                         browser.editGradient(id) { $0.colours.removeLast() }
                         well = min(well, gradient.colours.count - 2)
-                    }
+                    } label: { colourControl("minus", "Remove the Last Colour") }
+                    .buttonStyle(.plain)
                 }
             }
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(ColourSwatches.dot), spacing: 10), count: 7), alignment: .leading, spacing: 10) {
@@ -863,19 +870,16 @@ struct SpaceLookPicker: View {
         }
     }
 
-    private func round(_ symbol: String, _ name: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) {
-            Image(systemName: symbol)
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(Palette.muted)
-                .frame(width: ColourSwatches.dot, height: ColourSwatches.dot)
-                .background(Circle().fill(Palette.hover))
-                .padding(3)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .help(name)
-        .accessibilityLabel(name)
+    private func colourControl(_ symbol: String, _ name: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(Palette.muted)
+            .frame(width: ColourSwatches.dot, height: ColourSwatches.dot)
+            .background(Circle().fill(Palette.hover))
+            .padding(3)
+            .contentShape(Circle())
+            .help(name)
+            .accessibilityLabel(name)
     }
 
     private func colour(_ hex: String) -> Color {

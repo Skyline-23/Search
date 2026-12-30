@@ -644,9 +644,9 @@ private struct PaneQuestionCard: View {
                 HStack(spacing: 8) {
                     Spacer(minLength: 0)
                     if question.kind != .alert {
-                        choice("Cancel", strong: false) { answer(false) }
+                        choice("Cancel", accepts: false)
                     }
-                    choice("OK", strong: true) { answer(true) }
+                    choice("OK", accepts: true)
                 }
                 .padding(.top, 2)
             }
@@ -671,14 +671,14 @@ private struct PaneQuestionCard: View {
         browser.answer(question, ok: ok, text: prompting ? text : nil)
     }
 
-    private func choice(_ title: String, strong: Bool, act: @escaping () -> Void) -> some View {
-        Button(action: act) {
+    private func choice(_ title: String, accepts: Bool) -> some View {
+        Button { answer(accepts) } label: {
             Text(title)
-                .font(.system(size: 12.5, weight: strong ? .medium : .regular))
-                .foregroundStyle(strong ? Palette.ground : Palette.ink)
+                .font(.system(size: 12.5, weight: accepts ? .medium : .regular))
+                .foregroundStyle(accepts ? Palette.ground : Palette.ink)
                 .padding(.horizontal, 14)
                 .frame(height: 26)
-                .background(strong ? Palette.ink : Palette.ink.opacity(0.07), in: Capsule())
+                .background(accepts ? Palette.ink : Palette.ink.opacity(0.07), in: Capsule())
         }
         .buttonStyle(.plain)
         .disabled(!ready)

@@ -87,10 +87,16 @@ struct UpdateNoticeRow: View {
                 }
                 Spacer(minLength: 0)
                 if hovering {
-                    UpdateNoticeCross { prefs.updateHiddenBuild = shown.build }
+                    Button { prefs.updateHiddenBuild = shown.build } label: { UpdateNoticeCross() }
+                        .buttonStyle(.plain)
+                        .focusable(false)
                         .transition(.opacity)
                 }
-                CardButton(title: UpdateNotice.button(shown.kind)) { UpdateNotice.act(shown.kind, with: updater) }
+                Button { UpdateNotice.act(shown.kind, with: updater) } label: {
+                    CardButtonLabel(title: UpdateNotice.button(shown.kind))
+                }
+                .buttonStyle(.plain)
+                .focusable(false)
             }
             .padding(.leading, 10)
             .padding(.trailing, 6)
@@ -215,59 +221,48 @@ struct UpdateNoticePill: View {
 /// Restart or Install, and the coding agent's Stop on its card
 /// (AgentBanner): a small capsule on the ground, under a hairline. `spot`
 /// is drawn behind the label, for a control that has to know where it is.
-struct CardButton<Spot: View>: View {
+struct CardButtonLabel<Spot: View>: View {
     let title: String
-    let act: () -> Void
     let spot: Spot
     @State private var hovering = false
 
-    init(title: String, act: @escaping () -> Void, @ViewBuilder spot: () -> Spot) {
+    init(title: String, @ViewBuilder spot: () -> Spot) {
         self.title = title
-        self.act = act
         self.spot = spot()
     }
 
     var body: some View {
-        Button(action: act) {
-            Text(title)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(hovering ? Palette.ink : Palette.ink.opacity(0.8))
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2)
-                .background(Palette.ground, in: Capsule())
-                .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
-                .contentShape(Capsule())
-                .background(spot)
-                .fixedSize()
-        }
-        .buttonStyle(.plain)
-        .focusable(false)
+        Text(title)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(hovering ? Palette.ink : Palette.ink.opacity(0.8))
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2)
+            .background(Palette.ground, in: Capsule())
+            .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
+            .contentShape(Capsule())
+            .background(spot)
+            .fixedSize()
         .onHover { hovering = $0 }
     }
 }
 
-extension CardButton where Spot == EmptyView {
-    init(title: String, act: @escaping () -> Void) {
-        self.init(title: title, act: act) { EmptyView() }
+extension CardButtonLabel where Spot == EmptyView {
+    init(title: String) {
+        self.init(title: title) { EmptyView() }
     }
 }
 
 /// Put away, until a newer build is ready: the player row's cross.
 private struct UpdateNoticeCross: View {
-    let act: () -> Void
     @State private var hovering = false
 
     var body: some View {
-        Button(action: act) {
-            Image(systemName: "xmark")
-                .font(.system(size: 8, weight: .semibold))
-                .foregroundStyle(Palette.muted)
-                .frame(width: 15, height: 15)
-                .background(Palette.ink.opacity(hovering ? 0.07 : 0), in: Circle())
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .focusable(false)
+        Image(systemName: "xmark")
+            .font(.system(size: 8, weight: .semibold))
+            .foregroundStyle(Palette.muted)
+            .frame(width: 15, height: 15)
+            .background(Palette.ink.opacity(hovering ? 0.07 : 0), in: Circle())
+            .contentShape(Circle())
         .onHover { hovering = $0 }
         .help("Hide until the next version")
     }

@@ -274,7 +274,10 @@ struct AddressLine: View {
                     Spacer(minLength: 0)
                     if let trailing { trailing }
                     if hovered || copied {
-                        button(copied ? "checkmark" : "link", help: copied ? "Copied" : "Copy Address") { copyFromPill() }
+                        Button { copyFromPill() } label: {
+                            glyph(copied ? "checkmark" : "link", help: copied ? "Copied" : "Copy Address")
+                        }
+                        .buttonStyle(.plain)
                             .transition(.opacity)
                     }
                     siteCard.opacity(hovered ? 1 : 0.5)
@@ -288,7 +291,10 @@ struct AddressLine: View {
                         // split page's own line, on its page.
                         HStack(spacing: 2) {
                             if tab.isWeb {
-                                button("link", help: "Copy Address") { browser.copyAddress(of: tab) }
+                                Button { browser.copyAddress(of: tab) } label: {
+                                    glyph("link", help: "Copy Address")
+                                }
+                                .buttonStyle(.plain)
                             }
                             label
                         }
@@ -379,10 +385,11 @@ struct AddressLine: View {
 
         /// The site card's button (#1240).
         private var siteCard: some View {
-            button("slider.horizontal.3", help: "Site Settings") {
+            Button {
                 guard let under = line.view, let from = options.view else { return }
                 browser.popovers.siteCard.toggle(for: tab, in: browser, under: under, button: from, trailing: cardAtEnd)
-            }
+            } label: { glyph("slider.horizontal.3", help: "Site Settings") }
+            .buttonStyle(.plain)
             .background(ViewAnchor(box: options))
         }
 
@@ -398,16 +405,13 @@ struct AddressLine: View {
             }
         }
 
-        private func button(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
-            Button(action: action) {
-                Image(systemName: symbol)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(greys.muted)
-                    .frame(width: 22, height: 22)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(help)
+        private func glyph(_ symbol: String, help: String) -> some View {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(greys.muted)
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
+                .help(help)
         }
     }
 }

@@ -256,7 +256,8 @@ struct WelcomePanel: View {
                     .background(Palette.wash, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
 
-                Big(bringing ? "Bringing…" : "Bring them in", filled: true) { bringAll() }
+                Button { bringAll() } label: { WelcomeLabel(bringing ? "Bringing…" : "Bring them in", filled: true) }
+                    .buttonStyle(.plain)
                     .disabled(bringing || brought != nil || !((importsPasswords && wantsPasswords) || wantsHistory || wantsBookmarks))
                     .opacity(brought != nil ? 0.45 : 1)
             }
@@ -372,18 +373,20 @@ struct WelcomePanel: View {
             }
             Spacer(minLength: 8)
             if arcSaid != nil, prefs.canUndoArc {
-                Big("Undo") {
+                Button {
                     withAnimation(uiMotion.glide) { prefs.undoArcSetup() }
                     arcSaid = nil
-                }
+                } label: { WelcomeLabel("Undo") }
+                .buttonStyle(.plain)
             } else if prefs.looksLikeArc {
                 Text(arcSaid == nil ? "Set up like Arc" : "")
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.faint)
             } else {
-                Big("Set Up Like Arc") {
+                Button {
                     arcSaid = Preferences.describeArcSetup(withAnimation(uiMotion.glide) { prefs.applyArcSetup() })
-                }
+                } label: { WelcomeLabel("Set Up Like Arc") }
+                .buttonStyle(.plain)
             }
         }
         .padding(.horizontal, 16)
@@ -405,11 +408,12 @@ struct WelcomePanel: View {
                     Badge(sign: "checkmark", filled: true)
                         .transition(.scale(scale: 0.6).combined(with: .opacity))
                 } else {
-                    Big("Make Search the default", filled: true) {
+                    Button {
                         asked = true
                         let defaults = browser.windows.defaultApps
                         webRequest = defaults.requestWeb().sink { _ in isDefault = defaults.handlesWeb }
-                    }
+                    } label: { WelcomeLabel("Make Search the default", filled: true) }
+                    .buttonStyle(.plain)
                     if asked {
                         Text("macOS asks in its own dialog")
                             .font(.system(size: 13))
@@ -521,9 +525,10 @@ struct WelcomePanel: View {
                     .font(.system(size: 13))
                     .foregroundStyle(Palette.muted)
             }
-            Big(page < pages - 1 ? "Continue" : "Start browsing", filled: true) {
+            Button {
                 if page < pages - 1 { forward = true; page += 1 } else { finish() }
-            }
+            } label: { WelcomeLabel(page < pages - 1 ? "Continue" : "Start browsing", filled: true) }
+            .buttonStyle(.plain)
             .keyboardShortcut(.defaultAction)
         }
         .frame(maxWidth: 520)
@@ -672,29 +677,24 @@ struct WelcomePanel: View {
         }
     }
 
-    private struct Big: View {
+    private struct WelcomeLabel: View {
         let title: String
         var filled = false
-        let act: () -> Void
         @State private var hovering = false
 
-        init(_ title: String, filled: Bool = false, act: @escaping () -> Void) {
+        init(_ title: String, filled: Bool = false) {
             self.title = title
             self.filled = filled
-            self.act = act
         }
 
         var body: some View {
-            Button(action: act) {
-                Text(title)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(filled ? Palette.ground : Palette.ink)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 9)
-                    .background(filled ? Palette.ink : (hovering ? Palette.hover : Palette.wash), in: Capsule())
-                    .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
+            Text(title)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(filled ? Palette.ground : Palette.ink)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 9)
+                .background(filled ? Palette.ink : (hovering ? Palette.hover : Palette.wash), in: Capsule())
+                .contentShape(Capsule())
             .onHover { hovering = $0 }
         }
     }

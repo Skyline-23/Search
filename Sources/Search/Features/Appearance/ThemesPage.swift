@@ -171,8 +171,16 @@ struct ThemesPage: View {
         }
     }
 
-    private func card(_ title: String, on: Bool, preview: some View, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func gradientCard(_ preset: GradientPreset) -> some View {
+        var tuning = prefs.homeTuning
+        let on = prefs.homeTheme == .gradient && tuning.gradientA == preset.colours.a
+            && tuning.gradientB == preset.colours.b
+        (tuning.gradientA, tuning.gradientB, tuning.angle) = preset.colours
+        let preview = preview(.gradient, tuning)
+        return Button {
+            (prefs.homeTuning.gradientA, prefs.homeTuning.gradientB, prefs.homeTuning.angle) = preset.colours
+            prefs.homeTheme = .gradient
+        } label: {
             VStack(spacing: 6) {
                 preview
                     .frame(width: thumb.width, height: thumb.height)
@@ -181,14 +189,14 @@ struct ThemesPage: View {
                     .padding(3)
                     .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous)
                         .strokeBorder(on ? Color.accentColor : .clear, lineWidth: 2.5))
-                Text(title)
+                Text(preset.title)
                     .font(.system(size: 11.5, weight: on ? .medium : .regular))
                     .foregroundStyle(on ? Palette.ink : Palette.muted)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(title)
+        .accessibilityLabel(preset.title)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
@@ -217,17 +225,7 @@ struct ThemesPage: View {
 
     private var gradient: some View {
         VStack(alignment: .leading, spacing: 12) {
-            grid(GradientPreset.allCases.map { preset in
-                var t = prefs.homeTuning
-                (t.gradientA, t.gradientB, t.angle) = preset.colours
-                return card(preset.title,
-                            on: prefs.homeTheme == .gradient && prefs.homeTuning.gradientA == preset.colours.a
-                                && prefs.homeTuning.gradientB == preset.colours.b,
-                            preview: preview(.gradient, t)) {
-                    (prefs.homeTuning.gradientA, prefs.homeTuning.gradientB, prefs.homeTuning.angle) = preset.colours
-                    prefs.homeTheme = .gradient
-                }
-            })
+            grid(GradientPreset.allCases.map { gradientCard($0) })
             HStack(spacing: 16) {
                 ColorPicker("From", selection: Binding(
                     get: { Color(hex: prefs.homeTuning.gradientA) },

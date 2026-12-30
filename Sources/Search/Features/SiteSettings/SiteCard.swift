@@ -325,17 +325,17 @@ struct SiteCard: View {
                 Header(title: SiteCard.site(url))
             }
             if let safety {
-                Row(safety.title, submenu: true) { deeper = true }
+                Row(safety.title, submenu: true).onTapGesture { deeper = true }
             }
-            Row("Copy Address", keys: browser.shortcuts.key(for: "tabs.copyAddress")?.display ?? "") { after(.copyAddress) }
-            Row("Share…", keys: browser.shortcuts.key(for: "file.share")?.display ?? "") { after(.share) }
+            Row("Copy Address", keys: browser.shortcuts.key(for: "tabs.copyAddress")?.display ?? "").onTapGesture { after(.copyAddress) }
+            Row("Share…", keys: browser.shortcuts.key(for: "file.share")?.display ?? "").onTapGesture { after(.share) }
             Separator()
-            Row("Print…", keys: browser.shortcuts.key(for: "file.print")?.display ?? "") { after(.print) }
+            Row("Print…", keys: browser.shortcuts.key(for: "file.print")?.display ?? "").onTapGesture { after(.print) }
             zoom
             blocker
             signIns
             if let url = tab.pageAddress, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
-                Row("Site Permissions", submenu: true) { showingPermissions = true }
+                Row("Site Permissions", submenu: true).onTapGesture { showingPermissions = true }
             }
             sound
             grounded
@@ -403,7 +403,7 @@ struct SiteCard: View {
                     }
                 }
                 Separator()
-                Row("Back") { showingPermissions = false }
+                Row("Back").onTapGesture { showingPermissions = false }
             }
         }
     }
@@ -761,11 +761,11 @@ struct SiteCard: View {
                 .padding(.bottom, 6)
             Separator()
             if let trust = safety.trust {
-                Row(certified == false ? "Show Certificate (Not Valid)…" : "Show Certificate…") {
+                Row(certified == false ? "Show Certificate (Not Valid)…" : "Show Certificate…").onTapGesture {
                     after(.certificate(trust))
                 }
             }
-            Row("Back") { deeper = false }
+            Row("Back").onTapGesture { deeper = false }
         }
     }
 
@@ -858,15 +858,13 @@ struct SiteCard: View {
         let title: String
         var keys = ""
         var submenu = false
-        let act: () -> Void
 
         @State private var hovering = false
 
-        init(_ title: String, keys: String = "", submenu: Bool = false, act: @escaping () -> Void) {
+        init(_ title: String, keys: String = "", submenu: Bool = false) {
             self.title = title
             self.keys = keys
             self.submenu = submenu
-            self.act = act
         }
 
         var body: some View {
@@ -898,7 +896,6 @@ struct SiteCard: View {
             )
             .padding(.horizontal, MenuMetrics.inset)
             .contentShape(Rectangle())
-            .onTapGesture(perform: act)
             .onHover { hovering = $0 }
         }
     }

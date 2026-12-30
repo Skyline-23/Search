@@ -66,12 +66,16 @@ struct FindBar: View {
 
             // A pane too narrow for them keeps Return and ⇧Return instead.
             if !narrow {
-                step("chevron.up", label: "Previous match", help: "Previous Match", shortcut: "edit.findPrevious") {
-                    browser.look(forward: false)
-                }
-                step("chevron.down", label: "Next match", help: "Next Match", shortcut: "edit.findNext") {
-                    browser.look(forward: true)
-                }
+                Button { browser.look(forward: false) } label: { step("chevron.up") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Previous match")
+                    .accessibilityHint("Previous Match")
+                    .shortcutHelp(browser.shortcuts, "Previous Match", "edit.findPrevious")
+                Button { browser.look(forward: true) } label: { step("chevron.down") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Next match")
+                    .accessibilityHint("Next Match")
+                    .shortcutHelp(browser.shortcuts, "Next Match", "edit.findNext")
             }
 
             Menu {
@@ -94,9 +98,11 @@ struct FindBar: View {
             .accessibilityHint("Choose whether to match case or whole words.")
             .help("Search options")
 
-            step("xmark", label: "Close Find on Page", help: "Close the find field and clear its selection.") {
-                browser.closeFind()
-            }
+            Button { browser.closeFind() } label: { step("xmark") }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close Find on Page")
+                .accessibilityHint("Close the find field and clear its selection.")
+                .shortcutHelp(browser.shortcuts, "Close the find field and clear its selection.", nil)
         }
         .padding(.leading, narrow ? 10 : 16)
         .padding(.trailing, narrow ? 6 : 8)
@@ -140,23 +146,11 @@ struct FindBar: View {
         }
     }
 
-    private func step(
-        _ icon: String,
-        label: String,
-        help: String,
-        shortcut: String? = nil,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(Palette.muted)
-                .frame(width: 24, height: 24)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityHint(help)
-        .shortcutHelp(browser.shortcuts, help, shortcut)
+    private func step(_ icon: String) -> some View {
+        Image(systemName: icon)
+            .font(.system(size: 9, weight: .semibold))
+            .foregroundStyle(Palette.muted)
+            .frame(width: 24, height: 24)
+            .contentShape(Rectangle())
     }
 }

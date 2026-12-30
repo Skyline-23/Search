@@ -118,9 +118,13 @@ private struct AgentStatusFace: View {
     }
 
     private var stop: some View {
-        CardButton(title: "Stop", act: { [session] in agents.stopSession(session) }) {
-            ClickSpot { [session] in session.stopButton = $0 }
+        Button { [session] in agents.stopSession(session) } label: {
+            CardButtonLabel(title: "Stop") {
+                ClickSpot { [session] in session.stopButton = $0 }
+            }
         }
+        .buttonStyle(.plain)
+        .focusable(false)
         .shortcutHelp(shortcuts, "Disconnect it. Its tabs stay where they are.", "file.stopAgent")
     }
 

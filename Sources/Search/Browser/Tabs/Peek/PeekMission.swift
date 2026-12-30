@@ -954,44 +954,47 @@ private struct PeekStackKnobs: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            PeekKnob("xmark", help: "Close (esc)") { browser.dismissPeek() }
+            Button { browser.dismissPeek() } label: { PeekKnobLabel("xmark", help: "Close (esc)") }
+                .buttonStyle(.plain)
             // ⌥ on it keeps the page beside this one, with Split View on, as
             // the button under it does.
-            PeekKnob("arrow.up.left.and.arrow.down.right", help: "Open as a tab (⌘O or ⌘↩)") {
+            Button {
                 browser.keepPeek(beside: NSEvent.modifierFlags.contains(.option))
-            }
+            } label: { PeekKnobLabel("arrow.up.left.and.arrow.down.right", help: "Open as a tab (⌘O or ⌘↩)") }
+            .buttonStyle(.plain)
             if browser.prefs.splitView {
-                PeekKnob("rectangle.split.2x1", help: "Keep beside this page (⌥⌘↩)") { browser.keepPeek(beside: true) }
+                Button { browser.keepPeek(beside: true) } label: {
+                    PeekKnobLabel("rectangle.split.2x1", help: "Keep beside this page (⌥⌘↩)")
+                }
+                .buttonStyle(.plain)
             }
             if browser.prefs.peekMissionControl {
-                PeekKnob("rectangle.3.group", help: "Every peek (Mission Control)") { browser.openPeekMission() }
+                Button { browser.openPeekMission() } label: {
+                    PeekKnobLabel("rectangle.3.group", help: "Every peek (Mission Control)")
+                }
+                .buttonStyle(.plain)
             }
         }
     }
 }
 
-private struct PeekKnob: View {
+private struct PeekKnobLabel: View {
     let symbol: String
     let help: String
-    let act: () -> Void
     @State private var hovering = false
 
-    init(_ symbol: String, help: String, act: @escaping () -> Void) {
+    init(_ symbol: String, help: String) {
         self.symbol = symbol
         self.help = help
-        self.act = act
     }
 
     var body: some View {
-        Button(action: act) {
-            Image(systemName: symbol)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Palette.ink)
-                .frame(width: 28, height: 28)
-                .background(hovering ? Palette.hover : Palette.ground, in: Circle())
-                .overlay(Circle().strokeBorder(Palette.hairline, lineWidth: 1))
-        }
-        .buttonStyle(.plain)
+        Image(systemName: symbol)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(Palette.ink)
+            .frame(width: 28, height: 28)
+            .background(hovering ? Palette.hover : Palette.ground, in: Circle())
+            .overlay(Circle().strokeBorder(Palette.hairline, lineWidth: 1))
         .help(help)
         .accessibilityLabel(help)
         .onHover { hovering = $0 }

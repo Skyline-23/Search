@@ -92,10 +92,12 @@ struct Trouble: View {
 
     private var actions: some View {
         HStack(spacing: 10) {
-            ActionButton("Try again", symbol: "arrow.clockwise", filled: true, action: retry)
+            Button(action: retry) { FailureActionLabel("Try again", symbol: "arrow.clockwise", filled: true) }
+                .buttonStyle(PressStyle())
                 .shortcutHelp(shortcuts, "Try again", "view.reload")
             if let back {
-                ActionButton("Go back", symbol: "chevron.left", action: back)
+                Button(action: back) { FailureActionLabel("Go back", symbol: "chevron.left") }
+                    .buttonStyle(PressStyle())
                     .shortcutHelp(shortcuts, "Go back", "tabs.back")
             }
         }
@@ -104,53 +106,48 @@ struct Trouble: View {
 
 /// A capsule in the shape of the welcome's buttons and the row's pills,
 /// filled in ink for the one worth pressing first.
-private struct ActionButton: View {
+private struct FailureActionLabel: View {
     @Environment(\.searchMotion) private var uiMotion
     let title: String
     let symbol: String
     var filled = false
-    let action: () -> Void
     @State private var hovering = false
 
-    init(_ title: String, symbol: String, filled: Bool = false, action: @escaping () -> Void) {
+    init(_ title: String, symbol: String, filled: Bool = false) {
         self.title = title
         self.symbol = symbol
         self.filled = filled
-        self.action = action
     }
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 7) {
-                Image(systemName: symbol)
-                    .font(.system(size: 10.5, weight: .semibold))
-                Text(title)
-                    .font(.system(size: 13, weight: .medium))
-            }
-            .foregroundStyle(filled ? Palette.ground : Palette.ink)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 9.5)
-            .background(
-                filled ? Palette.ink.opacity(hovering ? 0.85 : 1)
-                       : (hovering ? Palette.hover : Palette.ground),
-                in: Capsule()
-            )
-            .overlay(Capsule().strokeBorder(filled ? Color.clear : Palette.hairline, lineWidth: 1))
-            .contentShape(Capsule())
+        HStack(spacing: 7) {
+            Image(systemName: symbol)
+                .font(.system(size: 10.5, weight: .semibold))
+            Text(title)
+                .font(.system(size: 13, weight: .medium))
         }
-        .buttonStyle(PressStyle())
+        .foregroundStyle(filled ? Palette.ground : Palette.ink)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 9.5)
+        .background(
+            filled ? Palette.ink.opacity(hovering ? 0.85 : 1)
+                   : (hovering ? Palette.hover : Palette.ground),
+            in: Capsule()
+        )
+        .overlay(Capsule().strokeBorder(filled ? Color.clear : Palette.hairline, lineWidth: 1))
+        .contentShape(Capsule())
         .onHover { hovering = $0 }
         .animation(uiMotion.quick, value: hovering)
     }
+}
 
-    private struct PressStyle: ButtonStyle {
-        @Environment(\.searchMotion) private var uiMotion
-        func makeBody(configuration: Configuration) -> some View {
-            configuration.label
-                .scaleEffect(configuration.isPressed ? 0.97 : 1)
-                .opacity(configuration.isPressed ? 0.9 : 1)
-                .animation(uiMotion.quick, value: configuration.isPressed)
-        }
+private struct PressStyle: ButtonStyle {
+    @Environment(\.searchMotion) private var uiMotion
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.9 : 1)
+            .animation(uiMotion.quick, value: configuration.isPressed)
     }
 }
 

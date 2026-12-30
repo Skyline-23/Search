@@ -965,9 +965,13 @@ struct BookmarkOutline: View {
                 Spacer(minLength: 8)
                 if let edit {
                     if editing {
-                        pill("Cancel", act: cancel)
+                        Button(action: cancel) { pill("Cancel") }
+                            .buttonStyle(.plain)
+                            .help("Put back what it had")
                     } else {
-                        pill("Edit", act: edit)
+                        Button(action: edit) { pill("Edit") }
+                            .buttonStyle(.plain)
+                            .help(node.isFolder ? "Edit the name" : "Edit the name and address")
                             .opacity(hovering ? 1 : 0)
                             .allowsHitTesting(hovering)
                     }
@@ -981,19 +985,15 @@ struct BookmarkOutline: View {
         }
 
         /// Small enough that the row it sits in is no taller for it.
-        private func pill(_ title: String, act: @escaping () -> Void) -> some View {
-            Button(action: act) {
-                Text(title)
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(Palette.muted)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 1.5)
-                    .background(Palette.ground, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
-                    .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .help(title == "Edit" ? (node.isFolder ? "Edit the name" : "Edit the name and address") : "Put back what it had")
+        private func pill(_ title: String) -> some View {
+            Text(title)
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(Palette.muted)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 1.5)
+                .background(Palette.ground, in: Capsule())
+                .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
+                .contentShape(Capsule())
         }
 
         /// The row as it was before Edit, its name and address too, even
@@ -1315,10 +1315,10 @@ struct BookmarksDropdown: View {
             }
             Divider().overlay(Palette.hairline)
             VStack(spacing: 1) {
-                Foot(browser.pageKept ? "bookmark.fill" : "bookmark", browser.pageKept ? "Edit This Bookmark\u{2026}" : "Add This Page") {
+                PopoverActionLabel(browser.pageKept ? "bookmark.fill" : "bookmark", browser.pageKept ? "Edit This Bookmark\u{2026}" : "Add This Page").onTapGesture {
                     browser.bookmarkCurrent()
                 }
-                Foot(nil, "Manage Bookmarks…") { browser.bookmarking = true }
+                PopoverActionLabel(nil, "Manage Bookmarks…").onTapGesture { browser.bookmarking = true }
             }
             .padding(6)
         }
@@ -1353,37 +1353,6 @@ struct BookmarksDropdown: View {
             lines += 1
             guard node.isFolder, open?.contains(node.id) ?? true else { continue }
             if let kids = node.children, !kids.isEmpty { count(kids, open: open, into: &lines, upTo: limit) } else { lines += 1 }
-        }
-    }
-
-    private struct Foot: View {
-        let symbol: String?
-        let title: String
-        let act: () -> Void
-        @State private var hovering = false
-
-        init(_ symbol: String?, _ title: String, act: @escaping () -> Void) {
-            self.symbol = symbol
-            self.title = title
-            self.act = act
-        }
-
-        var body: some View {
-            HStack(spacing: 8) {
-                if let symbol {
-                    Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(Palette.muted).frame(width: 14)
-                } else {
-                    Spacer().frame(width: 14)
-                }
-                Text(title).font(.system(size: 12.5)).foregroundStyle(Palette.ink)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(hovering ? Palette.wash : .clear))
-            .contentShape(Rectangle())
-            .onTapGesture(perform: act)
-            .onHover { hovering = $0 }
         }
     }
 }
