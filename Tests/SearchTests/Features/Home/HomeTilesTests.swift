@@ -423,7 +423,7 @@ final class HomeTilesTests: WindowTestCase {
     /// The tiles under the field, offscreen, never in a window: 0, 1, 6
     /// and 12 sites, light and dark, and the editor. Written where
     /// TILES_SHOTS says, when it does.
-    func testPictures() throws {
+    func testPictures() async throws {
         _ = NSApplication.shared
         let browser = testWindows.makeWindow(record: WindowRecord())
         _ = browser.newTab()
@@ -435,7 +435,7 @@ final class HomeTilesTests: WindowTestCase {
         // Two icons known, as browsing would have left them; the rest letters.
         for (host, colour) in [("mail.example", NSColor.systemBlue), ("github.example", NSColor.black)] {
             let data = icon(colour)
-            await_ { await browser.pageServices.display.icons.adopt(data, for: host) }
+            await browser.pageServices.display.icons.adopt(data, for: host)
         }
         let out = ProcessInfo.processInfo.environment["TILES_SHOTS"].map { URL(fileURLWithPath: $0) }
         for count in [0, 1, 6, 12] {
@@ -475,12 +475,6 @@ final class HomeTilesTests: WindowTestCase {
                 if field { Omnibox(browser: browser, over: false) }
             }
         }
-    }
-
-    private func await_(_ work: @escaping @MainActor () async -> Void) {
-        let done = expectation(description: "adopted")
-        Task { await work(); done.fulfill() }
-        wait(for: [done], timeout: 5)
     }
 
     private func icon(_ colour: NSColor) -> Data {

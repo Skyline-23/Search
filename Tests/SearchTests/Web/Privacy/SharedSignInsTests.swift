@@ -327,7 +327,7 @@ final class SharedSignInsTests: StoredPageTestCase {
         XCTAssertTrue(all.contains { $0.name == "keep" }, "another site's cookies are left alone")
     }
 
-    private func waitFor(_ what: String, _ condition: @escaping () async -> Bool) async throws {
+    private func waitFor(_ what: String, _ condition: () async -> Bool) async throws {
         for _ in 0..<100 {
             if await condition() { return }
             try await Task.sleep(nanoseconds: 50_000_000)

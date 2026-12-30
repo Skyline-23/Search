@@ -144,7 +144,7 @@ final class FloatUnseenTests: WindowTestCase {
         style: FloatStyle,
         audible: Bool = false,
         listed: Bool = true,
-        _ body: @MainActor (Browser, NSWindow, Tab, @escaping @MainActor () -> Bool) async throws -> Void
+        _ body: @MainActor (Browser, NSWindow, Tab, @MainActor () -> Bool) async throws -> Void
     ) async throws {
         let browser = testWindows.makeWindow(record: WindowRecord())
         // Leaving the app floats only the front browser's video, and a test
