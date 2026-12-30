@@ -90,7 +90,7 @@ extension Browser: WKDownloadDelegate {
         _ download: WKDownload,
         response: URLResponse,
         suggestedFilename: String,
-        completionHandler: @escaping @MainActor (URL?) -> Void
+        completionHandler: @MainActor (URL?) -> Void
     ) {
         let asked = Browser.takeName(&transfers.names, asked: download.originalRequest?.url, answered: response.url)
         let chosen = fetches.destination(for: download)
