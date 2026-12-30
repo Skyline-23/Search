@@ -1,27 +1,20 @@
-import AppKit
 import SwiftUI
 
 // The windows for header overrides: Chrome's "Override headers" editor
 // (Network ▸ Headers ▸ Response Headers, and the request's context menu),
 // and a plain editor for a `.headers` file opened from Sources ▸ Overrides.
 
-/// A sheet on DevTools' window, closed by the view it shows.
-@MainActor
-enum DeveloperOverrideSheet {
-    static func present<Content: View>(_ content: (_ close: @escaping () -> Void) -> Content) {
-        guard let parent = NSApp.keyWindow ?? NSApp.mainWindow else { return }
-        let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 420),
-                             styleMask: [.titled, .resizable], backing: .buffered, defer: true)
-        sheet.isReleasedWhenClosed = false
-        let close = { [weak parent, weak sheet] in
-            guard let sheet else { return }
-            if let parent { parent.endSheet(sheet) } else { sheet.close() }
-        }
-        sheet.contentViewController = NSHostingController(rootView: content(close))
-        sheet.setContentSize(NSSize(width: 560, height: 420))
-        sheet.contentMinSize = NSSize(width: 420, height: 260)
-        parent.beginSheet(sheet)
+/// Only the inspector session that requested the editor can present it.
+/// Remember its destination even if a different folder is selected later.
+struct HeaderEdit: Identifiable {
+    enum Source {
+        case request(String, [DeveloperHeaderOverridesEditor.Row])
+        case file(DeveloperLocalOverrides.File)
     }
+
+    let id = UUID()
+    let folder: URL
+    let source: Source
 }
 
 @MainActor
@@ -56,11 +49,10 @@ extension DeveloperHeaderOverridesEditor {
 
     static func present(url: String, response: [DeveloperHeaderOverrides.Header],
                         overrides: DeveloperLocalOverrides, session: DeveloperToolsSession?) {
+        guard let session, !session.isClosed, session.files.overrides === overrides, let folder = overrides.folder else { return }
         let rows = rows(response: response, own: overrides.ruleHeaders(for: url),
                         effective: overrides.headerOverrides(for: url))
-        DeveloperOverrideSheet.present { close in
-            DeveloperHeaderOverridesEditor(url: url, overrides: overrides, session: session, close: close, initial: rows)
-        }
+        session.headerEdit = HeaderEdit(folder: folder, source: .request(url, rows))
     }
 
     /// The editor's rows: the response's headers, each overridden one with
@@ -133,16 +125,17 @@ struct DeveloperHeaderOverridesEditor: View {
     let url: String
     let overrides: DeveloperLocalOverrides
     weak var session: DeveloperToolsSession?
-    let close: () -> Void
+    let folder: URL
+    @Environment(\.developerDismiss) private var close
     @State private var rows: [Row]
     @State private var error: String?
 
     init(url: String, overrides: DeveloperLocalOverrides, session: DeveloperToolsSession?,
-         close: @escaping () -> Void, initial: [Row]) {
+         folder: URL, initial: [Row]) {
         self.url = url
         self.overrides = overrides
         self.session = session
-        self.close = close
+        self.folder = folder
         _rows = State(initialValue: initial)
     }
 
@@ -176,7 +169,7 @@ struct DeveloperHeaderOverridesEditor: View {
                         .help("Saved in the overrides folder. Reload the page to see the change.")
                 }
                 Spacer(minLength: 0)
-                Button("Cancel", action: close).keyboardShortcut(.cancelAction)
+                Button("Cancel") { close() }.keyboardShortcut(.cancelAction)
                 Button("Save", action: save).keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("developer-header-overrides-save")
             }
@@ -185,7 +178,7 @@ struct DeveloperHeaderOverridesEditor: View {
                 Text(error).font(.caption).foregroundStyle(.red).padding(.horizontal, 12).padding(.bottom, 8)
             }
         }
-        .frame(minWidth: 420, idealWidth: 560, minHeight: 260, idealHeight: 420)
+        .frame(idealWidth: 560, idealHeight: 420)
         .background(DeveloperToolsStyle.surface)
     }
 
@@ -238,7 +231,7 @@ struct DeveloperHeaderOverridesEditor: View {
             return
         }
         do {
-            try overrides.saveHeaders(url: url, headers: headers)
+            try overrides.saveHeaders(url: url, headers: headers, in: folder)
             session?.message = nil
             close()
         } catch {
@@ -251,20 +244,15 @@ struct DeveloperHeaderOverridesEditor: View {
 struct DeveloperHeadersFileEditor: View {
     let file: DeveloperLocalOverrides.File
     let overrides: DeveloperLocalOverrides
-    let close: () -> Void
+    let folder: URL
+    @Environment(\.developerDismiss) private var close
     @State private var text: String
     @State private var error: String?
 
-    static func present(_ file: DeveloperLocalOverrides.File, overrides: DeveloperLocalOverrides) {
-        DeveloperOverrideSheet.present { close in
-            DeveloperHeadersFileEditor(file: file, overrides: overrides, close: close)
-        }
-    }
-
-    init(file: DeveloperLocalOverrides.File, overrides: DeveloperLocalOverrides, close: @escaping () -> Void) {
+    init(file: DeveloperLocalOverrides.File, overrides: DeveloperLocalOverrides, folder: URL) {
         self.file = file
         self.overrides = overrides
-        self.close = close
+        self.folder = folder
         let saved = overrides.text(of: file) ?? ""
         _text = State(initialValue: saved.isEmpty ? DeveloperHeaderOverrides.encode([
             .init(applyTo: "*", headers: [.init(name: "header-name", value: "header-value")]),
@@ -288,10 +276,10 @@ struct DeveloperHeadersFileEditor: View {
                     .font(.caption).foregroundStyle(error == nil ? Color.secondary : Color.red)
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Button("Cancel", action: close).keyboardShortcut(.cancelAction)
+                Button("Cancel") { close() }.keyboardShortcut(.cancelAction)
                 Button("Save") {
                     do {
-                        try overrides.saveHeadersFile(file, text: text)
+                        try overrides.saveHeadersFile(file, text: text, in: folder)
                         close()
                     } catch {
                         self.error = error.localizedDescription
@@ -301,7 +289,7 @@ struct DeveloperHeadersFileEditor: View {
             }
             .padding(12)
         }
-        .frame(minWidth: 420, idealWidth: 560, minHeight: 260, idealHeight: 420)
+        .frame(idealWidth: 560, idealHeight: 420)
         .background(DeveloperToolsStyle.surface)
     }
 }

@@ -87,6 +87,7 @@ final class DeveloperToolsSession: ObservableObject {
     @Published private(set) var ready = false
     @Published private(set) var connectionFailed = false
     @Published var message: String?
+    @Published var headerEdit: HeaderEdit?
     @Published private(set) var picking = false
     @Published var nodes: [Int: DOMNode] = [:]
     @Published private(set) var root: Int?
@@ -338,6 +339,7 @@ final class DeveloperToolsSession: ObservableObject {
 
     func disconnect() -> Task<Void, Never> {
         if let disconnectTask { return disconnectTask }
+        headerEdit = nil
         captures.cancel()
         extensionPanels.stop()
         if userAgentOverride != nil { setUserAgentOverride(nil) }

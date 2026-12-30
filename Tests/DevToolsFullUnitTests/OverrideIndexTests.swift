@@ -1,3 +1,4 @@
+import WebKit
 import XCTest
 @testable import DevToolsFull
 
@@ -61,7 +62,7 @@ final class OverrideIndexTests: XCTestCase {
         let removed = DeveloperLocalOverrides.File(path: "example.test/removed.js")
         store.setFolder(root)
         try await until { reader.requests.count == 1 }
-        XCTAssertThrowsError(try store.saveHeaders(url: address, headers: []))
+        XCTAssertThrowsError(try store.saveHeaders(url: address, headers: [], in: root))
         try store.save(url: address, content: "first")
         try store.save(url: address, content: "latest")
         store.delete(removed)
@@ -87,6 +88,54 @@ final class OverrideIndexTests: XCTestCase {
         XCTAssertNil(pending)
         reader.complete(0, with: snapshot("late"))
         try await until { reader.finished.contains(0) }
+    }
+
+    func testHeaderEditsDoNotFollowAFolderReplacement() async throws {
+        let root = try folder()
+        let other = try folder()
+        let store = overrides(OverrideReader())
+        let file = DeveloperLocalOverrides.File(path: "example.test/.headers")
+        let rule = DeveloperHeaderOverrides.Header(name: "X-Test", value: "original")
+        store.setFolder(root)
+        try await until { !store.isScanning }
+        try store.saveHeaders(url: address, headers: [rule], in: root)
+        XCTAssertEqual(store.headerOverrides(for: address), [rule])
+        let original = try Data(contentsOf: root.appendingPathComponent(file.path))
+        store.setFolder(other)
+        try await until { !store.isScanning }
+        XCTAssertThrowsError(try store.saveHeaders(url: address, headers: [rule], in: root))
+        XCTAssertThrowsError(try store.saveHeadersFile(file, text: "[]", in: root))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: other.path), [])
+        XCTAssertEqual(try Data(contentsOf: root.appendingPathComponent(file.path)), original)
+    }
+
+    func testAHeaderSheetBelongsToTheRequestingSession() async throws {
+        _ = NSApplication.shared
+        let picker = InspectorTestFolders()
+        let tools = DeveloperTools(defaults: DevMemoryDefaults(), owner: nil, folders: picker)
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let web = WKWebView(frame: .zero, configuration: config)
+        let session = tools.open(web: web, panel: .network)
+        let store = session.files.overrides
+        let root = try folder()
+        let rule = DeveloperHeaderOverrides.Header(name: "X-Test", value: "old")
+        let rules = DeveloperHeaderOverrides.encode([.init(applyTo: "app.js", headers: [rule])])
+        try DeveloperLocalOverrides.writeText(rules, to: root.appendingPathComponent("example.test/.headers"))
+        store.overrideHeaders(url: address, response: [], session: session)
+        let choices = try XCTUnwrap(picker.choices.first)
+        choices.send(root)
+        XCTAssertNil(session.headerEdit)
+        try await until { !store.isScanning }
+        let edit = try XCTUnwrap(session.headerEdit)
+        XCTAssertEqual(edit.folder, root)
+        guard case .request(let url, let rows) = edit.source else { return XCTFail("Expected a response editor") }
+        XCTAssertEqual(url, address)
+        XCTAssertEqual(rows.map(\.value), ["old"])
+        tools.close()
+        XCTAssertNil(session.headerEdit)
+        store.overrideHeaders(url: address, response: [], session: session)
+        XCTAssertNil(session.headerEdit)
     }
 
     func testDiskReadPreservesHeaderRulesAndFiltersHiddenFiles() async throws {

@@ -172,9 +172,8 @@ final class DeveloperLocalOverrides: ObservableObject {
 
     /// Saves the address's own rule in its folder's `.headers` file; no
     /// headers removes the rule, and the file (to the Trash) once it has none.
-    func saveHeaders(url: String, headers: [DeveloperHeaderOverrides.Header]) throws {
-        guard !isScanning else { throw OverrideError("Wait for the overrides folder to finish loading.") }
-        guard let folder else { throw OverrideError("Select a folder for overrides first.") }
+    func saveHeaders(url: String, headers: [DeveloperHeaderOverrides.Header], in folder: URL) throws {
+        try validateHeaderDestination(folder)
         guard let place = Self.headersPath(for: url) else { throw OverrideError("Only http and https responses can be overridden.") }
         var rules: [DeveloperHeaderOverrides.Rule] = []
         if let text = contents[place.path] {
@@ -191,11 +190,15 @@ final class DeveloperLocalOverrides: ObservableObject {
     }
 
     /// Saves a `.headers` file edited as text, once it parses.
-    func saveHeadersFile(_ file: File, text: String) throws {
-        guard !isScanning else { throw OverrideError("Wait for the overrides folder to finish loading.") }
-        guard let folder else { throw OverrideError("Select a folder for overrides first.") }
+    func saveHeadersFile(_ file: File, text: String, in folder: URL) throws {
+        try validateHeaderDestination(folder)
         _ = try DeveloperHeaderOverrides.parse(text)
         try write(text, to: file.path, in: folder)
+    }
+
+    private func validateHeaderDestination(_ expected: URL) throws {
+        guard folder == expected else { throw OverrideError("The overrides folder has changed. Reopen the editor.") }
+        guard !isScanning else { throw OverrideError("Wait for the overrides folder to finish loading.") }
     }
 
     /// The text of a listed file, as last read or saved.
@@ -237,14 +240,16 @@ final class DeveloperLocalOverrides: ObservableObject {
     func chooseFolder() { requestFolder() }
 
     private func usingFolder(for action: Action, session: DeveloperToolsSession?) {
+        guard session?.isClosed != true else { return }
         if folder == nil { requestFolder(for: action, session: session) }
         else { perform(action, session: session) }
     }
 
     private func requestFolder(for action: Action? = nil, session: DeveloperToolsSession? = nil) {
         selection?.cancel()
+        let requiresSession = session != nil
         selection = picker.choose(.overrides).prefix(1).sink { [weak self, weak session] url in
-            guard let self else { return }
+            guard let self, !requiresSession || session?.isClosed == false else { return }
             self.setFolder(url)
             if let action { self.perform(action, session: session) }
         }
@@ -621,7 +626,8 @@ struct DeveloperOverridesNavigator: View {
     /// shown in Finder instead.
     private func openFile(_ file: DeveloperLocalOverrides.File) {
         if file.isHeaders {
-            DeveloperHeadersFileEditor.present(file, overrides: overrides)
+            guard let folder = overrides.folder, !session.isClosed else { return }
+            session.headerEdit = HeaderEdit(folder: folder, source: .file(file))
         } else if let resource = resource(for: file) {
             session.openSource(resource)
         } else if let url = overrides.fileURL(file) {

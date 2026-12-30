@@ -154,6 +154,15 @@ struct DeveloperToolsView: View {
                 DeveloperCommandMenuView(context: context, shell: shell)
             }
         }
+        .developerSheet(item: $session.headerEdit) { edit in
+            switch edit.source {
+            case .request(let url, let rows):
+                DeveloperHeaderOverridesEditor(url: url, overrides: session.files.overrides, session: session,
+                                               folder: edit.folder, initial: rows)
+            case .file(let file):
+                DeveloperHeadersFileEditor(file: file, overrides: session.files.overrides, folder: edit.folder)
+            }
+        }
         .developerSheet(isPresented: $shell.settingsShown) {
             DeveloperSettingsView(session: session, tools: tools, shell: shell)
         }
