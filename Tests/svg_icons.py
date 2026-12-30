@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import split_view as sv  # noqa: E402
 
-sv.use("bug-svg-icons")
+sv.fresh_world("svg")
 RED = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#f00"/></svg>'
 EMOJI = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><rect width='10' height='10' fill='%2300f'/></svg>"
 
@@ -68,7 +68,7 @@ def centre(path):
 
 t = sv.T()
 try:
-    sv.setup(); sv.launch()
+    sv.launch(arguments=sv.probe_arguments())
     p1, p2, p3 = serve(), serve(), serve()
     # Three sites: an icon each, by host and port.
     before = kept(); sv.sp("open", url=f"http://127.0.0.1:{p1}/svg"); time.sleep(1)

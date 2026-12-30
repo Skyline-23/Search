@@ -15,7 +15,6 @@ on a green PNG in the light and not in the dark, wears no other page's when
 Search goes dark again.
 """
 import hashlib
-import subprocess
 import sys
 import threading
 import time
@@ -27,7 +26,7 @@ import split_view as sv  # noqa: E402
 from arc_icons import png  # noqa: E402
 from sub_path_icons import bluish, greenish, icon, reddish, wait  # noqa: E402
 
-sv.use("dark-svg-icons")
+sv.fresh_world("dark-svg")
 INK = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><style>:root{fill:#000}@media (prefers-color-scheme: dark){:root{fill:#fff}}</style><rect width="32" height="32"/></svg>'
 RED = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#f00"/></svg>'
 BLUE = png((40, 90, 220), side=32)
@@ -81,9 +80,7 @@ def ident(url): return hashlib.sha256(url.encode()).hexdigest()[:32]
 
 t = sv.T()
 try:
-    sv.setup()
-    subprocess.run(["defaults", "write", sv.SUITE, "look", "-string", "dark"])
-    sv.launch()
+    sv.launch(arguments=[*sv.probe_arguments(), "-look", "dark"])
     p1, p2, p3, p4, p5, p6 = serve(), serve(), serve(), serve(), serve(), serve()
     late = sv.cmd({"do": "open", "url": f"http://127.0.0.1:{p5}/late"})["id"]
     wait(late, lambda _: "/late.svg" in asked)
