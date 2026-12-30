@@ -61,10 +61,12 @@ extension Browsers {
 extension XCTestCase {
     func isolatedWindows(input: WindowInput? = nil, records: (any WindowRecords)? = nil, folder: URL? = nil,
                          profiles: TestProfiles = .memory, pins: PinLibrary? = nil,
+                         packagePreferences: any PackagePreferences = TestPackagePreferences(),
                          configure: (inout AppDependencies) -> Void = { _ in }) -> Browsers {
         let deletion = TestProfileDeletion()
         if case .files = profiles { deletion.includeBackups = true }
-        var app = isolatedApplication(in: folder, deletion: deletion, profiles: profiles)
+        var app = isolatedApplication(in: folder, deletion: deletion, profiles: profiles,
+                                      packagePreferences: packagePreferences)
         configure(&app)
         let registry = Browsers.isolated(records: records, input: input, application: app, pins: pins)
         deletion.windows = registry

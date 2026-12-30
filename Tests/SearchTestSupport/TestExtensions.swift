@@ -1,4 +1,5 @@
 import Combine
+import TransientPreferences
 import WebKit
 @testable import Search
 
@@ -24,7 +25,7 @@ final class TestExtensions: ExtensionStorage {
     var nativeHostFolders: [URL] { [folder.appendingPathComponent("NativeMessagingHosts")] }
     private let folder: URL
     private let settings: UserDefaults
-    private var domains = [UUID: String]()
+    private var preferencesByProfile = [UUID: UserDefaults]()
     init(folder: URL, settings: UserDefaults, requests: any ExtensionRequests, sessions: ProxySessions) {
         self.sessions = sessions
         self.requests = requests
@@ -39,9 +40,10 @@ final class TestExtensions: ExtensionStorage {
 
     func preferences(for profile: UUID) -> UserDefaults {
         if profile == Profile.personalID { return settings }
-        let domain = domains[profile] ?? "extensions-" + UUID().uuidString
-        domains[profile] = domain
-        return UserDefaults(suiteName: domain)!
+        if let stored = preferencesByProfile[profile] { return stored }
+        let store = MemoryDefaults()
+        preferencesByProfile[profile] = store
+        return store
     }
 
     @available(macOS 15.4, *)
@@ -52,15 +54,14 @@ final class TestExtensions: ExtensionStorage {
 
     @available(macOS 15.4, *)
     func erase(_ profile: UUID, controller: WKWebExtensionController?) {
-        if let domain = domains.removeValue(forKey: profile) {
-            settings.removePersistentDomain(forName: domain)
+        if let removed = preferencesByProfile.removeValue(forKey: profile) {
+            for key in removed.dictionaryRepresentation().keys { removed.removeObject(forKey: key) }
         }
         try? FileManager.default.removeItem(at: directory(for: profile))
     }
 
     func clear() {
-        for domain in domains.values { settings.removePersistentDomain(forName: domain) }
-        domains.removeAll()
+        preferencesByProfile.removeAll()
     }
 }
 

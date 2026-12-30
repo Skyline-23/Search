@@ -1,4 +1,5 @@
 import Combine
+import TransientPreferences
 import WebKit
 import XCTest
 @testable import Search
@@ -60,7 +61,7 @@ final class ProfileFixture: WebsiteDataAccess, LibraryFiles, ProfileStorage, Spa
     var announcements = [[Space]]()
     var acceptsSave = true
 
-    convenience init(_ spaces: [Space], settings: UserDefaults = UserDefaults(suiteName: UUID().uuidString)!,
+    convenience init(_ spaces: [Space], settings: UserDefaults = MemoryDefaults(),
                      personal: WKWebsiteDataStore? = nil, stores: TestWebsiteStores? = nil) {
         let folder = TestWorld.home.appendingPathComponent(UUID().uuidString, isDirectory: true)
         self.init(spaces, library: TestLibrary(in: folder, settings: settings), personal: personal, stores: stores)
@@ -205,10 +206,7 @@ extension PreferenceEnvironment {
 extension XCTestCase {
     @MainActor
     func isolatedSettings() -> UserDefaults {
-        let domain = "fixture-\(UUID().uuidString)"
-        let store = UserDefaults(suiteName: domain)!
-        addTeardownBlock { @MainActor in store.removePersistentDomain(forName: domain) }
-        return store
+        MemoryDefaults()
     }
 
     /// Settings-only tests need neither a registry nor its platform adapters.

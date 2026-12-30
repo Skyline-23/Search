@@ -43,7 +43,12 @@ final class DevToolsFullTests: XCTestCase {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
         server = try LocalPageServer(Self.pages)
-        browser = isolatedWindows().makeWindow(record: WindowRecord())
+        let preferences = MacPackagePreferences()
+        browser = isolatedWindows(packagePreferences: preferences).makeWindow(record: WindowRecord())
+        let suites = ["lite", "full"].map { packages.suite($0) }
+        addTeardownBlock { @MainActor in
+            for name in suites { preferences.remove(name) }
+        }
         window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 1100, height: 900),
                           styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

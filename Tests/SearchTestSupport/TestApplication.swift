@@ -1,6 +1,7 @@
 import Combine
 import NativeMessaging
 import SitePermissions
+import TransientPreferences
 import UniformTypeIdentifiers
 import WebKit
 import XCTest
@@ -45,17 +46,37 @@ private final class TestApproval: SwitchApproval {
     func revoke() { given = false }
 }
 
-/// Every fixture has a separate preferences domain, profile directory,
+/// Plug-in bundles also get their own store. Tests that check disk persistence
+/// explicitly opt into the macOS suite adapter in their own setup.
+@MainActor
+final class TestPackagePreferences: PackagePreferences {
+    private var stores: [String: UserDefaults] = [:]
+
+    func open(_ name: String) -> UserDefaults {
+        if let existing = stores[name] { return existing }
+        let store = MemoryDefaults()
+        stores[name] = store
+        return store
+    }
+
+    func remove(_ name: String) {
+        guard let removed = stores.removeValue(forKey: name) else { return }
+        for key in removed.dictionaryRepresentation().keys { removed.removeObject(forKey: key) }
+    }
+}
+
+/// Every fixture has separate preferences, a profile directory,
 /// file root and set of providers. Constructing one must never start a
 /// production watcher, read a system credential or restore a real session.
 @MainActor
 extension XCTestCase {
     func isolatedApplication(in root: URL? = nil, deletion: (any ProfileDeleting)? = nil,
                              profiles: TestProfiles = .memory,
+                             packagePreferences: any PackagePreferences = TestPackagePreferences(),
                              extensionRequests: any ExtensionRequests = OfflineExtensions()) -> AppDependencies {
         let id = UUID().uuidString
         let domain = "windows-\(id)"
-        let store = UserDefaults(suiteName: domain)!
+        let store = MemoryDefaults()
         // A local socket address has room for only 104 bytes.
         let folder = root ?? TestWorld.home.appendingPathComponent(id, isDirectory: true)
         let library = TestLibrary(in: folder, settings: store)
@@ -71,7 +92,7 @@ extension XCTestCase {
         let notifications = SiteNotifications(preferences: prefs, windows: nil, deliver: false)
         let dev = DevMode(preferences: prefs)
         let packages = DevToolsPackages(settings: store, sessions: transports, clipboard: clipboard,
-                                        folder: folder, suiteBase: domain,
+                                        folder: folder, suiteBase: domain, packagePreferences: packagePreferences,
                                         temporary: folder.appendingPathComponent("Temporary", isDirectory: true))
         let media = MediaKeysKeeper(activity: Just(false).eraseToAnyPublisher(),
                                     preference: prefs.$keepsMediaKeys.eraseToAnyPublisher())
@@ -80,8 +101,6 @@ extension XCTestCase {
             writer.drain()
             extensions.clear()
             clipboard.clear()
-            for id in ["lite", "full"] { store.removePersistentDomain(forName: packages.suite(id)) }
-            store.removePersistentDomain(forName: domain)
             try? FileManager.default.removeItem(at: folder)
         }
         let sessions = WebsiteSessions(settings: store, directory: directory, folder: folder,

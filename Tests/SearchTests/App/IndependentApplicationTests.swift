@@ -6,6 +6,21 @@ import XCTest
 
 @MainActor
 final class IndependentApplicationTests: XCTestCase {
+    func testRemovingOnePackageClearsOnlyItsOwnHandles() {
+        let first = TestPackagePreferences(), second = TestPackagePreferences()
+        let a = first.open("one"), b = first.open("two"), c = second.open("one")
+        a.set(true, forKey: "docked")
+        b.set("left", forKey: "side")
+        c.set("bottom", forKey: "side")
+        XCTAssertTrue(a === first.open("one"))
+        XCTAssertNil(c.object(forKey: "docked"))
+        first.remove("one")
+        XCTAssertNil(a.object(forKey: "docked"))
+        XCTAssertFalse(a === first.open("one"))
+        XCTAssertEqual(first.open("two").string(forKey: "side"), "left")
+        XCTAssertEqual(second.open("one").string(forKey: "side"), "bottom")
+    }
+
     func testRecordingStopsAndDismissalsStayWithTheOwningApplication() {
         _ = NSApplication.shared
         let a = isolatedWindows(), b = isolatedWindows()

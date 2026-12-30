@@ -46,7 +46,7 @@ final class LiveApplication: ApplicationSource {
         settings: settings, sessions: proxy.sessions, clipboard: clipboard, folder: folder,
         suiteBase: Store.testing ? "com.officecommun.search.test.\(Store.world ?? "test")"
             : (Bundle.main.bundleIdentifier ?? "com.officecommun.search"),
-        temporary: FileManager.default.temporaryDirectory)
+        packagePreferences: MacPackagePreferences(), temporary: FileManager.default.temporaryDirectory)
     private lazy var assistance = PageAssistance(settings: settings, folder: folder, sessions: proxy.sessions,
                                                  temporaryKeys: Store.testing)
     private var addOns: AnyCancellable?

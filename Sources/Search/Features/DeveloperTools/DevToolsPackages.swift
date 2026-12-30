@@ -2,7 +2,6 @@ import Combine
 import CryptoKit
 import SearchPluginAPI
 import SwiftUI
-import TransientPreferences
 import WebKit
 
 // Developer tools packages: optional downloads beside Web Inspector, which
@@ -107,17 +106,19 @@ final class DevToolsPackages: ObservableObject {
     fileprivate let sessions: ProxySessions
     fileprivate let clipboard: any ClipboardSource
     private let suiteBase: String
+    fileprivate let packagePreferences: any PackagePreferences
     private let temporary: URL
     let folder: URL
     weak var windows: Browsers?
 
     init(settings: UserDefaults, sessions: ProxySessions, clipboard: any ClipboardSource,
-         folder: URL, suiteBase: String, temporary: URL) {
+         folder: URL, suiteBase: String, packagePreferences: any PackagePreferences, temporary: URL) {
         self.settings = settings
         self.sessions = sessions
         self.clipboard = clipboard
         self.folder = folder.appendingPathComponent("DevTools", isDirectory: true)
         self.suiteBase = suiteBase
+        self.packagePreferences = packagePreferences
         self.temporary = temporary
     }
 
@@ -680,9 +681,7 @@ final class DevToolsPackages: ObservableObject {
         }
         try? files.removeItem(at: temporaryFolder(id))
         // Its settings go too, from memory and from disk.
-        let suite = suite(id)
-        bridges[id]?.defaults.removePersistentDomain(forName: suite)
-        UserDefaults().removePersistentDomain(forName: suite)
+        packagePreferences.remove(suite(id))
         if primaryID == id { primaryID = nil }
         rescan()
     }
@@ -719,11 +718,13 @@ final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost, SearchDev
     private let sessions: ProxySessions
     private weak var packages: DevToolsPackages?
     private let suite: String
+    private let preferences: any PackagePreferences
 
     init(id: String, packages: DevToolsPackages) {
         self.id = id
         self.packages = packages
         self.suite = packages.suite(id)
+        self.preferences = packages.packagePreferences
         temporaryFolder = packages.temporaryFolder(id)
         sessions = packages.sessions
         clipboard = packages.clipboard
@@ -757,7 +758,7 @@ final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost, SearchDev
     /// them; Remove deletes it.
     /// Should the suite ever be refused, one kept in memory: never Search's
     /// own settings, never a file.
-    lazy var defaults: UserDefaults = UserDefaults(suiteName: suite) ?? MemoryDefaults()
+    lazy var defaults: UserDefaults = preferences.open(suite)
 
     func setting(forKey key: String) -> Any? { defaults.object(forKey: String(key.prefix(80))) }
 
