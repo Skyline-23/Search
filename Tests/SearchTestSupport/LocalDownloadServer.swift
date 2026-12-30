@@ -1,10 +1,11 @@
 import Darwin
 import Foundation
+import os
 
 /// A loopback-only HTTP origin for WebKit download tests. It supports byte
 /// ranges and can deliberately truncate one response to exercise retry paths.
-final class LocalDownloadServer {
-    private struct Request {
+final class LocalDownloadServer: Sendable {
+    private struct Request: Sendable {
         let path: String
         let range: String?
         let cookie: String?
@@ -12,11 +13,13 @@ final class LocalDownloadServer {
 
     private let socket: Int32
     private let source: DispatchSourceRead
-    private let requestsLock = NSLock()
-    private var requests: [Request] = []
-    private var completedPaths: [String] = []
-    private var stopped = false
-    private let cancelTransferGate = DispatchSemaphore(value: 0)
+    private struct State: Sendable {
+        var requests: [Request] = []
+        var completedPaths: [String] = []
+        var stopped = false
+    }
+    private let state = OSAllocatedUnfairLock(initialState: State())
+    private let cancelTransferGate = DispatchGroup()
     private let payload: Data
     let port: UInt16
 
@@ -67,6 +70,8 @@ final class LocalDownloadServer {
 
         source = DispatchSource.makeReadSource(fileDescriptor: server, queue: acceptQueue)
         source.setEventHandler { [weak self] in self?.acceptOne() }
+        source.setCancelHandler { Darwin.close(server) }
+        cancelTransferGate.enter()
         source.resume()
     }
 
@@ -79,41 +84,32 @@ final class LocalDownloadServer {
     }
 
     func count(_ path: String) -> Int {
-        requestsLock.lock()
-        defer { requestsLock.unlock() }
-        return requests.filter { $0.path == path }.count
+        state.withLock { $0.requests.filter { $0.path == path }.count }
     }
 
     func ranges(_ path: String) -> [String?] {
-        requestsLock.lock()
-        defer { requestsLock.unlock() }
-        return requests.filter { $0.path == path }.map(\.range)
+        state.withLock { $0.requests.filter { $0.path == path }.map(\.range) }
     }
 
     func cookies(_ path: String) -> [String?] {
-        requestsLock.lock()
-        defer { requestsLock.unlock() }
-        return requests.filter { $0.path == path }.map(\.cookie)
+        state.withLock { $0.requests.filter { $0.path == path }.map(\.cookie) }
     }
 
     func completed(_ path: String) -> Int {
-        requestsLock.lock()
-        defer { requestsLock.unlock() }
-        return completedPaths.filter { $0 == path }.count
+        state.withLock { $0.completedPaths.filter { $0 == path }.count }
     }
 
     func expectedBytes() -> Data { payload }
 
     func stop() {
-        requestsLock.lock()
-        let shouldStop = !stopped
-        stopped = true
-        requestsLock.unlock()
-        guard shouldStop else { return }
-        cancelTransferGate.signal()
-        source.cancel()
+        let first = state.withLock { state in
+            defer { state.stopped = true }
+            return !state.stopped
+        }
+        guard first else { return }
+        cancelTransferGate.leave()
         shutdown(socket, SHUT_RDWR)
-        Darwin.close(socket)
+        source.cancel()
     }
 
     private func acceptOne() {
@@ -130,17 +126,20 @@ final class LocalDownloadServer {
         _ = withUnsafePointer(to: &timeout) {
             setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, $0, socklen_t(MemoryLayout<timeval>.size))
         }
-        clientsQueue.async { [weak self] in self?.serve(client) }
+        clientsQueue.async { [weak self] in
+            guard let self else { Darwin.close(client); return }
+            self.serve(client)
+        }
     }
 
     private func serve(_ client: Int32) {
         defer { Darwin.close(client) }
         guard let request = readRequest(client) else { return }
-        requestsLock.lock()
-        requests.append(request)
-        let attempt = requests.filter { $0.path == request.path }.count
+        let attempt = state.withLock { state in
+            state.requests.append(request)
+            return state.requests.filter { $0.path == request.path }.count
+        }
         let shouldTruncate = ["/failure.bin", "/retry.bin"].contains(request.path) && attempt == 1
-        requestsLock.unlock()
 
         if request.path == "/page" {
             let body = Data("<!doctype html><title>Download fixture</title><p>Local test page</p>".utf8)
@@ -150,9 +149,7 @@ final class LocalDownloadServer {
                 + "Content-Length: \(body.count)\r\n"
                 + "Connection: close\r\n\r\n"
             if sendAll(client, Data(headers.utf8)), sendAll(client, body) {
-                requestsLock.lock()
-                completedPaths.append(request.path)
-                requestsLock.unlock()
+                state.withLock { $0.completedPaths.append(request.path) }
             }
             return
         }
@@ -205,9 +202,7 @@ final class LocalDownloadServer {
             Thread.sleep(forTimeInterval: 0.008)
         }
         if !shouldTruncate {
-            requestsLock.lock()
-            completedPaths.append(request.path)
-            requestsLock.unlock()
+            state.withLock { $0.completedPaths.append(request.path) }
         }
     }
 

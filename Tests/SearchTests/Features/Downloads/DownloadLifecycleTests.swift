@@ -607,13 +607,13 @@ final class DownloadLifecycleTests: StoredPageTestCase {
                 // destination or failure callback can be lost on a cold runner.
                 self.browser.keep(download, from: webView)
                 let entry = self.browser.fetches.entry(for: download)
-                guard once.claim() else { download.cancel { _ in }; return }
+                guard once.first() else { download.cancel { _ in }; return }
                 continuation.resume(returning: (download, entry))
             }
             // Off the main queue: a timer waiting there changed WebKit's
             // timing enough to lose a refused download's failure.
             DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
-                if once.claim() { continuation.resume(returning: nil) }
+                if once.first() { continuation.resume(returning: nil) }
             }
         }
     }
@@ -693,18 +693,6 @@ final class DownloadLifecycleTests: StoredPageTestCase {
     private static func rangeOffset(_ header: String?) -> Int {
         guard let header, let equals = header.firstIndex(of: "="), let dash = header.firstIndex(of: "-") else { return 0 }
         return Int(header[header.index(after: equals)..<dash]) ?? 0
-    }
-
-    /// Whichever comes first, WebKit's answer or the deadline, and only it.
-    private final class Once: @unchecked Sendable {
-        private let lock = NSLock()
-        private var done = false
-        func claim() -> Bool {
-            lock.lock(); defer { lock.unlock() }
-            if done { return false }
-            done = true
-            return true
-        }
     }
 
     private enum WaitError: Error { case timedOut }
