@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import Network
+import os
 
 // chrome.proxy.settings, acted on.
 //
@@ -352,20 +353,24 @@ protocol ProxyAuthentication: Sendable {
 /// the proxy. It speaks just enough HTTP to read where a connection is for
 /// — CONNECT host:port, or a plain request with its full address — then
 /// asks the rules and joins the two ends.
-final class ExtensionProxyRelay: @unchecked Sendable {
+final class ExtensionProxyRelay: Sendable {
     private let queue = DispatchQueue(label: "search.proxy-relay")
-    private let lock = NSLock()
-    private var listener: NWListener?
-    private var current: ExtensionProxyRules?
-    private var credentials: [String: ProxyCredentials] = [:]
-    private var live: [ObjectIdentifier: NWConnection] = [:]
-    /// Connections that haven't signed in yet, oldest first, with when
-    /// each came.
-    private var waiting: [(connection: NWConnection, since: Date)] = []
+    private struct State: Sendable {
+        var listener: NWListener?
+        var rules: ExtensionProxyRules?
+        var credentials: [String: ProxyCredentials] = [:]
+        var lettingPrivate = false
+        var live: [ObjectIdentifier: NWConnection] = [:]
+        /// Connections still signing in, oldest first.
+        var waiting: [(connection: NWConnection, since: Date)] = []
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
     /// How long a connection has to send its request. WebKit sends it at
     /// once; anyone else on this Mac who connects and says nothing is let
     /// go after this.
-    var headTime: TimeInterval = 10
+    private let headTime: TimeInterval
     /// Each connection not yet signed in holds a file descriptor, and anyone
     /// on this Mac may open them. Past `mostWaiting`, a newcomer lets go of
     /// the ones that have said nothing for `silentFor`: WebKit's request
@@ -373,9 +378,9 @@ final class ExtensionProxyRelay: @unchecked Sendable {
     /// coming back) is never cut short. Past `mostAtAll`, a newcomer is
     /// turned away, so whoever opens them faster than that can't run Search
     /// out of file descriptors either.
-    var mostWaiting = 64
-    var mostAtAll = 512
-    var silentFor: TimeInterval = 1
+    private let mostWaiting: Int
+    private let mostAtAll: Int
+    private let silentFor: TimeInterval
     /// Asked when a proxy answers 407; nil means no sign-in.
     private let authentication: (any ProxyAuthentication)?
     /// What WebKit signs in to the relay with (see the top of this file):
@@ -383,17 +388,21 @@ final class ExtensionProxyRelay: @unchecked Sendable {
     static let username = "search"
     let secret = UUID().uuidString
     let privateSecret = UUID().uuidString
-    private var lettingPrivate = false
 
     /// Whether the extension in control is let into private tabs: if not,
     /// a request signed in with the private tabs' secret is turned away.
     var privateLetIn: Bool {
-        get { lock.withLock { lettingPrivate } }
-        set { lock.withLock { lettingPrivate = newValue } }
+        get { state.withLock { $0.lettingPrivate } }
+        set { state.withLock { $0.lettingPrivate = newValue } }
     }
 
-    init(authentication: (any ProxyAuthentication)? = nil) {
+    init(authentication: (any ProxyAuthentication)? = nil, headTime: TimeInterval = 10,
+         mostWaiting: Int = 64, mostAtAll: Int = 512, silentFor: TimeInterval = 1) {
         self.authentication = authentication
+        self.headTime = headTime
+        self.mostWaiting = mostWaiting
+        self.mostAtAll = mostAtAll
+        self.silentFor = silentFor
     }
 
     /// Sign-ins are kept across a change of rules: they are kept by proxy,
@@ -401,14 +410,14 @@ final class ExtensionProxyRelay: @unchecked Sendable {
     /// Tailchrome sets its rules again each time its state changes, and
     /// its helper would otherwise be signed in to over and over.
     var rules: ExtensionProxyRules? {
-        get { lock.withLock { current } }
-        set { lock.withLock { current = newValue } }
+        get { state.withLock { $0.rules } }
+        set { state.withLock { $0.rules = newValue } }
     }
 
     /// When another extension takes over the proxy: what the last one
     /// signed in to isn't the new one's to use.
     func forgetSignIns() {
-        lock.withLock { credentials = [:] }
+        state.withLock { $0.credentials = [:] }
     }
 
     /// Which of Search's own sign-ins a request carries: false for an
@@ -432,7 +441,7 @@ final class ExtensionProxyRelay: @unchecked Sendable {
     }
 
     /// Starts listening on 127.0.0.1 and says the port once it is known.
-    func start() -> Future<UInt16?, Never> {
+    @MainActor func start() -> Future<UInt16?, Never> {
         Future { [weak self] promise in
             guard let self else { return promise(.success(nil)) }
             let parameters = NWParameters.tcp
@@ -441,44 +450,67 @@ final class ExtensionProxyRelay: @unchecked Sendable {
                 promise(.success(nil))
                 return
             }
-            self.listener = listener
-            // Future keeps the first result, including readiness before subscription.
+            guard self.state.withLock({ state in
+                guard state.listener == nil else { return false }
+                state.listener = listener
+                return true
+            }) else { return promise(.success(nil)) }
+
+            // Future retains readiness before subscription. Only the port
+            // crosses from Network's queue to its subscribing actor.
+            let finish: @MainActor @Sendable (UInt16?) -> Void = { promise(.success($0)) }
+            let once = Once()
             listener.stateUpdateHandler = { [weak listener] state in
+                let port: UInt16?
                 switch state {
-                case .ready: promise(.success(listener?.port?.rawValue))
-                case .failed, .cancelled: promise(.success(nil))
-                default: break
+                case .ready: port = listener?.port?.rawValue
+                case .failed, .cancelled: port = nil
+                default: return
                 }
+                if once.first() { Task { @MainActor in finish(port) } }
             }
-            listener.newConnectionHandler = { [weak self] connection in self?.accept(connection) }
+            listener.newConnectionHandler = { [weak self, weak listener] connection in
+                guard let self, let listener else { return connection.cancel() }
+                self.accept(connection, from: listener)
+            }
             listener.start(queue: self.queue)
         }
     }
 
     func stop() {
-        listener?.cancel()
-        listener = nil
-        let open = lock.withLock { () -> [NWConnection] in
-            defer { live = [:]; waiting = [] }
-            return Array(live.values)
+        let (listener, open) = state.withLock { state in
+            defer {
+                state.listener = nil
+                state.live.removeAll()
+                state.waiting.removeAll()
+            }
+            return (state.listener, Array(state.live.values))
         }
+        listener?.cancel()
         open.forEach { $0.cancel() }
     }
 
-    private func hold(_ connection: NWConnection) {
-        lock.withLock { live[ObjectIdentifier(connection)] = connection }
+    /// A connect can finish after the relay or its client went away.
+    private func hold(_ connection: NWConnection, for client: NWConnection) -> Bool {
+        let kept = state.withLock { state in
+            guard state.live[ObjectIdentifier(client)] != nil else { return false }
+            state.live[ObjectIdentifier(connection)] = connection
+            return true
+        }
+        if !kept { connection.cancel() }
+        return kept
     }
 
     private func drop(_ connection: NWConnection) {
-        lock.withLock {
-            live[ObjectIdentifier(connection)] = nil
-            waiting.removeAll { $0.connection === connection }
+        state.withLock { state in
+            state.live[ObjectIdentifier(connection)] = nil
+            state.waiting.removeAll { $0.connection === connection }
         }
         connection.cancel()
     }
 
     /// How many connections haven't signed in yet.
-    var waitingCount: Int { lock.withLock { waiting.count } }
+    var waitingCount: Int { state.withLock { $0.waiting.count } }
 
     /// Answers the client with a status of the relay's own and lets it go.
     private func refuse(_ client: NWConnection, _ status: String, also: String = "") async {
@@ -486,20 +518,21 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         drop(client)
     }
 
-    private func accept(_ client: NWConnection) {
+    private func accept(_ client: NWConnection, from listener: NWListener) {
         let now = Date()
-        let (welcome, silent) = lock.withLock { () -> (Bool, [NWConnection]) in
+        let (welcome, silent) = state.withLock { state -> (Bool, [NWConnection]) in
+            guard state.listener === listener else { return (false, []) }
             var silent: [NWConnection] = []
-            while waiting.count >= mostWaiting, let oldest = waiting.first, now.timeIntervalSince(oldest.since) >= silentFor {
-                silent.append(waiting.removeFirst().connection)
+            while state.waiting.count >= mostWaiting, let oldest = state.waiting.first, now.timeIntervalSince(oldest.since) >= silentFor {
+                silent.append(state.waiting.removeFirst().connection)
             }
-            guard waiting.count < mostAtAll else { return (false, silent) }
-            waiting.append((client, now))
+            guard state.waiting.count < mostAtAll else { return (false, silent) }
+            state.waiting.append((client, now))
+            state.live[ObjectIdentifier(client)] = client
             return (true, silent)
         }
         silent.forEach(drop)
         guard welcome else { client.cancel(); return }
-        hold(client)
         client.start(queue: queue)
         Task { await self.serve(client) }
     }
@@ -588,7 +621,7 @@ final class ExtensionProxyRelay: @unchecked Sendable {
             await refuse(client, "403 Forbidden")
             return
         }
-        lock.withLock { waiting.removeAll { $0.connection === client } }
+        state.withLock { $0.waiting.removeAll { $0.connection === client } }
         guard var head = Head.read(headData) else {
             await refuse(client, "400 Bad Request")
             return
@@ -645,7 +678,7 @@ final class ExtensionProxyRelay: @unchecked Sendable {
             await refuse(client, refusal)
             return
         }
-        hold(upstream)
+        guard hold(upstream, for: client) else { return }
         do {
             if let forward = head.forward {
                 try await upstream.sendAll(forward + rest)
@@ -700,7 +733,7 @@ final class ExtensionProxyRelay: @unchecked Sendable {
                 connection.cancel(); drop(client)
                 return
             }
-            hold(connection)
+            guard hold(connection, for: client) else { return }
             join(client, connection)
             return
         }
@@ -803,11 +836,11 @@ final class ExtensionProxyRelay: @unchecked Sendable {
     }
 
     private func credential(_ key: String) -> ProxyCredentials? {
-        lock.withLock { credentials[key] }
+        state.withLock { $0.credentials[key] }
     }
 
     private func keep(_ given: ProxyCredentials?, for key: String) {
-        lock.withLock { credentials[key] = given }
+        state.withLock { $0.credentials[key] = given }
     }
 
     /// After a proxy's 407: the sign-in it turned down is forgotten, and the
@@ -969,15 +1002,18 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         pump(from: b, to: a, done: finished)
     }
 
-    private final class Finished: @unchecked Sendable {
-        private let lock = NSLock()
-        private var left = 2
-        private weak var relay: ExtensionProxyRelay?
+    private final class Finished: Sendable {
+        private struct Progress: Sendable {
+            var left = 2
+            weak var relay: ExtensionProxyRelay?
+        }
+
+        private let progress: OSAllocatedUnfairLock<Progress>
         private let first: NWConnection
         private let second: NWConnection
 
         init(relay: ExtensionProxyRelay, first: NWConnection, second: NWConnection) {
-            self.relay = relay
+            progress = OSAllocatedUnfairLock(initialState: Progress(relay: relay))
             self.first = first
             self.second = second
         }
@@ -986,22 +1022,20 @@ final class ExtensionProxyRelay: @unchecked Sendable {
         func all() { finish(2) }
 
         private func finish(_ count: Int) {
-            let done = lock.withLock {
-                guard left > 0 else { return false }
-                left = max(0, left - count)
-                return left == 0
+            let relay = progress.withLock { state -> ExtensionProxyRelay? in
+                guard state.left > 0 else { return nil }
+                state.left = max(0, state.left - count)
+                return state.left == 0 ? state.relay : nil
             }
-            if done {
-                relay?.drop(first)
-                relay?.drop(second)
-            }
+            relay?.drop(first)
+            relay?.drop(second)
         }
     }
 
     private func pump(from source: NWConnection, to sink: NWConnection, done: Finished) {
         source.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, complete, error in
             if let data, !data.isEmpty {
-                sink.send(content: data, completion: .contentProcessed { sent in
+                sink.send(content: data, completion: .contentProcessed { [weak self] sent in
                     if sent != nil { done.all(); return }
                     if complete { sink.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .idempotent); done.one(); return }
                     self?.pump(from: source, to: sink, done: done)
@@ -1025,10 +1059,9 @@ extension NWConnection {
     struct Closed: Error {}
 
     /// How many local port clashes one connection gets past.
-    private final class Clashes: @unchecked Sendable {
-        private let lock = NSLock()
-        private var left = 3
-        func another() -> Bool { lock.withLock { left -= 1; return left >= 0 } }
+    private final class Clashes: Sendable {
+        private let left = OSAllocatedUnfairLock(initialState: 3)
+        func another() -> Bool { left.withLock { $0 -= 1; return $0 >= 0 } }
     }
 
     /// Starts the connection and waits until it can be used, or 15 s.
