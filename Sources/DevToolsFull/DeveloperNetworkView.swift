@@ -1498,38 +1498,38 @@ private struct DeveloperNetworkRowMenu: View {
         Divider()
         Menu("Copy") {
             Button("Copy URL") { clipboard.copy(request.url) }
-            Button("Copy as cURL") { tools.copy(request, as: { DeveloperRequestCopy.curl($0) }) }
+            Button("Copy as cURL") { tools.copy(request, as: .curl) }
                 .disabled(request.url.hasPrefix("blob:"))
-            Button("Copy as PowerShell") { tools.copy(request, as: { DeveloperRequestCopy.powerShell($0) }) }
+            Button("Copy as PowerShell") { tools.copy(request, as: .powerShell) }
                 .disabled(request.url.hasPrefix("blob:"))
-            Button("Copy as fetch") { tools.copy(request, as: { DeveloperRequestCopy.fetch($0) }) }
+            Button("Copy as fetch") { tools.copy(request, as: .fetch) }
                 .disabled(request.url.hasPrefix("blob:"))
-            Button("Copy as fetch (Node.js)") { tools.copy(request, as: { DeveloperRequestCopy.fetch($0, node: true) }) }
+            Button("Copy as fetch (Node.js)") { tools.copy(request, as: .node) }
                 .disabled(request.url.hasPrefix("blob:"))
             Divider()
-            Button("Copy request headers") { tools.copy(request, as: DeveloperRequestCopy.requestHeaders) }
+            Button("Copy request headers") { tools.copy(request, as: .requestHeaders) }
             if request.status != nil {
-                Button("Copy response headers") { tools.copy(request, as: DeveloperRequestCopy.responseHeaders) }
+                Button("Copy response headers") { tools.copy(request, as: .responseHeaders) }
             }
             if request.ended != nil && request.failure == nil {
-                Button("Copy response") { tools.copyResponse(request) }
+                Button("Copy response") { tools.copy(request, as: .response) }
             }
-            Button("Copy stack trace") { tools.copy(request, as: { $0.stack.joined(separator: "\n") }) }
+            Button("Copy stack trace") { tools.copy(request, as: .stack) }
             Divider()
             Button(filtered ? "Copy all listed URLs" : "Copy all URLs") {
                 clipboard.copy(rows.filter { !$0.url.hasPrefix("blob:") }.map(\.url).joined(separator: "\n"))
             }
             Button(filtered ? "Copy all listed as cURL" : "Copy all as cURL") {
-                tools.copyAll(rows, separator: " ;\n") { DeveloperRequestCopy.curl($0) }
+                tools.copyAll(rows, as: .curl)
             }
             Button(filtered ? "Copy all listed as PowerShell" : "Copy all as PowerShell") {
-                tools.copyAll(rows, separator: ";\r\n") { DeveloperRequestCopy.powerShell($0) }
+                tools.copyAll(rows, as: .powerShell)
             }
             Button(filtered ? "Copy all listed as fetch" : "Copy all as fetch") {
-                tools.copyAll(rows, separator: " ;\n") { DeveloperRequestCopy.fetch($0) }
+                tools.copyAll(rows, as: .fetch)
             }
             Button(filtered ? "Copy all listed as fetch (Node.js)" : "Copy all as fetch (Node.js)") {
-                tools.copyAll(rows, separator: " ;\n") { DeveloperRequestCopy.fetch($0, node: true) }
+                tools.copyAll(rows, as: .node)
             }
             Button(filtered ? "Copy all listed as HAR (sanitized)" : "Copy all as HAR (sanitized)") {
                 tools.copyHAR(rows, sanitize: true)

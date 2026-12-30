@@ -4,7 +4,7 @@ import WebKit
 
 /// One request as DevTools' detail tabs show it, read from WebKit's
 /// inspector when the request is chosen (DeveloperToolsSession.requestDetails).
-struct DeveloperRequestDetails: Equatable {
+struct DeveloperRequestDetails: Equatable, Sendable {
     typealias Header = (name: String, value: String)
 
     var url: String

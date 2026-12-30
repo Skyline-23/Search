@@ -3,6 +3,29 @@ import Foundation
 /// The Network panel's Copy submenu, written the way Chromium's
 /// NetworkLogView generates each format.
 enum DeveloperRequestCopy {
+    /// Menus supply a value. Formatting large payloads doesn't need the
+    /// inspector's lifetime or the main actor that owns the pasteboard.
+    enum Format: Sendable {
+        case curl, powerShell, fetch, node, requestHeaders, responseHeaders, response, stack
+
+        @concurrent func text(for details: DeveloperRequestDetails) async -> String {
+            switch self {
+            case .curl: DeveloperRequestCopy.curl(details)
+            case .powerShell: DeveloperRequestCopy.powerShell(details)
+            case .fetch: DeveloperRequestCopy.fetch(details)
+            case .node: DeveloperRequestCopy.fetch(details, node: true)
+            case .requestHeaders: DeveloperRequestCopy.requestHeaders(details)
+            case .responseHeaders: DeveloperRequestCopy.responseHeaders(details)
+            case .response: details.bodyText ?? details.body ?? ""
+            case .stack: details.stack.joined(separator: "\n")
+            }
+        }
+
+        @concurrent func join(_ commands: [String]) async -> String {
+            commands.joined(separator: self == .powerShell ? ";\r\n" : " ;\n")
+        }
+    }
+
     static func validURL(_ url: String) -> String? {
         guard let scheme = URL(string: url)?.scheme?.lowercased(),
               ["http", "https", "ws", "wss", "data", "file", "about", "javascript"].contains(scheme) else { return nil }

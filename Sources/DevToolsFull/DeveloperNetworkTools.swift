@@ -758,26 +758,26 @@ final class DeveloperNetworkTools: ObservableObject {
 
     // MARK: Request actions
 
-    func copy(_ request: DeveloperToolsSession.Request, as format: @escaping (DeveloperRequestDetails) -> String) {
+    func copy(_ request: DeveloperToolsSession.Request, as format: DeveloperRequestCopy.Format) {
         Task {
             guard let details = await session?.requestDetails(request.id) else { return }
-            session?.clipboard.copy(format(details))
+            let text = await format.text(for: details)
+            session?.clipboard.copy(text)
         }
     }
 
-    func copyAll(_ requests: [DeveloperToolsSession.Request], separator: String,
-                 as format: @escaping (DeveloperRequestDetails) -> String) {
+    func copyAll(_ requests: [DeveloperToolsSession.Request], as format: DeveloperRequestCopy.Format) {
         Task {
             var commands: [String] = []
             for request in requests where !request.url.hasPrefix("blob:") {
-                if let details = await session?.requestDetails(request.id) { commands.append(format(details)) }
+                guard session != nil else { return }
+                if let details = await session?.requestDetails(request.id) {
+                    commands.append(await format.text(for: details))
+                }
             }
-            session?.clipboard.copy(commands.joined(separator: separator))
+            let text = await format.join(commands)
+            session?.clipboard.copy(text)
         }
-    }
-
-    func copyResponse(_ request: DeveloperToolsSession.Request) {
-        copy(request) { $0.bodyText ?? $0.body ?? "" }
     }
 
     func openInNewTab(_ request: DeveloperToolsSession.Request) {
@@ -804,26 +804,22 @@ final class DeveloperNetworkTools: ObservableObject {
     }
 
     func clearBrowserCache() {
-        confirm("Are you sure you want to clear browser cache?") { store in
-            await store.removeData(ofTypes: [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache,
-                                             WKWebsiteDataTypeFetchCache], modifiedSince: .distantPast)
-        }
+        clear([WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeFetchCache],
+              asking: "Are you sure you want to clear browser cache?")
     }
 
     func clearBrowserCookies() {
-        confirm("Are you sure you want to clear browser cookies?") { store in
-            await store.removeData(ofTypes: [WKWebsiteDataTypeCookies], modifiedSince: .distantPast)
-        }
+        clear([WKWebsiteDataTypeCookies], asking: "Are you sure you want to clear browser cookies?")
     }
 
-    private func confirm(_ question: String, _ action: @escaping @MainActor (WKWebsiteDataStore) async -> Void) {
+    private func clear(_ types: Set<String>, asking question: String) {
         guard let store = session?.web?.configuration.websiteDataStore else { return }
         let alert = NSAlert()
         alert.messageText = question
         alert.addButton(withTitle: "OK")
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        Task { await action(store) }
+        Task { await store.removeData(ofTypes: types, modifiedSince: .distantPast) }
     }
 
     private enum ToolError: LocalizedError {
