@@ -383,7 +383,8 @@ struct SideBar: View, RowPlacementSource {
             // A right-click anywhere in the column with nothing of its own
             // there — under the tabs, between groups, the band at the top,
             // round the foot's buttons — brings up the column's menu.
-            DragStrip(reserved: 0, below: browser.makingSpace ? .greatestFiniteMagnitude : rowsEnd, tabRow: browser,
+            DragStrip(titleBar: browser.prefs.titleBar, reserved: 0,
+                      below: browser.makingSpace ? .greatestFiniteMagnitude : rowsEnd, tabRow: browser,
                       menu: browser.makingSpace ? nil : columnMenu, moves: !browser.prefs.columnStill)
 
             // The band the lights sit in is this mode's title bar: the window
@@ -393,20 +394,21 @@ struct SideBar: View, RowPlacementSource {
             // In full screen, with Settings asking, the buttons themselves
             // are Search's, laid over the band (FullScreenLights, idea 1679).
             if icons {
-                DragStrip(menu: columnMenu)
+                DragStrip(titleBar: browser.prefs.titleBar, menu: columnMenu)
                     .frame(height: lightsBand)
                     .overlay { if browser.ownLights { FullScreenLights(vertical: true) } }
             } else {
                 HStack(spacing: 0) {
-                    DragStrip(menu: columnMenu)
+                    DragStrip(titleBar: browser.prefs.titleBar, menu: columnMenu)
                         .frame(width: 10 + lights)
                         .overlay { if browser.ownLights { FullScreenLights(vertical: false) } }
                     // Back, forward and reload's, as tall as they are: above
                     // and below them the band is still title bar.
-                    DragStrip(reserved: SideBar.foldDoor(fold) + rowHelm, band: 30, menu: columnMenu)
+                    DragStrip(titleBar: browser.prefs.titleBar, reserved: SideBar.foldDoor(fold) + rowHelm, band: 30, menu: columnMenu)
                         .frame(width: SideBar.foldDoor(fold) + rowHelm)
                     // The doors, when they are up here, at its far end.
-                    DragStrip(trailing: doorsTop ? upRoom + 10 : SideBar.topPuzzle(prefs) > 0 ? SideBar.topPuzzle(prefs) + 10 : 0,
+                    DragStrip(titleBar: browser.prefs.titleBar,
+                              trailing: doorsTop ? upRoom + 10 : SideBar.topPuzzle(prefs) > 0 ? SideBar.topPuzzle(prefs) + 10 : 0,
                               band: doorsTop || SideBar.topPuzzle(prefs) == 0 ? nil : 30, menu: columnMenu)
                 }
                 .frame(height: prefs.stripHeight)

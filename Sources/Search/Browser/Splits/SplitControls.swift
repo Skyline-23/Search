@@ -69,7 +69,7 @@ struct PaneToolbar: View {
         // pointer on the row's controls. Without it macOS took a press on
         // their upper part, which lies in the title bar, for the start of a
         // drag of the window, and the button never heard of it.
-        .background { if atTop { DragStrip(reserved: .greatestFiniteMagnitude, band: 30) } }
+        .background { if atTop { DragStrip(titleBar: browser.prefs.titleBar, reserved: .greatestFiniteMagnitude, band: 30) } }
         .background(alignment: .bottom) {
             ZStack(alignment: .bottom) {
                 UnevenRoundedRectangle(topLeadingRadius: corner, topTrailingRadius: corner, style: .continuous)

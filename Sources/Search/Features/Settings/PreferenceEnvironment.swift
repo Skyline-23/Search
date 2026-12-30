@@ -9,8 +9,14 @@ protocol PreferencePermissions {
     func authorize(_ permission: PreferenceEnvironment.Permission, _ on: Bool)
 }
 
+/// Read at the click. System Settings can change while a window is open.
 @MainActor
-protocol PreferenceSystem {
+protocol TitleBarPreferences {
+    var titleBarDoubleClick: String? { get }
+}
+
+@MainActor
+protocol PreferenceSystem: TitleBarPreferences {
     func downloads(_ saved: String?) -> URL
     var darkAppearance: Bool { get }
     var canKeepCards: Bool { get }

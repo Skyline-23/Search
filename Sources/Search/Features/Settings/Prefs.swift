@@ -378,6 +378,7 @@ extension Preferences {
 final class Preferences: ObservableObject {
     let store: UserDefaults
     private let environment: PreferenceEnvironment
+    var titleBar: any TitleBarPreferences { environment.system }
     var substitutions: any TextSubstituting { environment.system.substitutions }
     let motion: Motion
     var homeImages: HomeImages { environment.homeImages }

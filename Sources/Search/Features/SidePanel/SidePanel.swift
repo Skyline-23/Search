@@ -1397,7 +1397,7 @@ struct SidePanelToolbar: View {
         .frame(maxWidth: .infinity)
         // A press beside the controls moves the window, as on the page's
         // toolbar beside it: the panel is at the window's top now.
-        .background(DragStrip(reserved: .greatestFiniteMagnitude, band: 30))
+        .background(DragStrip(titleBar: browser.prefs.titleBar, reserved: .greatestFiniteMagnitude, band: 30))
     }
 
     private func door(_ icon: String, help: String, on: Bool, _ action: @escaping () -> Void) -> some View {

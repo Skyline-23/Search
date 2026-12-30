@@ -74,7 +74,7 @@ struct Toolbar: View {
         // Title bar above and below the row's controls, as the column's top
         // row is: a press there moves the window and a double-click does
         // what the title bar's does. The band the controls sit in is theirs.
-        .background(DragStrip(reserved: .greatestFiniteMagnitude, band: 30))
+        .background(DragStrip(titleBar: browser.prefs.titleBar, reserved: .greatestFiniteMagnitude, band: 30))
         // At the row's foot: on glass there is no ground to fill the row,
         // and the hairline alone, centred, crossed the buttons halfway up.
         .background(alignment: .bottom) {

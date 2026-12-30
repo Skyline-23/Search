@@ -18,6 +18,7 @@ struct MacPreferenceSystem: PreferenceSystem {
             ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
     }
 
+    var titleBarDoubleClick: String? { UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") }
     var darkAppearance: Bool { NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
     var canKeepCards: Bool { testing || KeychainShelf.usable }
 

@@ -82,13 +82,14 @@ struct TabBar: View, RowPlacementSource {
                 // window; the tabs keep the run they sit on, and the buttons
                 // theirs, only as tall as they are: above and below them is
                 // title bar too.
-                DragStrip(reserved: lights + dot + leading + (making ? min(540, row.room) : row.run) + Metrics.tabGap + Metrics.plusWidth, trailing: doors + 12,
-                          band: making ? nil : TabBar.band, tabRow: browser,
+                DragStrip(titleBar: browser.prefs.titleBar,
+                          reserved: lights + dot + leading + (making ? min(540, row.room) : row.run) + Metrics.tabGap + Metrics.plusWidth,
+                          trailing: doors + 12, band: making ? nil : TabBar.band, tabRow: browser,
                           menu: { [weak b = browser] in b.map { ColumnMenu.make(for: $0, strip: true) } })
                 // And the corner the lights sit in, which is title bar too —
                 // with the stretch past the plus a full row still keeps
                 // (Metrics.tabRowHold), where to take hold when tabs fill it.
-                DragStrip()
+                DragStrip(titleBar: browser.prefs.titleBar)
                     .frame(width: lights)
                     // Search's own buttons there in full screen, when
                     // Settings asks (FullScreenLights, idea 1679).
@@ -354,7 +355,7 @@ struct TabBar: View, RowPlacementSource {
                 // it is made, so it took every press there: a strip of its
                 // own lies over it, from end to end (#1321).
                 if !making {
-                    DragStrip()
+                    DragStrip(titleBar: browser.prefs.titleBar)
                         .frame(height: (browser.prefs.stripHeight - TabBar.band) / 2)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }

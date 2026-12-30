@@ -1095,6 +1095,7 @@ extension Browser: TabRowOwner {
 /// with the title bar hidden the interface swallows the clicks a title bar
 /// would have handled, and they have to be put back.
 struct DragStrip: NSViewRepresentable {
+    let titleBar: any TitleBarPreferences
     @Environment(\.menuProbe) private var menuProbe
     /// How much of the leading edge belongs to the tabs. A representable is a
     /// real view sitting under everything SwiftUI draws on top of it, and a
@@ -1157,6 +1158,7 @@ struct DragStrip: NSViewRepresentable {
         view.trailing = trailing
         view.band = band
         view.tabRow = tabRow
+        view.titleBar = titleBar
         view.menuProbe = menuProbe
         view.rightMenu = menu
         view.overPage = overPage
@@ -1164,6 +1166,7 @@ struct DragStrip: NSViewRepresentable {
     }
 
     final class Strip: NSView {
+        var titleBar: (any TitleBarPreferences)?
         weak var menuProbe: MenuProbe?
         var reserved: CGFloat = 0 { didSet { if reserved != oldValue { aimCursor() } } }
         var below: CGFloat = 0 { didSet { if below != oldValue { aimCursor() } } }
@@ -1439,7 +1442,7 @@ struct DragStrip: NSViewRepresentable {
             // Above or below the tabs is title bar, not empty tab row.
             let onTabRow = tabRow != nil && inside.x >= reserved && inside.x <= bounds.width - trailing
             switch DoubleClick.decide(onTabRow: onTabRow, likeTitleBar: tabRow?.usesTitleBarDoubleClick ?? false,
-                                      system: UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick")) {
+                                      system: titleBar?.titleBarDoubleClick) {
             case .newTab: tabRow?.openTabFromStrip()
             case .zoom: window.zoom(nil)
             case .minimize: window.miniaturize(nil)

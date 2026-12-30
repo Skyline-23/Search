@@ -19,6 +19,10 @@ final class DragStripDoubleClickTests: XCTestCase {
     private var originalIsActive: IMP?
     private var activationPolicy: NSApplication.ActivationPolicy?
 
+    private final class TitleBar: TitleBarPreferences {
+        var titleBarDoubleClick: String?
+    }
+
     private final class TrackingWindow: NSWindow, TabRowOwner {
         var usesTitleBarDoubleClick = false
         var opened = 0
@@ -166,11 +170,24 @@ final class DragStripDoubleClickTests: XCTestCase {
         strip.performDoubleClick(at: NSPoint(x: 400, y: 26))
 
         XCTAssertEqual(window.opened, 0, "turned on, empty tab row no longer opens a new tab")
-        // Only Minimize and Do Nothing leave the window as it is: unset,
-        // Maximize and Fill all zoom (DoubleClick.decide), as the title
-        // bar does.
-        let system = UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick")
-        XCTAssertEqual(window.zoomCalls, system == "Minimize" || system == "None" ? 0 : 1, "it does what the title bar does")
+        XCTAssertEqual(window.zoomCalls, 1)
+    }
+
+    func testChangingOneWindowsSystemChoiceDoesNotChangeAnotherStrip() {
+        let (first, left) = makeWindow(reserved: 0, trailing: 0)
+        let (second, right) = makeWindow(reserved: 0, trailing: 0)
+        let settings = TitleBar()
+        left.titleBar = settings
+        settings.titleBarDoubleClick = "None"
+        let point = NSPoint(x: 400, y: 26)
+        left.performDoubleClick(at: point)
+        right.performDoubleClick(at: point)
+        XCTAssertEqual(first.zoomCalls, 0)
+        XCTAssertEqual(second.zoomCalls, 1)
+        settings.titleBarDoubleClick = "Maximize"
+        left.performDoubleClick(at: point)
+        XCTAssertEqual(first.zoomCalls, 1)
+        XCTAssertEqual(second.zoomCalls, 1)
     }
 
     // MARK: - harness
@@ -198,6 +215,7 @@ final class DragStripDoubleClickTests: XCTestCase {
         window.isMovable = true
 
         let strip = DragStrip.Strip(frame: NSRect(x: 0, y: 600 - 52, width: 800, height: 52))
+        strip.titleBar = TitleBar()
         strip.reserved = reserved
         strip.trailing = trailing
         strip.band = band

@@ -176,6 +176,7 @@ private final class TestSubstitutions: TextSubstituting {
 struct TestPreferenceSystem: PreferenceSystem {
     let substitutions: any TextSubstituting = TestSubstitutions()
     let root: URL
+    var titleBarDoubleClick: String?
     var darkAppearance = false
     var canKeepCards = true
     var entitledToPasskeys = false

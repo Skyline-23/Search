@@ -63,7 +63,7 @@ struct LittleView: View {
                 // page's view took the clicks a title bar would have had, and
                 // a double-click did nothing. Not under Open in, which is a
                 // real view's to press, as a strip lying over it would be.
-                .background(LittleTitleStrip(spaces: spaces))
+                .background(LittleTitleStrip(spaces: spaces, titleBar: tab.services.prefs.titleBar))
                 Group {
                     if let spaces {
                         OpenInPill(spaces: spaces, prefs: tab.services.prefs)
@@ -112,16 +112,19 @@ struct LittleView: View {
 /// on the line that closes the menu, as a click anywhere off it does.
 private struct LittleTitleStrip: View {
     let spaces: LittleSpaces?
+    let titleBar: any TitleBarPreferences
 
     var body: some View {
-        if let spaces { Watching(spaces: spaces) } else { DragStrip() }
+        if let spaces { Watching(spaces: spaces, titleBar: titleBar) }
+        else { DragStrip(titleBar: titleBar) }
     }
 
     private struct Watching: View {
         @ObservedObject var spaces: LittleSpaces
+        let titleBar: any TitleBarPreferences
 
         var body: some View {
-            if !spaces.open { DragStrip() }
+            if !spaces.open { DragStrip(titleBar: titleBar) }
         }
     }
 }

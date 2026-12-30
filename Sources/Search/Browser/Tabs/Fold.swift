@@ -795,7 +795,7 @@ struct Fold: View {
             // is its own title bar, and no band lies over its tabs.
             if prefs.sidebar || folding, !browser.frontFillsHere {
                 // Over the page, which keeps what it has to press there.
-                DragStrip(overPage: true)
+                DragStrip(titleBar: browser.prefs.titleBar, overPage: true)
                     .frame(height: Fold.top)
                     .frame(maxWidth: .infinity)
             }
