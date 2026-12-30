@@ -90,7 +90,7 @@ struct LiveLensMark {
 /// space swiped in brings its own live tab along for a moment; the lens
 /// keeps to the window's (liveLens).
 struct LiveLensKey: PreferenceKey {
-    static let defaultValue: [LiveLensMark] = []
+    static var defaultValue: [LiveLensMark] { [] }
     static func reduce(value: inout [LiveLensMark], nextValue: () -> [LiveLensMark]) {
         value.append(contentsOf: nextValue())
     }

@@ -919,11 +919,23 @@ private struct StripSlot<Content: View>: View, Equatable {
     let key: StripKey
     @ViewBuilder let content: () -> Content
 
-    static func == (a: StripSlot, b: StripSlot) -> Bool { a.key == b.key }
+    nonisolated static func == (a: StripSlot, b: StripSlot) -> Bool { a.key == b.key }
 
     var body: some View {
         let _ = draws.count("stripSlot")
         content()
+    }
+}
+
+/// Equality can run outside the main actor. Snapshot the identity of
+/// the observed objects while building a row, before SwiftUI wraps them.
+struct TabRowIdentity: Equatable, Sendable {
+    let preferences: ObjectIdentifier
+    let tab: ObjectIdentifier
+
+    init(_ preferences: Preferences, _ tab: Tab) {
+        self.preferences = ObjectIdentifier(preferences)
+        self.tab = ObjectIdentifier(tab)
     }
 }
 
@@ -967,6 +979,7 @@ private struct TabPill: View, Equatable {
     @Environment(\.greys) private var greys
     @Environment(\.rowCarrying) private var rowCarrying
     let browser: Browser
+    private let identity: TabRowIdentity
     @ObservedObject var prefs: Preferences
     @ObservedObject var tab: Tab
     @ObservedObject var nav: Navigation
@@ -987,6 +1000,7 @@ private struct TabPill: View, Equatable {
     init(browser: Browser, prefs: Preferences, tab: Tab, live: Bool, width: CGFloat, room: CGFloat,
          pill: Namespace.ID, close: @escaping () -> Void) {
         self.browser = browser
+        identity = TabRowIdentity(prefs, tab)
         self.prefs = prefs
         self.tab = tab
         nav = tab.nav
@@ -1002,8 +1016,8 @@ private struct TabPill: View, Equatable {
     }
 
     /// The close action is left out: it closes the same tab every time.
-    static func == (a: TabPill, b: TabPill) -> Bool {
-        a.browser === b.browser && a.prefs === b.prefs && a.tab === b.tab && a.live == b.live
+    nonisolated static func == (a: TabPill, b: TabPill) -> Bool {
+        a.browser === b.browser && a.identity == b.identity && a.live == b.live
             && a.width == b.width && a.room == b.room && a.pill == b.pill && a.editing == b.editing
             && a.lettering == b.lettering && a.selected == b.selected && a.refusals == b.refusals
     }

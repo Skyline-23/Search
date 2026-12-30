@@ -864,15 +864,15 @@ struct PixelOffset: GeometryEffect {
 /// across and down, and its corners, handed on as SwiftUI works each frame
 /// out, so the page's edge and the card's are one.
 struct CardClip: ViewModifier, Animatable {
-    var card: EdgeInsets
-    var corner: CGFloat
+    nonisolated var card: EdgeInsets
+    nonisolated var corner: CGFloat
     let scale: CGFloat
     let on: Bool
     /// The row above the page inside the card (Toolbar): the page's top
     /// corners square under it, the card rounding its own above the row.
-    var squareTop = false
+    nonisolated var squareTop = false
 
-    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat>> {
+    nonisolated var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat>> {
         get { .init(.init(card.top, card.leading), .init(.init(card.bottom, card.trailing), corner)) }
         set {
             card = EdgeInsets(top: newValue.first.first, leading: newValue.first.second,

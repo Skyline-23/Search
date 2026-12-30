@@ -2077,8 +2077,12 @@ struct SideBar: View {
     /// rows' known heights as a VStack with a gap between each would lay
     /// them out (groupBlock, the rows' steps).
     fileprivate struct ColumnPlan {
-        struct Unit: Identifiable {
-            enum Kind {
+        struct Unit: Identifiable, Sendable {
+            enum ID: Hashable, Sendable {
+                case group(UUID), keep, newTab, row(Int), ghost
+            }
+
+            enum Kind: Sendable {
                 // Keep the members and their measured steps together without
                 // making every loose row as large as a group.
                 indirect case group(TabGroup, members: [Tab], steps: [CGFloat], ghost: Tab?)
@@ -2087,7 +2091,7 @@ struct SideBar: View {
                 case row(LooseRow)
                 case ghost(Tab)
             }
-            let id: AnyHashable
+            let id: ID
             let kind: Kind
             let y: CGFloat
             let height: CGFloat
@@ -2110,7 +2114,7 @@ struct SideBar: View {
         let loose = looseTabs
         var plan = ColumnPlan()
         var y: CGFloat = 0
-        func add(_ id: AnyHashable, _ kind: ColumnPlan.Unit.Kind, _ height: CGFloat) {
+        func add(_ id: ColumnPlan.Unit.ID, _ kind: ColumnPlan.Unit.Kind, _ height: CGFloat) {
             if !plan.units.isEmpty { y += rowGap }
             plan.units.append(ColumnPlan.Unit(id: id, kind: kind, y: y, height: height))
             y += height
@@ -2124,7 +2128,7 @@ struct SideBar: View {
                 let space = lines.reduce(0, +) + (ghost == nil ? 0 : rowHeight + rowGap)
                 // Its heading, the gap under it and its rows, each a gap
                 // apart: an empty stack of rows still has the gap before it.
-                add(group.id, .group(group, members: members, steps: lines, ghost: ghost),
+                add(.group(group.id), .group(group, members: members, steps: lines, ghost: ghost),
                     heading + rowGap + max(0, space - rowGap)
                         + groupBottomInset(group, hasRows: !lines.isEmpty || ghost != nil))
             }
@@ -2132,16 +2136,16 @@ struct SideBar: View {
         // Under the groups: Clear keeps them, as it keeps the pins, so
         // everything above the line is what stays.
         if showsLine(kept: keptCount, listed: browser.listedPins.count, loose: loose.filter { !$0.isBlank }.count) {
-            add("keep", .keep, KeepLine.height)
+            add(.keep, .keep, KeepLine.height)
         }
         // Above the loose tabs, where a new one goes with New tab position
         // on Top (Browser.placeForNew): under the groups and the line.
-        if newTabOnTop { add("new-tab", .newTab, rowHeight) }
+        if newTabOnTop { add(.newTab, .newTab, rowHeight) }
         let ghost = ghostPlace
         plan.steps = steps(loose, gap: rowGap)
         plan.looseTop = plan.units.isEmpty ? 0 : y + rowGap
         for (index, tab) in loose.enumerated() {
-            if ghost == index, let carried = crossingTab { add("ghost", .ghost(carried), ghostHeight(carried)) }
+            if ghost == index, let carried = crossingTab { add(.ghost, .ghost(carried), ghostHeight(carried)) }
             // Under each tab's row key, not its id: another space's tabs
             // come into these same rows (see Browser.rowKey).
             let key = browser.rowKey(tab)
@@ -2149,10 +2153,10 @@ struct SideBar: View {
             // one it opened: drawn at the hand, it takes no room where it
             // was, and no tab has to move for it until it is let go.
             let carrying = ghost != nil && crossing?.tab == tab.id
-            add(key, .row(LooseRow(id: key, index: index, tab: tab)),
+            add(.row(key), .row(LooseRow(id: key, index: index, tab: tab)),
                 carrying ? 0 : plan.steps[index] - rowGap)
         }
-        if let ghost, ghost >= loose.count, let carried = crossingTab { add("ghost", .ghost(carried), ghostHeight(carried)) }
+        if let ghost, ghost >= loose.count, let carried = crossingTab { add(.ghost, .ghost(carried), ghostHeight(carried)) }
         plan.total = y
         return plan
     }
@@ -2181,7 +2185,7 @@ struct SideBar: View {
     /// Where the heading of the group being named is, in the plan's space.
     private func namingRect(_ plan: ColumnPlan) -> CGRect? {
         guard let id = browser.editingGroupID,
-              let unit = plan.units.first(where: { $0.id == AnyHashable(id) }) else { return nil }
+              let unit = plan.units.first(where: { $0.id == .group(id) }) else { return nil }
         return CGRect(x: 0, y: unit.y, width: 1, height: icons ? GroupHeading.compactHeight : GroupHeading.height)
     }
 
@@ -2238,8 +2242,8 @@ struct SideBar: View {
                     looseRow(row, steps: plan.steps, place: unit.y)
                 } else {
                     columnUnit(unit, plan: plan)
-                        .alignmentGuide(.top) { _ in -unit.y }
-                        .zIndex(liftedGroup.map { unit.id == AnyHashable($0.id) } == true ? 1 : 0)
+                        .alignmentGuide(.top) { [y = unit.y] _ in -y }
+                        .zIndex(liftedGroup.map { unit.id == .group($0.id) } == true ? 1 : 0)
                 }
             }
             // Where the scroll goes for the tab in front (scroll): its rows
@@ -2324,7 +2328,7 @@ struct SideBar: View {
         // Moving the band changes which units are drawn, not how an
         // existing one is placed. A new column always gets a new pass,
         // even when a tab keeps its row key across spaces.
-        private final class Pass {}
+        private final class Pass: Sendable {}
         private let pass = Pass()
 
         // Keep the conformance on the view itself. An EquatableView
@@ -2336,7 +2340,7 @@ struct SideBar: View {
 
             // A very tall group draws only the rows in the bands (#2682):
             // those move with the scroll, so they count here too.
-            static func == (lhs: Self, rhs: Self) -> Bool {
+            nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
                 lhs.pass === rhs.pass && lhs.item.id == rhs.item.id
                     && lhs.item.bands.elementsEqual(rhs.item.bands, by: ==)
             }
@@ -3440,6 +3444,7 @@ private struct PinSquare: View, Equatable {
     @Environment(\.pinBare) private var bare
     @Environment(\.arcSidebar) private var arc
     let browser: Browser
+    private let identity: TabRowIdentity
     @ObservedObject var prefs: Preferences
     @ObservedObject var tab: Tab
     @ObservedObject var nav: Navigation
@@ -3465,6 +3470,7 @@ private struct PinSquare: View, Equatable {
     init(browser: Browser, prefs: Preferences, tab: Tab, live: Bool, pill: Namespace.ID,
          width: CGFloat = 34, height: CGFloat = 34, titled: Bool = false, pair: (TabSplit, [Tab])? = nil) {
         self.browser = browser
+        identity = TabRowIdentity(prefs, tab)
         self.prefs = prefs
         self.tab = tab
         nav = tab.nav
@@ -3483,8 +3489,8 @@ private struct PinSquare: View, Equatable {
         self.pair = found.flatMap { $0.1.count >= 2 && $0.1.count == $0.0.tabs.count ? (split: $0.0, tabs: $0.1) : nil }
     }
 
-    static func == (a: PinSquare, b: PinSquare) -> Bool {
-        a.browser === b.browser && a.prefs === b.prefs && a.tab === b.tab && a.live == b.live
+    nonisolated static func == (a: PinSquare, b: PinSquare) -> Bool {
+        a.browser === b.browser && a.identity == b.identity && a.live == b.live
             && a.pill == b.pill && a.width == b.width && a.height == b.height && a.titled == b.titled
             && a.lettering == b.lettering && a.selected == b.selected
             && a.pickedAmongOthers == b.pickedAmongOthers && a.peek === b.peek
@@ -3760,7 +3766,7 @@ private struct PairSquareIcon: View {
 
 /// A loose row of the column: the key it is drawn under (Browser.rowKey),
 /// its place among the loose rows and the tab in it.
-private struct LooseRow: Identifiable {
+private struct LooseRow: Identifiable, Sendable {
     let id: Int
     let index: Int
     let tab: Tab
@@ -3795,6 +3801,7 @@ private struct SideRow: View, Equatable {
     @Environment(\.arcSidebar) private var arcEnv
     @Environment(\.tabShortcutNumbers) private var shortcutNumbers
     let browser: Browser
+    private let identity: TabRowIdentity
     @ObservedObject var prefs: Preferences
     @ObservedObject var tab: Tab
     @ObservedObject var nav: Navigation
@@ -3825,6 +3832,7 @@ private struct SideRow: View, Equatable {
          close: @escaping () -> Void, interactive: Bool = true, grouped: Bool? = nil,
          compact: Bool = false, titled: Bool = false) {
         self.browser = browser
+        identity = TabRowIdentity(prefs, tab)
         self.prefs = prefs
         self.tab = tab
         nav = tab.nav
@@ -3848,8 +3856,8 @@ private struct SideRow: View, Equatable {
     }
 
     /// The close action is left out: it closes the same tab every time.
-    static func == (a: SideRow, b: SideRow) -> Bool {
-        a.browser === b.browser && a.prefs === b.prefs && a.tab === b.tab && a.live == b.live
+    nonisolated static func == (a: SideRow, b: SideRow) -> Bool {
+        a.browser === b.browser && a.identity == b.identity && a.live == b.live
             && a.pill == b.pill && a.interactive == b.interactive && a.editing == b.editing
             && a.selected == b.selected && a.pickedAmongOthers == b.pickedAmongOthers
             && a.peek === b.peek && a.refusals == b.refusals
@@ -4660,8 +4668,8 @@ struct PinCarried: ViewModifier {
 
 /// Room left under the rows, laid out again on every frame of a change to it.
 private struct EndInset: ViewModifier, Animatable {
-    var bottom: CGFloat
-    var animatableData: CGFloat { get { bottom } set { bottom = newValue } }
+    nonisolated var bottom: CGFloat
+    nonisolated var animatableData: CGFloat { get { bottom } set { bottom = newValue } }
     func body(content: Content) -> some View { content.padding(.bottom, bottom) }
 }
 

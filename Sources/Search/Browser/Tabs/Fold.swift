@@ -1485,13 +1485,13 @@ struct Fold: View {
 /// offset puts the buttons there too, in the same pass, so they are on
 /// screen together, and a stalled frame holds both.
 private struct LightsRide: ViewModifier, Animatable {
-    var offset: CGFloat
-    var inset: CGSize
+    nonisolated var offset: CGFloat
+    nonisolated var inset: CGSize
     /// The offset wholly off the window's edge, where they are hidden.
     let away: CGFloat
     let rides: Bool
 
-    var animatableData: AnimatablePair<CGFloat, CGSize.AnimatableData> {
+    nonisolated var animatableData: AnimatablePair<CGFloat, CGSize.AnimatableData> {
         get { AnimatablePair(offset, inset.animatableData) }
         set { offset = newValue.first; inset.animatableData = newValue.second }
     }
@@ -1667,7 +1667,7 @@ struct LoadingLine: NSViewRepresentable {
 
     final class LineView: NSView {
         private let line = CALayer()
-        private var watched: [NSKeyValueObservation] = []
+        private var watched: [AnyCancellable] = []
         private weak var web: WKWebView?
         /// What the bench reads: shown, and how far along.
         private(set) var shown = false
@@ -1693,17 +1693,20 @@ struct LoadingLine: NSViewRepresentable {
             watched = []
             web = next
             guard let next else { show(false, 0, animated: false); return }
-            let changed: (WKWebView) -> Void = { [weak self] web in
-                MainActor.assumeIsolated { self?.show(Self.loading(web), web.estimatedProgress, animated: true) }
-            }
-            watched = [
-                next.observe(\.estimatedProgress, options: [.new]) { web, _ in changed(web) },
-                next.observe(\.isLoading, options: [.new]) { web, _ in changed(web) },
-            ]
-            if let page = next as? PageView {
-                watched.append(page.observe(\.documentIn, options: [.new]) { web, _ in changed(web) })
-            }
-            show(Self.loading(next), next.estimatedProgress, animated: false)
+            // WebKit publishes these UI properties on the main thread. Deliver
+        // them synchronously so a new load never flashes the previous bar.
+        let changed = { [weak self, weak next] in
+            guard let self, let next, self.web === next else { return }
+            self.show(Self.loading(next), next.estimatedProgress, animated: true)
+        }
+        watched = [
+            next.publisher(for: \.estimatedProgress, options: [.new]).sink { _ in changed() },
+            next.publisher(for: \.isLoading, options: [.new]).sink { _ in changed() },
+        ]
+        if let page = next as? PageView {
+            watched.append(page.publisher(for: \.documentIn, options: [.new]).sink { _ in changed() })
+        }
+        show(Self.loading(next), next.estimatedProgress, animated: false)
         }
 
         /// Loading, as far as the line goes: until the document is in.
