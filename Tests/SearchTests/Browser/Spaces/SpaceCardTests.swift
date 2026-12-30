@@ -31,7 +31,9 @@ final class SpaceCardTests: WindowTestCase {
         browser.showRow([], active: nil, blank: true)
 
         browser.spaceMotion.creation = SpaceCreation(.tab(UUID()))
-        weak var stale = browser.spaceMotion.creation
+        weak var stale: SpaceCreation?
+        stale = browser.spaceMotion.creation
+        XCTAssertNotNil(stale)
         browser.makingSpace = true
         browser.switchSpace(to: second)
         XCTAssertEqual(browser.spaceID, second)
@@ -110,7 +112,9 @@ final class SpaceCardTests: WindowTestCase {
         browser.spaceFromFolder = folder
         browser.spaceMotion.creation = SpaceCreation(.bookmarks(folder.id, links: []))
         browser.makingSpace = true
-        weak var request = browser.spaceMotion.creation
+        weak var request: SpaceCreation?
+        request = browser.spaceMotion.creation
+        XCTAssertNotNil(request)
         browser.makingSpace = false
         XCTAssertNil(request)
         XCTAssertNil(browser.spaceFromFolder)

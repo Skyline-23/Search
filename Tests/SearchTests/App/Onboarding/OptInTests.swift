@@ -128,7 +128,9 @@ final class OptInTests: XCTestCase {
         a.paths.send(false)
         XCTAssertEqual(left?.online, false)
         XCTAssertTrue(right.online)
-        weak var released = left
+        weak var released: OptIn.Enrollment?
+        released = left
+        XCTAssertNotNil(released)
         left = nil
         XCTAssertNil(released)
         b.paths.send(false)

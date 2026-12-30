@@ -328,7 +328,9 @@ final class TopEdgeTests: WindowTestCase {
         XCTAssertEqual(first.columnMotion.edge.pageHas(a, at: at), false)
         XCTAssertEqual(second.columnMotion.edge.pageHas(b, at: at), false)
         XCTAssertNil(first.columnMotion.edge.pageHas(b, at: at))
-        weak var stale = first.columnMotion.edge
+        weak var stale: EdgeAsk?
+        stale = first.columnMotion.edge
+        XCTAssertNotNil(stale)
         first.activeID = nil
         XCTAssertNil(stale)
         XCTAssertNil(first.columnMotion.edge.pageHas(a, at: at))

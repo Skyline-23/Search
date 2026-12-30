@@ -27,7 +27,9 @@ final class AudioWatchTests: XCTestCase {
         }
 
         var active = try listen(first)
-        weak var retired = active.watch
+        weak var retired: AudioWatch?
+        retired = active.watch
+        XCTAssertNotNil(retired)
         active.watch.observeValue(forKeyPath: "_isPlayingAudio", of: first, change: [.newKey: true], context: nil)
         active = try listen(second)
         XCTAssertNil(retired)

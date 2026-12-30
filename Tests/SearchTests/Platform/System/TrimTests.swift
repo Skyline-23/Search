@@ -39,7 +39,9 @@ final class TrimTests: XCTestCase {
                  heap: heap, queue: queue)
         }
         var owner: Trim? = observe(first)
-        weak var lifetime = owner
+        weak var lifetime: Trim?
+        lifetime = owner
+        XCTAssertNotNil(lifetime)
         let second = observe(other)
         defer { withExtendedLifetime(second) {} }
         func check() {

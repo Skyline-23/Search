@@ -94,7 +94,9 @@ final class TabDragScopeTests: XCTestCase {
         events.send(WindowInput.Event(event))
         XCTAssertFalse(try XCTUnwrap(drag).clicks.heldByCross)
         XCTAssertEqual(installs, 1)
-        weak var observation = drag?.clicks
+        weak var observation: TabClicks?
+        observation = drag?.clicks
+        XCTAssertNotNil(observation)
         drag = nil
         XCTAssertNil(observation)
         XCTAssertEqual(stops, 1)

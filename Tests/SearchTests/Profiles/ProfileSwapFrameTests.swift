@@ -59,8 +59,10 @@ final class ProfileSwapFrameTests: XCTestCase {
         defer { first.close(); second.close() }
         FrameHold.hold(first, at: first.frame)
         FrameHold.hold(second, at: second.frame)
-        weak var displaced = FrameHold.current(in: first)
-        weak var retained = FrameHold.current(in: second)
+        weak var displaced: FrameHold?
+        displaced = FrameHold.current(in: first)
+        weak var retained: FrameHold?
+        retained = FrameHold.current(in: second)
         XCTAssertNotNil(displaced)
         FrameHold.hold(first, at: first.frame)
         XCTAssertNil(displaced)
