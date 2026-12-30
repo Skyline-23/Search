@@ -582,7 +582,7 @@ final class Browsers {
         let prefs = application.preferences
         if prefs.newTabsArePrivate, prefs.privateTabsInSeparateWindow {
             let profile = front?.profileID ?? directory.profile(of: directory.current)
-            privateWindow(profile: profile) { $0.newShyTab() }
+            _ = privateWindow(profile: profile) { $0.newShyTab() }
             return
         }
         let window = regularWindowForNew()

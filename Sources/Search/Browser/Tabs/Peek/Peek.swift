@@ -345,7 +345,7 @@ extension Browser {
         if page === peekTab {
             dismissPeek()
         } else if let at = peekBelow.firstIndex(where: { $0 === page }) {
-            withAnimation(self.prefs.motion.quick) { peekBelow.remove(at: at) }
+            withAnimation(self.prefs.motion.quick) { _ = peekBelow.remove(at: at) }
             closePeekPage(page)
             if #available(macOS 15.4, *) { extensionOwner.peekChanged(in: self) }
             settlePeekMission()
