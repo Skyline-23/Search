@@ -498,7 +498,7 @@ struct IconTile: View {
         .onAppear {
             guard interactive else { return }
             if let events = browser.automation.bench.hoverRows.events(for: tab.id) {
-                benchHover = events.sink { hovering = $0 }
+                benchHover = events.sink { [hovering = $hovering] in hovering.wrappedValue = $0 }
             }
             browser.columnProbe?.tiles.appeared(tab.id, tile: me)
         }
@@ -514,7 +514,7 @@ struct IconTile: View {
             let frame = browser.columnProbe?.tiles.frame(of: me)
             browser.columnProbe?.tiles.gone(was, tile: me)
             if let events = browser.automation.bench.hoverRows.events(for: now) {
-                benchHover = events.sink { hovering = $0 }
+                benchHover = events.sink { [hovering = $hovering] in hovering.wrappedValue = $0 }
             }
             browser.columnProbe?.tiles.appeared(now, tile: me)
             if let frame { browser.columnProbe?.tiles.seen(now, tile: me, frame: frame, tip: tip) }

@@ -276,6 +276,56 @@ final class WindowScopeTests: XCTestCase {
         XCTAssertFalse(second.bookmarkMenu === menu)
     }
 
+    func testClosingAWindowReleasesItsTabPill() async throws {
+        try await checkHoverLifetime(sidebar: false)
+    }
+
+    func testClosingAWindowReleasesItsSidebarRow() async throws {
+        try await checkHoverLifetime(sidebar: true)
+    }
+
+    func testClosingAWindowReleasesItsIconTile() async throws {
+        try await checkHoverLifetime(sidebar: true, icons: true)
+    }
+
+    private func checkHoverLifetime(sidebar: Bool, icons: Bool = false) async throws {
+        let windows = isolatedWindows()
+        windows.preferences.sidebar = sidebar
+        windows.preferences.sideIcons = icons
+        let bench = windows.automation.bench
+        let hovers = sidebar ? bench.hoverRows : bench.hoverPills
+        let keep = windows.makeWindow(record: WindowRecord())
+        windows.open(keep, frame: nil, foreground: false)
+        let other = try XCTUnwrap(keep.active?.id)
+        weak var browser: Browser?
+        weak var window: NSWindow?
+        weak var tab: Tab?
+        let id: Tab.ID
+        do {
+            let closing = windows.makeWindow(record: WindowRecord())
+            windows.open(closing, frame: nil, foreground: false)
+            browser = closing
+            window = closing.window
+            tab = closing.active
+            id = try XCTUnwrap(tab?.id)
+            for _ in 0..<100 where hovers[id] == nil || hovers[other] == nil {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            XCTAssertNotNil(hovers[id])
+            XCTAssertNotNil(hovers[other])
+            windows.discard(closing)
+        }
+        for _ in 0..<100 where browser != nil || window != nil || tab != nil || hovers[id] != nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertNil(window)
+        XCTAssertNil(browser)
+        XCTAssertNil(tab)
+        XCTAssertNil(hovers[id])
+        XCTAssertNotNil(hovers[other])
+        XCTAssertEqual(windows.all.count, 1)
+    }
+
     func testReplacingARowKeepsTheNewestLiveHoverSubscription() throws {
         let first = isolatedWindows().automation.bench
         let second = isolatedWindows().automation.bench

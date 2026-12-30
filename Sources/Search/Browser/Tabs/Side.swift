@@ -4191,9 +4191,15 @@ private struct SideRow: View, Equatable {
         benchHover = events.sink(receiveValue: hover)
     }
 
-    private func hover(_ over: Bool) {
-        hovering = over
-        if interactive, !editing, tab.pin != nil || prefs.tabPreviews { browser.popovers.pinPreview.hover(over, tab: tab, in: browser) }
+    // The probe can outlive the window. Capturing the row would also keep
+    // the state that owns the subscription alive until onDisappear.
+    private var hover: (Bool) -> Void {
+        { [hovering = $hovering, weak browser, weak tab, interactive, editing] over in
+            hovering.wrappedValue = over
+            guard interactive, !editing, let browser, let tab,
+                  tab.pin != nil || browser.prefs.tabPreviews else { return }
+            browser.popovers.pinPreview.hover(over, tab: tab, in: browser)
+        }
     }
 
     @ViewBuilder

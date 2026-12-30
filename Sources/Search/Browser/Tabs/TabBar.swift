@@ -1204,7 +1204,7 @@ private struct TabPill: View, Equatable {
         }
         .onAppear {
             if let events = browser.automation.bench.hoverPills.events(for: tab.id) {
-                benchHover = events.sink { hovering = $0 }
+                benchHover = events.sink { [hovering = $hovering] in hovering.wrappedValue = $0 }
             }
         }
         .onDisappear { benchHover = nil }
