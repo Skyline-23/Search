@@ -1,4 +1,5 @@
 import BookmarkFormat
+import Combine
 import TransientPreferences
 import XCTest
 @testable import Search
@@ -11,20 +12,18 @@ final class BookmarkMergeWorkerTests: XCTestCase {
     }
 
     private actor DuringMerge: BookmarkMerging {
-        private var action: (@MainActor @Sendable () -> Void)?
+        private let checkpoint: PreparationCheckpoint
         private let worker = BookmarkMergeWorker()
         private(set) var runs = 0
 
-        init(_ action: @escaping @MainActor @Sendable () -> Void) { self.action = action }
+        init(_ checkpoint: PreparationCheckpoint) { self.checkpoint = checkpoint }
 
         func merge(roots: [Bookmark], incoming: [Bookmark], from name: String, top: String?,
                    replacing: [UUID], control: ImportFile.Control?) async throws -> BookmarkMerge {
             let result = try await worker.merge(roots: roots, incoming: incoming, from: name, top: top,
                                                 replacing: replacing, control: control)
             runs += 1
-            let run = action
-            action = nil
-            await run?()
+            await checkpoint.reach()
             return result
         }
     }
@@ -35,9 +34,12 @@ final class BookmarkMergeWorkerTests: XCTestCase {
         let records = ImportRecords(store: MemoryDefaults())
         let name = "Source"
         records.note(name, bookmarks: [a.id], bookmarks: 1)
-        let worker = DuringMerge {
+        let checkpoint = PreparationCheckpoint()
+        let subscription = checkpoint.first.sink {
             records.note(name, bookmarks: [b.id], bookmarks: 1, replacing: true)
         }
+        defer { subscription.cancel() }
+        let worker = DuringMerge(checkpoint)
         let list = isolatedLibrary().bookmarks(prepare: worker)
         defer { list.retire() }
         list.adopt([a, b])
@@ -53,7 +55,10 @@ final class BookmarkMergeWorkerTests: XCTestCase {
     func testRetiringAProfileDiscardsPreparedChangesAndCancelsItsFile() async throws {
         @MainActor final class Holder { weak var store: Bookmarks? }
         let holder = Holder()
-        let worker = DuringMerge { holder.store?.retire() }
+        let checkpoint = PreparationCheckpoint()
+        let subscription = checkpoint.first.sink { holder.store?.retire() }
+        defer { subscription.cancel() }
+        let worker = DuringMerge(checkpoint)
         let list = isolatedLibrary().bookmarks(prepare: worker)
         holder.store = list
         let file = ImportFile.Control()

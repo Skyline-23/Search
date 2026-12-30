@@ -11,19 +11,17 @@ final class HistoryImportTests: XCTestCase {
     }
 
     private actor Interleaved: HistoryMerging {
-        private var action: (@MainActor @Sendable () -> Void)?
+        private let checkpoint: PreparationCheckpoint
         private let worker = HistoryMergeWorker()
         private(set) var merges = 0
 
-        init(_ action: @escaping @MainActor @Sendable () -> Void) { self.action = action }
+        init(_ checkpoint: PreparationCheckpoint) { self.checkpoint = checkpoint }
 
         func merge(_ places: ArraySlice<Chromium.Place>, into index: HistoryLedger,
                    control: ImportFile.Control?) async -> HistoryLedger? {
             let candidate = await worker.merge(places, into: index, control: control)
             merges += 1
-            let run = action
-            action = nil
-            await run?()
+            await checkpoint.reach()
             return candidate
         }
     }
@@ -47,10 +45,13 @@ final class HistoryImportTests: XCTestCase {
         let selected = URL(string: "https://removed.example/doc")!
         let new = URL(string: "https://during.example/page")!
         store.record(selected, title: "Gone")
-        let worker = Interleaved {
+        let checkpoint = PreparationCheckpoint()
+        let subscription = checkpoint.first.sink {
             store.forget(keys: [History.identity(for: selected)])
             store.record(new, title: "Also here")
         }
+        defer { subscription.cancel() }
+        let worker = Interleaved(checkpoint)
         let accepted = await HistoryImport(worker: worker).apply(places(50), to: store)
         let merges = await worker.merges
         XCTAssertGreaterThan(merges, 1)
@@ -63,7 +64,10 @@ final class HistoryImportTests: XCTestCase {
 
     func testRetirementRejectsAnInFlightCandidate() async {
         let store = fresh()
-        let worker = Interleaved { store.retire() }
+        let checkpoint = PreparationCheckpoint()
+        let subscription = checkpoint.first.sink { store.retire() }
+        defer { subscription.cancel() }
+        let worker = Interleaved(checkpoint)
         let accepted = await HistoryImport(worker: worker).apply(places(30), to: store)
         XCTAssertEqual(accepted, 0)
         XCTAssertTrue(store.everything().isEmpty)
@@ -72,7 +76,10 @@ final class HistoryImportTests: XCTestCase {
     func testCancellationBeforeCommitKeepsThePreviousLedger() async {
         let store = fresh()
         let control = ImportFile.Control()
-        let worker = Interleaved { control.cancel() }
+        let checkpoint = PreparationCheckpoint()
+        let subscription = checkpoint.first.sink { control.cancel() }
+        defer { subscription.cancel() }
+        let worker = Interleaved(checkpoint)
         let count = await HistoryImport(worker: worker).apply(places(700), to: store, control: control)
         XCTAssertEqual(count, 0)
         XCTAssertTrue(store.everything().isEmpty)
