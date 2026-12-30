@@ -158,7 +158,7 @@ extension Browser {
         _ webView: WKWebView,
         runJavaScriptAlertPanelWithMessage message: String,
         initiatedByFrame frame: WKFrameInfo,
-        completionHandler: @escaping () -> Void
+        completionHandler: @escaping @MainActor () -> Void
     ) {
         // WebKit runs a page and the pages it opened in one process, and an
         // alert waiting for its answer stops every page in it: Google Meet,
@@ -196,7 +196,7 @@ extension Browser {
         _ webView: WKWebView,
         runJavaScriptConfirmPanelWithMessage message: String,
         initiatedByFrame frame: WKFrameInfo,
-        completionHandler: @escaping (Bool) -> Void
+        completionHandler: @escaping @MainActor (Bool) -> Void
     ) {
         if let tab = paneAsking(webView) {
             return askInPane(tab, frame: frame, message: message, kind: .confirm) { answers in
@@ -222,7 +222,7 @@ extension Browser {
         runJavaScriptTextInputPanelWithPrompt prompt: String,
         defaultText: String?,
         initiatedByFrame frame: WKFrameInfo,
-        completionHandler: @escaping (String?) -> Void
+        completionHandler: @escaping @MainActor (String?) -> Void
     ) {
         if let tab = paneAsking(webView) {
             return askInPane(tab, frame: frame, message: prompt, kind: .prompt(defaultText ?? "")) { answers in
@@ -289,7 +289,7 @@ extension Browser {
         _ webView: WKWebView,
         runOpenPanelWith parameters: WKOpenPanelParameters,
         initiatedByFrame frame: WKFrameInfo,
-        completionHandler: @escaping ([URL]?) -> Void
+        completionHandler: @escaping @MainActor ([URL]?) -> Void
     ) {
         // Answered exactly once whatever becomes of the panel (see
         // FileChoice): a reply let go unanswered ends Search.
@@ -337,7 +337,7 @@ extension Browser {
     func webView(
         _ webView: WKWebView,
         didReceive challenge: URLAuthenticationChallenge,
-        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+        completionHandler: @escaping @MainActor (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
     ) {
         let space = challenge.protectionSpace
         let missing: URLSession.AuthChallengeDisposition =

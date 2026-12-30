@@ -5,7 +5,7 @@ extension Browser {
     func webView(
         _ webView: WKWebView,
         decidePolicyFor response: WKNavigationResponse,
-        decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+        decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void
     ) {
         if response.isForMainFrame {
             pageServices.loading.packages.heard(response.response, for: webView)

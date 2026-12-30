@@ -10,7 +10,7 @@ extension Browser {
         requestMediaCapturePermissionFor origin: WKSecurityOrigin,
         initiatedByFrame frame: WKFrameInfo,
         type: WKMediaCaptureType,
-        decisionHandler: @escaping (WKPermissionDecision) -> Void
+        decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void
     ) {
         let reply = PageReply<WKPermissionDecision>(dismissed: .deny) { $0.sink(receiveValue: decisionHandler) }
         askedForCapture(webView, origin: origin, frame: frame, type: type, reply: reply)
