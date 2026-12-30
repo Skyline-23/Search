@@ -19,6 +19,7 @@ final class ExtensionProxyAuth {
         var listening = false
         var worker = false
         let opened = Date()
+        var incoming: AnyCancellable?
         init(extensionID: String, port: WKWebExtension.MessagePort, context: WKWebExtensionContext, owner: Extensions) {
             self.extensionID = extensionID
             self.port = port
@@ -40,7 +41,7 @@ final class ExtensionProxyAuth {
     }
 
     private func forget(_ key: ObjectIdentifier) {
-        ears[key] = nil
+        ears.removeValue(forKey: key)?.incoming = nil
         for (id, question) in pending where question.ear == key {
             pending.removeValue(forKey: id)?.done.resume(returning: nil)
         }
@@ -65,8 +66,12 @@ final class ExtensionProxyAuth {
         let ear = Ear(extensionID: owner.scoped(id), port: port, context: context, owner: owner)
         let key = ObjectIdentifier(ear)
         ears[key] = ear
-        port.messageHandler = { [weak self, weak ear] message, _ in
-            MainActor.assumeIsolated {
+        ear.incoming = port.incomingMessages().sink(
+            receiveCompletion: { [weak self, weak ear] _ in
+                guard let self, let ear, self.ears[key] === ear else { return }
+                self.forget(key)
+            },
+            receiveValue: { [weak self, weak ear] message in
                 guard let self, let ear, self.ears[key] === ear, let message = message as? [String: Any] else { return }
                 if message["listen"] as? Bool == true {
                     ear.listening = true
@@ -84,13 +89,7 @@ final class ExtensionProxyAuth {
                     waiting.resume(returning: nil)
                 }
             }
-        }
-        port.disconnectHandler = { [weak self, weak ear] _ in
-            MainActor.assumeIsolated {
-                guard let self, let ear, self.ears[key] === ear else { return }
-                self.forget(key)
-            }
-        }
+        )
         port.sendMessage(["ready": true], completionHandler: nil)
     }
 
@@ -179,7 +178,7 @@ final class ExtensionProxyAuth {
             pending[question] = Question(ear: ObjectIdentifier(ear), done: done, expiry: expiry)
             ear.port.sendMessage(["ask": question, "details": details]) { [weak self] error in
                 guard error != nil else { return }
-                MainActor.assumeIsolated { self?.pending.removeValue(forKey: question)?.done.resume(returning: nil) }
+                self?.pending.removeValue(forKey: question)?.done.resume(returning: nil)
             }
         }
     }

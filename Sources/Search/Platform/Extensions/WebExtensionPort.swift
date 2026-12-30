@@ -18,6 +18,17 @@ extension WKWebExtension.MessagePort {
         }
         return messages.eraseToAnyPublisher()
     }
+
+    /// Unloading may reuse the WebKit context without a disconnect callback.
+    /// Finish each stream before closing its port. A completion is allowed to
+    /// disconnect synchronously, so remove the SDK hooks first.
+    func finishIncomingMessages() {
+        let finish = disconnectHandler
+        messageHandler = nil
+        disconnectHandler = nil
+        finish?(nil)
+        if !isDisconnected { disconnect() }
+    }
 }
 
 @available(macOS 15.4, *)

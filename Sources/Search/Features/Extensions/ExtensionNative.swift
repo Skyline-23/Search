@@ -128,64 +128,86 @@ final class ExtensionNative: Sendable {
         do { try pipe.start() } catch { pipe.stop(); throw error }
         let key = ObjectIdentifier(pipe)
         let worker = recovery.worker(of: extensionID)
-        port.messageHandler = { [weak self, weak port, weak recovery] message, _ in
-            guard let self, let port, let message, self.pipes[key] != nil else { return }
-            // A worker's shim asking whether the port has arrived (see the
-            // shim, after its WebSocket): answered here, never passed on.
-            if let asked = message as? [String: Any], let word = asked["__searchNative"] {
-                // The shim's answer to "alive" (below) is only the worker
-                // keeping itself: nothing to say back.
-                guard (word as? String) == "here?" else { return }
-                self.pipes[key]?.worker = true
-                port.sendMessage(["__searchNative": "here"], completionHandler: nil)
-                // Asked, it is a worker's port, and WebKit unloads a worker
-                // that hasn't posted on a port for two minutes: iCloud
-                // Passwords then forgets it was paired and asks for a code
-                // again. Chrome keeps a worker with a port to an app alive;
-                // here a word on the port now and then, heard only by the
-                // shim, has the worker answer on it, which is what WebKit
-                // counts.
-                // That alone isn't enough: as any one port of a worker's
-                // closes (another app's, a page's, the shim's own for a
-                // fetch), WebKit forgets every port the worker still has
-                // open, whatever is said on them, and unloads it after 30
-                // idle seconds. 1Password's, woken by its alarm each
-                // minute, was then started and unloaded a thousand times
-                // in a day, its host with it, until one start failed and
-                // its popup stayed blank (#2592). So the worker is held as
-                // well, from now on.
-                if self.pipes[key]?.heartbeat == nil {
-                    if let worker { recovery?.hold(extensionID, worker: worker) }
-                    let timer = Timer.publish(every: self.holdEvery, tolerance: self.holdSlack, on: .main, in: .default)
-                    self.pipes[key]?.heartbeat = timer.autoconnect().sink { [weak self, weak port, weak recovery] _ in
-                        guard let port, !port.isDisconnected else {
-                            self?.pipes[key]?.heartbeat = nil
-                            return
-                        }
-                        if let worker { recovery?.hold(extensionID, worker: worker) }
-                        port.sendMessage(["__searchNative": "alive"], completionHandler: nil)
+        let incoming = port.incomingMessages().sink(
+            receiveCompletion: { [weak self] result in
+                self?.disconnected(result, pipe: pipe, name: name, scope: scope, started: started)
+            },
+            receiveValue: { [weak self, weak recovery] message in
+                self?.receive(message, for: key, extensionID: extensionID, worker: worker, recovery: recovery)
+            }
+        )
+        pipes[key]?.incoming = incoming
+    }
+
+    @MainActor
+    private func receive(_ message: Any, for key: ObjectIdentifier, extensionID: String,
+                         worker: UUID?, recovery: ExtensionWorkerRecovery?) {
+        guard let live = pipes[key] else { return }
+        let port = live.port
+        // A worker's shim asking whether the port has arrived (see the
+        // shim, after its WebSocket): answered here, never passed on.
+        if let asked = message as? [String: Any], let word = asked["__searchNative"] {
+            // The shim's answer to "alive" (below) is only the worker
+            // keeping itself: nothing to say back.
+            guard (word as? String) == "here?" else { return }
+            pipes[key]?.worker = true
+            port.sendMessage(["__searchNative": "here"], completionHandler: nil)
+            // Asked, it is a worker's port, and WebKit unloads a worker
+            // that hasn't posted on a port for two minutes: iCloud
+            // Passwords then forgets it was paired and asks for a code
+            // again. Chrome keeps a worker with a port to an app alive;
+            // here a word on the port now and then, heard only by the
+            // shim, has the worker answer on it, which is what WebKit
+            // counts.
+            // That alone isn't enough: as any one port of a worker's
+            // closes (another app's, a page's, the shim's own for a
+            // fetch), WebKit forgets every port the worker still has
+            // open, whatever is said on them, and unloads it after 30
+            // idle seconds. 1Password's, woken by its alarm each
+            // minute, was then started and unloaded a thousand times
+            // in a day, its host with it, until one start failed and
+            // its popup stayed blank (#2592). So the worker is held as
+            // well, from now on.
+            if pipes[key]?.heartbeat == nil {
+                if let worker { recovery?.hold(extensionID, worker: worker) }
+                let timer = Timer.publish(every: holdEvery, tolerance: holdSlack, on: .main, in: .default)
+                pipes[key]?.heartbeat = timer.autoconnect().sink { [weak self, weak port, weak recovery] _ in
+                    guard let port, !port.isDisconnected else {
+                        self?.pipes[key]?.heartbeat = nil
+                        return
                     }
+                    if let worker { recovery?.hold(extensionID, worker: worker) }
+                    port.sendMessage(["__searchNative": "alive"], completionHandler: nil)
                 }
-                return
             }
-            do { try pipe.write(message) } catch {
-                Self.log.notice("A message to host \(name, privacy: .public) wasn't sent: \(error.localizedDescription, privacy: .public)")
-            }
+            return
         }
-        port.disconnectHandler = { [weak self] error in
-            // Said at the default level, as the host's end is: a port the
-            // extension lets go a moment after its host started was only
-            // in the info log, and the log seemed to say nothing. Said a
-            // moment later: WebKit may tell of the port before it tells of
-            // the process that took it down.
-            let when = Self.since(started), failed = error != nil
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-                guard let self else { return }
-                Self.log.notice("Port to \(name, privacy: .public) closed by the extension\(failed ? " with an error" : "", privacy: .public): \(self.letGoReason(of: scope), privacy: .public), \(when, privacy: .public) after its host started; its host is stopped")
-            }
-            self?.pipes[key]?.heartbeat = nil
-            pipe.stop()
+        do { try live.pipe.write(message) } catch {
+            Self.log.notice("A message to host \(live.name, privacy: .public) wasn't sent: \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    @MainActor
+    private func disconnected(_ result: Subscribers.Completion<Error>, pipe: HostPipe, name: String,
+                              scope: String, started: Date) {
+        let key = ObjectIdentifier(pipe)
+        // Said at the default level, as the host's end is: a port the
+        // extension lets go a moment after its host started was only
+        // in the info log, and the log seemed to say nothing. Said a
+        // moment later: WebKit may tell of the port before it tells of
+        // the process that took it down.
+        let when = Self.since(started)
+        let failed: Bool
+        switch result {
+        case .finished: failed = false
+        case .failure: failed = true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard let self else { return }
+            Self.log.notice("Port to \(name, privacy: .public) closed by the extension\(failed ? " with an error" : "", privacy: .public): \(self.letGoReason(of: scope), privacy: .public), \(when, privacy: .public) after its host started; its host is stopped")
+        }
+        pipes[key]?.heartbeat = nil
+        pipe.stop()
     }
 
     /// WebKit doesn't always say when a port goes: an extension unloaded —
@@ -217,10 +239,10 @@ final class ExtensionNative: Sendable {
         let last = pipes.values.filter { $0.worker && $0.extensionID == extensionID }
         for live in last {
             Self.log.notice("Stopping host \(live.name, privacy: .public): the extension's worker started again (\(self.letGoReason(of: extensionID), privacy: .public)), \(Self.since(live.started), privacy: .public) after it started")
-            // Its own disconnect handler would log the port as closed by
-            // the extension; said above instead. Its keep-alive timer stops
-            // itself once the port reads as disconnected.
-            live.port.disconnectHandler = nil
+            // Stop delivery first. This end initiated the disconnect, so
+            // it must not be logged as a second close by the extension.
+            live.incoming?.cancel()
+            live.heartbeat?.cancel()
             live.pipe.stop()
             if !live.port.isDisconnected { live.port.disconnect() }
         }
@@ -237,6 +259,7 @@ final class ExtensionNative: Sendable {
         let observation: AnyCancellable
         var worker = false
         var heartbeat: AnyCancellable?
+        var incoming: AnyCancellable?
     }
 
     @MainActor private var pipes: [ObjectIdentifier: Connection] = [:]

@@ -56,6 +56,7 @@ enum ExtensionSocket {
         private let port: WKWebExtension.MessagePort
         private let origin: String
         private var task: URLSessionWebSocketTask?
+        private var incoming: AnyCancellable?
         private var ended = false
         let closed = PassthroughSubject<Void, Never>()
 
@@ -68,18 +69,16 @@ enum ExtensionSocket {
             self.profile = profile
             self.proxy = proxy
             super.init()
-            port.messageHandler = { [weak self] message, _ in
-                MainActor.assumeIsolated { self?.take(message) }
-            }
-            port.disconnectHandler = { [weak self] _ in
-                MainActor.assumeIsolated { self?.end(tellingPort: false) }
-            }
+            incoming = port.incomingMessages().sink(
+                receiveCompletion: { [weak self] _ in self?.end(tellingPort: false) },
+                receiveValue: { [weak self] message in self?.take(message) }
+            )
             // WebKit loses a port a worker opens in its first moments; the
             // shim takes this for the sign that this one arrived.
             post(["ready": true])
         }
 
-        private func take(_ message: Any?) {
+        private func take(_ message: Any) {
             guard let message = message as? [String: Any] else { return }
             // The worker's shim asks every port to an app whether it has
             // arrived before sending on it (see ExtensionNative): this one
@@ -156,6 +155,7 @@ enum ExtensionSocket {
         private func end(tellingPort: Bool) {
             guard !ended else { return }
             ended = true
+            incoming = nil
             task?.cancel(with: .goingAway, reason: nil)
             if tellingPort, !port.isDisconnected { port.disconnect() }
             closed.send()

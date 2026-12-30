@@ -1083,10 +1083,7 @@ final class Extensions: NSObject, ObservableObject {
         // Retire only this extension's host/socket resources explicitly, rather
         // than waiting for isDisconnected to notice a deallocated context.
         for port in nativePorts.removeValue(forKey: id)?.allObjects ?? [] {
-            let cleanup = port.disconnectHandler
-            port.disconnectHandler = nil
-            cleanup?(nil)
-            if !port.isDisconnected { port.disconnect() }
+            port.finishIncomingMessages()
         }
         registry?.closePopups(of: id, in: browsers)
         capture.purge(scoped(id))

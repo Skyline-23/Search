@@ -594,6 +594,7 @@ final class ExtensionFetch {
         private var popup = false
         private var redirected = false
         private var stopped = false
+        private var incoming: AnyCancellable?
         private var ended = false
         let closed = PassthroughSubject<Void, Never>()
 
@@ -607,15 +608,13 @@ final class ExtensionFetch {
             self.context = context
             self.origin = "\(Extensions.scheme)://\(context.uniqueIdentifier)"
             super.init()
-            port.messageHandler = { [weak self] message, _ in
-                MainActor.assumeIsolated { self?.take(message) }
-            }
-            port.disconnectHandler = { [weak self] _ in
-                MainActor.assumeIsolated { self?.end(tellingPort: false) }
-            }
+            incoming = port.incomingMessages().sink(
+                receiveCompletion: { [weak self] _ in self?.end(tellingPort: false) },
+                receiveValue: { [weak self] message in self?.take(message) }
+            )
         }
 
-        private func take(_ message: Any?) {
+        private func take(_ message: Any) {
             guard let message = message as? [String: Any] else { return }
             // A worker's shim asks every port to an app whether it has
             // arrived (see ExtensionNative).
@@ -864,6 +863,7 @@ final class ExtensionFetch {
         private func end(tellingPort: Bool) {
             guard !ended else { return }
             ended = true
+            incoming = nil
             subscription = nil
             task?.cancel()
             session?.invalidateAndCancel()
