@@ -48,6 +48,14 @@ class SwiftSuitesTests(unittest.TestCase):
         self.assertNotIn("DevToolsFullUnitTests", chosen)
         self.assertNotIn("ExtensionRelayTests", chosen)
 
+    def test_folder_sync_covers_both_consumers_without_requiring_a_window_for_merge_tests(self):
+        for path in ("Sources/FolderSync/SyncMerge.swift", "Tests/FolderSyncTestSupport/FolderPeer.swift"):
+            chosen = self.plan.select([Path(path)])
+            self.assertTrue({"FolderSyncTests", "SearchSyncTests"} <= chosen)
+            self.assertNotIn("SearchDeveloperTests", chosen)
+        self.assertIn("SearchWindowTests", self.plan.select([Path("Sources/FolderSync/SyncMerge.swift")]))
+        self.assertEqual(self.plan.select([Path("Tests/FolderSyncTests/FolderMergeTests.swift")]), {"FolderSyncTests"})
+
     def test_native_messaging_covers_passwords_and_extensions_but_runs_independently(self):
         chosen = self.plan.select([Path("Sources/NativeMessaging/HostPipe.swift")])
         self.assertTrue({"SearchApplePasswordsTests", "SearchExtensionTests", "NativeMessagingTests"} <= chosen)

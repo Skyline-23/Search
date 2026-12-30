@@ -8,7 +8,7 @@ import PackageDescription
 // process and never enter the Search executable.
 let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = [
     ("SearchWindowTests", ["App", "Profiles", "Browser/Spaces", "Platform"],
-     ["PopoverPresentation", "RequestPolicies", "LocalDocuments", "ExtensionRelay", "EventDelivery",
+     ["FolderSync", "PopoverPresentation", "RequestPolicies", "LocalDocuments", "ExtensionRelay", "EventDelivery",
       .product(name: "PlaybackRules", package: "SearchCore"), .product(name: "TranslationRules", package: "SearchCore"),
       .product(name: "TabPolicy", package: "SearchCore"),
       .product(name: "URLRules", package: "SearchCore"), .product(name: "SyncModels", package: "SearchCore")]),
@@ -29,7 +29,7 @@ let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = 
     ("SearchTransferTests", ["Features/Import", "Features/Export"], ["EventDelivery"]),
     ("SearchDownloadTests", ["Features/Downloads"], ["EventDelivery"]),
     ("SearchSyncTests", ["Features/Sync"],
-     [.product(name: "SyncModels", package: "SearchCore"), .product(name: "BookmarkFormat", package: "SearchCore")]),
+     ["FolderSync", "FolderSyncTestSupport", .product(name: "SyncModels", package: "SearchCore"), .product(name: "BookmarkFormat", package: "SearchCore")]),
     ("SearchSignInTests", ["Features/Autofill"],
      ["EventDelivery", .product(name: "URLRules", package: "SearchCore"), .product(name: "AutofillRules", package: "SearchCore")]),
     ("SearchApplePasswordsTests", ["Features/ApplePasswords"],
@@ -93,6 +93,9 @@ let package = Package(
         .testTarget(name: "PopoverPresentationTests", dependencies: ["PopoverPresentation"]),
         .target(name: "InspectorCommands"),
         .testTarget(name: "InspectorCommandsTests", dependencies: ["InspectorCommands"]),
+        .target(name: "FolderSync"),
+        .target(name: "FolderSyncTestSupport", dependencies: ["FolderSync"], path: "Tests/FolderSyncTestSupport"),
+        .testTarget(name: "FolderSyncTests", dependencies: ["FolderSync", "FolderSyncTestSupport"]),
         // Mac bitmap work shared by Search and the optional inspector.
         .target(
             name: "PageRendering",
@@ -136,6 +139,7 @@ let package = Package(
                 "TransientPreferences",
                 "RequestPolicies",
                 "PopoverPresentation",
+                "FolderSync",
                 "SearchPluginAPI",
                 "PageRendering",
                 .product(name: "ContentRules", package: "SearchCore"),

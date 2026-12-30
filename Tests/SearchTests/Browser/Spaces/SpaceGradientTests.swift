@@ -1,4 +1,5 @@
 import AppKit
+import FolderSync
 import XCTest
 @testable import Search
 

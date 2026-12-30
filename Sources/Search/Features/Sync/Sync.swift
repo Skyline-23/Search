@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import FolderSync
 
 // Sync Macs through a folder (once "Sync with your other Macs"): a folder you choose.
 //
