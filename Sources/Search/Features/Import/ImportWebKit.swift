@@ -96,10 +96,6 @@ enum WebKitBrowser {
         return true
     }
 
-    static func installed(in locations: ImportLocations) -> [Source] {
-        known(in: locations).filter { !$0.profiles.isEmpty }
-    }
-
     // MARK: - bookmarks
 
     static func bookmarkRead(in source: Source, profile: String? = nil) -> (nodes: [Bookmark], complete: Bool) {

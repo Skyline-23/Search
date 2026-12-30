@@ -5,6 +5,43 @@ import XCTest
 final class BrowserDiscoveryTests: XCTestCase {
     private lazy var locations = isolatedImportLocations()
 
+    func testAListingKeepsItsNamesAndSelectionUntilTheNextDiscovery() async throws {
+        let imports = BrowserImports(locations: locations)
+        let files = FileManager.default
+        let root = locations.support.appendingPathComponent("Google/Chrome", isDirectory: true)
+        func write(_ folder: String, _ seconds: TimeInterval) throws {
+            let path = root.appendingPathComponent(folder, isDirectory: true)
+            try files.createDirectory(at: path, withIntermediateDirectories: true)
+            let file = path.appendingPathComponent("Bookmarks")
+            try Data().write(to: file)
+            try files.setAttributes([.modificationDate: Date(timeIntervalSince1970: seconds)], ofItemAtPath: file.path)
+        }
+        try write("Profile 11", 20)
+        try write("Profile 2", 30)
+        try write("Guest Profile", 100)
+        try write("System Profile", 110)
+        let state = root.appendingPathComponent("Local State")
+        try JSONSerialization.data(withJSONObject: [
+            "profile": ["last_used": "Profile 11", "info_cache": ["Profile 11": ["name": "Work"]]]
+        ]).write(to: state)
+        let first = await imports.discover()
+        let id = try XCTUnwrap(first.sources.first { $0.name == "Chrome" }?.id)
+        XCTAssertEqual(first.profiles[id]?.map(\.name), ["Profile 2", "Work"])
+        XCTAssertEqual(first.usual[id], "Profile 11")
+        XCTAssertFalse(first.safari, "a fixture must not inspect the Mac's Applications folder")
+
+        try files.removeItem(at: state)
+        let second = await imports.discover()
+        XCTAssertEqual(second.profiles[id]?.map(\.name), ["Profile 2", "Profile 11"])
+        XCTAssertEqual(second.usual[id], "Profile 2", "only the visible profiles compete by date")
+
+        try files.removeItem(at: root.appendingPathComponent("Profile 11"))
+        let last = await imports.discover()
+        XCTAssertEqual(last.profiles[id]?.map(\.id), ["Profile 2"])
+        XCTAssertEqual(first.profiles[id]?.map(\.name), ["Profile 2", "Work"])
+        XCTAssertEqual(first.usual[id], "Profile 11")
+    }
+
     func testExtensionOnlyProfileIsDiscoverable() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("search-import-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -63,7 +100,8 @@ final class BrowserDiscoveryTests: XCTestCase {
             XCTAssertTrue(names.contains(name), name)
         }
         XCTAssertFalse(catalog.sources.first { $0.name == "Yandex" }?.importsPasswords ?? true)
-        XCTAssertEqual(catalog.sources.first { $0.name == "ChatGPT Atlas" }?.profiles.map(\.id), ["user-abc123"])
+        let atlas = try XCTUnwrap(catalog.sources.first { $0.name == "ChatGPT Atlas" })
+        XCTAssertEqual(catalog.profiles[atlas.id]?.map(\.id), ["user-abc123"])
         let found = Dictionary(uniqueKeysWithValues: catalog.sources.map { ($0.name, $0.canBring) })
         XCTAssertEqual(found["Zen"], ["bookmarks", "history", "passwords", "spaces & pins", "open tabs"])
         XCTAssertEqual(found["LibreWolf"], ["bookmarks", "history", "passwords", "open tabs"])

@@ -801,11 +801,6 @@ enum Mozilla {
         ]
     }
 
-    /// Only the Mozilla browsers with a profile to read.
-    static func installed(in locations: ImportLocations) -> [Source] {
-        known(in: locations).filter { !$0.files.isEmpty }
-    }
-
     enum Trouble: Error {
         case unreadable
         /// A primary password is set, so the key can't be read here — the
@@ -1473,59 +1468,6 @@ enum ImportSource: Identifiable, Hashable, PasswordReading {
         let name: String
     }
 
-    /// Every profile, by the name the browser gives it. A browser's own
-    /// Guest and System profiles aren't anybody's, and aren't offered.
-    var profiles: [Profile] {
-        switch self {
-        case .chromium(let s):
-            let names = sidebarProfileNames.merging(s.localState.names) { own, _ in own }
-            return s.profiles.map(\.lastPathComponent)
-                .filter { !["Guest Profile", "System Profile"].contains($0) }
-                .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-                .map { Profile(id: $0, name: names[$0] ?? ($0 == s.root.lastPathComponent ? s.name : $0)) }
-        case .mozilla(let s):
-            let names = s.ini.names
-            var seen = Set<String>()
-            return s.files.map { $0.deletingLastPathComponent().lastPathComponent }
-                .filter { seen.insert($0).inserted }
-                .map { Profile(id: $0, name: names[$0] ?? $0) }
-        case .webkit(let s):
-            let names = s.names
-            return s.profiles.map(\.lastPathComponent)
-                .map { Profile(id: $0, name: names[$0] ?? ($0 == "Defaults" ? "Default" : $0)) }
-        }
-    }
-
-    /// The profile used most recently, which is the one brought in unless
-    /// another is chosen: what the browser itself says it used last, or
-    /// else the profile whose files changed last.
-    var usual: String? { usual(in: profiles) }
-
-    func usual(in profiles: [Profile]) -> String? {
-        let ids = profiles.map(\.id)
-        switch self {
-        case .chromium(let s):
-            if let last = s.localState.last.first(where: ids.contains) { return last }
-            func touched(_ folder: URL) -> Date {
-                ["History", "Bookmarks", "Login Data"].compactMap {
-                    (try? folder.appendingPathComponent($0).resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-                }.max() ?? .distantPast
-            }
-            return s.profiles.filter { ids.contains($0.lastPathComponent) }
-                .max { touched($0) < touched($1) }?.lastPathComponent
-        case .mozilla(let s):
-            if let usual = s.ini.usual, ids.contains(usual) { return usual }
-            // The files come newest first.
-            return ids.first
-        case .webkit:
-            return ids.first
-        }
-    }
-
-    // MARK: - counting
-
-    /// What there is to bring, counted before anything is: never a key
-    /// asked for, never a password decrypted.
     struct Preview: Equatable {
         var bookmarks = 0
         var hasEncryptedBookmarks = false

@@ -84,8 +84,10 @@ final class WebKitImportTests: XCTestCase {
 
         let catalog = await BrowserImports(locations: locations).discover()
         let source = try XCTUnwrap(catalog.sources.first { $0.name == "Orion" })
-        XCTAssertEqual(source.profiles.map(\.id), ["Defaults", "A1B2-PROFILE"])
-        XCTAssertEqual(source.profiles.map(\.name), ["Personal", "Work"])
+        let profiles = try XCTUnwrap(catalog.profiles[source.id])
+        XCTAssertEqual(profiles.map(\.id), ["Defaults", "A1B2-PROFILE"])
+        XCTAssertEqual(profiles.map(\.name), ["Personal", "Work"])
+        XCTAssertEqual(catalog.usual[source.id], "Defaults")
         XCTAssertFalse(source.importsPasswords)
         XCTAssertTrue(source.passwordsInPasswordsApp)
         XCTAssertFalse(source.readsOpenTabs)

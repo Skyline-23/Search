@@ -80,18 +80,28 @@ actor BrowserImports {
             if Task.isCancelled { return result }
             source.rootOverride = selected[source.name]
             let discovery = source.discovery
-            if !discovery.profiles.isEmpty { result.add(.chromium(source)) }
+            if !discovery.profiles.isEmpty { result.add(source, folders: discovery.profiles) }
             if discovery.profiles.isEmpty || discovery.error != nil, source.appInstalled {
                 result.unreadable.append(.init(source: source, error: discovery.error, partial: !discovery.profiles.isEmpty))
             }
         }
-        if Task.isCancelled { return result }
-        for source in Mozilla.installed(in: locations) { result.add(.mozilla(source)) }
-        let web = WebKitBrowser.installed(in: locations)
-        for source in web { result.add(.webkit(source)) }
+        for source in Mozilla.known(in: locations) {
+            if Task.isCancelled { return result }
+            let paths = source.files
+            if !paths.isEmpty { result.add(source, files: paths) }
+        }
+        var readSafari = false
+        for source in WebKitBrowser.known(in: locations) {
+            if Task.isCancelled { return result }
+            let folders = source.profiles
+            guard !folders.isEmpty else { continue }
+            if source.kind == .safari { readSafari = true }
+            result.add(source, folders: folders)
+        }
         // Safari as an export source only when its own files did not open.
-        result.safari = !web.contains { $0.kind == .safari } &&
-            FileManager.default.fileExists(atPath: "/Applications/Safari.app")
+        result.safari = !readSafari && locations.applications.contains {
+            FileManager.default.fileExists(atPath: $0.appendingPathComponent("Safari.app").path)
+        }
         return result
     }
 
@@ -116,10 +126,57 @@ struct ImportCatalog: Sendable {
     var unreadable = [Chromium.Unavailable]()
     var safari = false
 
-    fileprivate mutating func add(_ source: ImportSource) {
-        let list = source.profiles
+    /// One listing per source per discovery. The profile names and the
+    /// selected profile must describe the same folders and metadata.
+    /// Actual imports still check the chosen source again before reading.
+    fileprivate mutating func add(_ source: Chromium.Source, folders: [URL]) {
+        let browser = ImportSource.chromium(source)
+        let state = source.localState
+        let names = browser.sidebarProfileNames.merging(state.names) { own, _ in own }
+        let visible = folders.filter { !["Guest Profile", "System Profile"].contains($0.lastPathComponent) }
+        let ids = visible.map(\.lastPathComponent).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let root = source.root.lastPathComponent
+        let list = ids.map { ImportSource.Profile(id: $0, name: names[$0] ?? ($0 == root ? source.name : $0)) }
+        let available = Set(ids)
+        let chosen = state.last.first(where: available.contains) ?? Self.recent(visible)
+        add(browser, profiles: list, usual: chosen)
+    }
+
+    /// Read each candidate's dates at most once. Preserve directory order
+    /// on ties, including profiles with no dated data files.
+    private static func recent(_ folders: [URL]) -> String? {
+        guard folders.count > 1 else { return folders.first?.lastPathComponent }
+        var latest: (id: String, time: Date)?
+        for folder in folders {
+            let time = ["History", "Bookmarks", "Login Data"].compactMap {
+                (try? folder.appendingPathComponent($0).resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            }.max() ?? .distantPast
+            if let latest, latest.time >= time { continue }
+            latest = (folder.lastPathComponent, time)
+        }
+        return latest?.id
+    }
+
+    fileprivate mutating func add(_ source: Mozilla.Source, files: [URL]) {
+        let info = source.ini
+        var seen = Set<String>()
+        let list = files.map { $0.deletingLastPathComponent().lastPathComponent }
+            .filter { seen.insert($0).inserted }
+            .map { ImportSource.Profile(id: $0, name: info.names[$0] ?? $0) }
+        let chosen = info.usual.flatMap { seen.contains($0) ? $0 : nil } ?? list.first?.id
+        add(.mozilla(source), profiles: list, usual: chosen)
+    }
+
+    fileprivate mutating func add(_ source: WebKitBrowser.Source, folders: [URL]) {
+        let names = source.names
+        let list = folders.map(\.lastPathComponent)
+            .map { ImportSource.Profile(id: $0, name: names[$0] ?? ($0 == "Defaults" ? "Default" : $0)) }
+        add(.webkit(source), profiles: list, usual: list.first?.id)
+    }
+
+    private mutating func add(_ source: ImportSource, profiles list: [ImportSource.Profile], usual preferred: String?) {
         sources.append(source)
         profiles[source.id] = list
-        usual[source.id] = source.usual(in: list)
+        usual[source.id] = preferred
     }
 }
