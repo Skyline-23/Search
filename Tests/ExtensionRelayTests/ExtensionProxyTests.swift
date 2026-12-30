@@ -166,14 +166,23 @@ final class ExtensionProxyTests: XCTestCase {
 
     // MARK: - the relay, end to end
 
-    /// A TCP server on 127.0.0.1 that runs `handle` for each connection.
+    private var connections: Set<AnyCancellable> = []
+
+    override func tearDown() {
+        connections.removeAll()
+        super.tearDown()
+    }
+
+    /// Each loopback listener publishes connections only to its own test.
     final class Server: Sendable {
         let listener: NWListener
         let queue = DispatchQueue(label: "test-server")
         var port: UInt16 { listener.port?.rawValue ?? 0 }
         private let connections = OSAllocatedUnfairLock(initialState: [NWConnection]())
 
-        init(_ handle: @escaping @Sendable (NWConnection) async -> Void) throws {
+        let accepted = WorkerEvents<NWConnection>()
+
+        init() throws {
             let parameters = NWParameters.tcp
             parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
             listener = try NWListener(using: parameters)
@@ -181,7 +190,7 @@ final class ExtensionProxyTests: XCTestCase {
                 guard let self else { return connection.cancel() }
                 connections.withLock { $0.append(connection) }
                 connection.start(queue: queue)
-                Task { await handle(connection) }
+                accepted.send(connection)
             }
         }
 
@@ -201,17 +210,21 @@ final class ExtensionProxyTests: XCTestCase {
 
         deinit {
             listener.cancel()
+            accepted.finish()
             connections.withLock { $0 }.forEach { $0.cancel() }
         }
     }
 
     /// Answers whatever it is sent with the same bytes.
     private func echo() async throws -> Server {
-        let server = try Server { connection in
-            while let data = try? await connection.receiveSome(), !data.isEmpty {
-                try? await connection.sendAll(data)
+        let server = try Server()
+        server.accepted.publisher.sink { @Sendable connection in
+            Task {
+                while let data = try? await connection.receiveSome(), !data.isEmpty {
+                    try? await connection.sendAll(data)
+                }
             }
-        }
+        }.store(in: &connections)
         try await server.start()
         return server
     }
@@ -219,22 +232,25 @@ final class ExtensionProxyTests: XCTestCase {
     /// An HTTP CONNECT proxy that wants Basic user:secret, and tunnels to
     /// the echo server whatever is asked for.
     private func signedProxy(to echo: UInt16, seen: Counter) async throws -> Server {
-        let server = try Server { connection in
-            guard let (head, _) = try? await connection.readHead() else { return }
-            let text = String(decoding: head, as: UTF8.self)
-            seen.add(text)
-            let expected = "Proxy-Authorization: Basic " + Data("user:secret".utf8).base64EncodedString()
-            guard text.hasPrefix("CONNECT "), text.contains(expected) else {
-                try? await connection.sendAll(Data("HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"helper\"\r\nContent-Length: 0\r\n\r\n".utf8))
-                connection.cancel()
-                return
+        let server = try Server()
+        server.accepted.publisher.sink { @Sendable connection in
+            Task {
+                guard let (head, _) = try? await connection.readHead() else { return }
+                let text = String(decoding: head, as: UTF8.self)
+                seen.add(text)
+                let expected = "Proxy-Authorization: Basic " + Data("user:secret".utf8).base64EncodedString()
+                guard text.hasPrefix("CONNECT "), text.contains(expected) else {
+                    try? await connection.sendAll(Data("HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"helper\"\r\nContent-Length: 0\r\n\r\n".utf8))
+                    connection.cancel()
+                    return
+                }
+                let onward = NWConnection(to: .hostPort(host: "127.0.0.1", port: .init(rawValue: echo)!), using: .tcp)
+                guard (try? await onward.ready(on: .global())) != nil else { connection.cancel(); return }
+                try? await connection.sendAll(Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8))
+                Task { while let d = try? await connection.receiveSome(), !d.isEmpty { try? await onward.sendAll(d) } }
+                while let d = try? await onward.receiveSome(), !d.isEmpty { try? await connection.sendAll(d) }
             }
-            let onward = NWConnection(to: .hostPort(host: "127.0.0.1", port: .init(rawValue: echo)!), using: .tcp)
-            guard (try? await onward.ready(on: .global())) != nil else { connection.cancel(); return }
-            try? await connection.sendAll(Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8))
-            Task { while let d = try? await connection.receiveSome(), !d.isEmpty { try? await onward.sendAll(d) } }
-            while let d = try? await onward.receiveSome(), !d.isEmpty { try? await connection.sendAll(d) }
-        }
+        }.store(in: &connections)
         try await server.start()
         return server
     }
@@ -388,13 +404,16 @@ final class ExtensionProxyTests: XCTestCase {
     /// doesn't answer as TLS is no way out, never the same in plain TCP.
     func testAnHTTPSProxyIsReachedOnlyOverTLS() async throws {
         let seen = Counter()
-        let fake = try Server { connection in
-            guard let data = try? await connection.receiveSome() else { return }
-            seen.add(data.prefix(3).map { String(format: "%02x", $0) }.joined()
-                     + (String(decoding: data, as: UTF8.self).contains("CONNECT") ? " CONNECT" : ""))
-            try? await connection.sendAll(Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8))
-            connection.cancel()
-        }
+        let fake = try Server()
+        fake.accepted.publisher.sink { @Sendable connection in
+            Task {
+                guard let data = try? await connection.receiveSome() else { return }
+                seen.add(data.prefix(3).map { String(format: "%02x", $0) }.joined()
+                         + (String(decoding: data, as: UTF8.self).contains("CONNECT") ? " CONNECT" : ""))
+                try? await connection.sendAll(Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8))
+                connection.cancel()
+            }
+        }.store(in: &connections)
         try await fake.start()
         let relay = ExtensionProxyRelay(authentication: Answers())
         relay.rules = try ExtensionProxyRules.read(["mode": "pac_script", "pacScript": [
@@ -412,12 +431,15 @@ final class ExtensionProxyTests: XCTestCase {
     /// would carry the password in the clear: its 407 is passed on.
     func testAProxyAskingOnlyForDigestIsntSentAPassword() async throws {
         let seen = Counter()
-        let proxy = try Server { connection in
-            guard let (head, _) = try? await connection.readHead() else { return }
-            seen.add(String(decoding: head, as: UTF8.self))
-            try? await connection.sendAll(Data("HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Digest realm=\"d\", nonce=\"n\"\r\nContent-Length: 0\r\n\r\n".utf8))
-            connection.cancel()
-        }
+        let proxy = try Server()
+        proxy.accepted.publisher.sink { @Sendable connection in
+            Task {
+                guard let (head, _) = try? await connection.readHead() else { return }
+                seen.add(String(decoding: head, as: UTF8.self))
+                try? await connection.sendAll(Data("HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Digest realm=\"d\", nonce=\"n\"\r\nContent-Length: 0\r\n\r\n".utf8))
+                connection.cancel()
+            }
+        }.store(in: &connections)
         try await proxy.start()
         let asked = Counter()
         let relay = ExtensionProxyRelay(authentication: Answers(record: asked))
@@ -433,7 +455,7 @@ final class ExtensionProxyTests: XCTestCase {
     }
 
     func testAProxyThatSaysNothingIsLetGo() async throws {
-        let silent = try Server { _ in }
+        let silent = try Server()
         try await silent.start()
         let relay = ExtensionProxyRelay(headTime: 0.3)
         let started = Date()
@@ -500,13 +522,16 @@ final class ExtensionProxyTests: XCTestCase {
     /// form.
     func testPlainHTTPGoesToTheProxyInAbsoluteForm() async throws {
         let seen = Counter()
-        let proxy = try Server { connection in
-            guard let (head, _) = try? await connection.readHead() else { return }
-            let text = String(decoding: head, as: UTF8.self)
-            seen.add(text.components(separatedBy: "\r\n").first ?? "")
-            try? await connection.sendAll(Data("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n".utf8))
-            connection.cancel()
-        }
+        let proxy = try Server()
+        proxy.accepted.publisher.sink { @Sendable connection in
+            Task {
+                guard let (head, _) = try? await connection.readHead() else { return }
+                let text = String(decoding: head, as: UTF8.self)
+                seen.add(text.components(separatedBy: "\r\n").first ?? "")
+                try? await connection.sendAll(Data("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n".utf8))
+                connection.cancel()
+            }
+        }.store(in: &connections)
         try await proxy.start()
         let relay = ExtensionProxyRelay()
         relay.rules = try ExtensionProxyRules.read(["mode": "fixed_servers", "rules": [
@@ -532,12 +557,15 @@ final class ExtensionProxyTests: XCTestCase {
     /// address, to its helper, and blocks everything else on that host.
     func testThePACScriptIsGivenAPlainPagesWholeAddress() async throws {
         let seen = Counter()
-        let proxy = try Server { connection in
-            guard let (head, _) = try? await connection.readHead() else { return }
-            seen.add(String(decoding: head, as: UTF8.self).components(separatedBy: "\r\n").first ?? "")
-            try? await connection.sendAll(Data("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n".utf8))
-            connection.cancel()
-        }
+        let proxy = try Server()
+        proxy.accepted.publisher.sink { @Sendable connection in
+            Task {
+                guard let (head, _) = try? await connection.readHead() else { return }
+                seen.add(String(decoding: head, as: UTF8.self).components(separatedBy: "\r\n").first ?? "")
+                try? await connection.sendAll(Data("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n".utf8))
+                connection.cancel()
+            }
+        }.store(in: &connections)
         try await proxy.start()
         let relay = ExtensionProxyRelay()
         relay.rules = try ExtensionProxyRules.read(["mode": "pac_script", "pacScript": ["data": """
@@ -585,17 +613,20 @@ final class ExtensionProxyTests: XCTestCase {
     /// how Tailchrome's helper answers its probe.
     func testAPlainRequestIsSignedInAfterA407() async throws {
         let seen = Counter()
-        let proxy = try Server { connection in
-            guard let (head, _) = try? await connection.readHead() else { return }
-            let text = String(decoding: head, as: UTF8.self)
-            seen.add(text.components(separatedBy: "\r\n").first ?? "")
-            let signed = text.contains("Proxy-Authorization: Basic " + Data("user:secret".utf8).base64EncodedString())
-            let answer = signed
-                ? "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n"
-                : "HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"Tailchrome\"\r\nContent-Length: 0\r\n\r\n"
-            try? await connection.sendAll(Data(answer.utf8))
-            connection.cancel()
-        }
+        let proxy = try Server()
+        proxy.accepted.publisher.sink { @Sendable connection in
+            Task {
+                guard let (head, _) = try? await connection.readHead() else { return }
+                let text = String(decoding: head, as: UTF8.self)
+                seen.add(text.components(separatedBy: "\r\n").first ?? "")
+                let signed = text.contains("Proxy-Authorization: Basic " + Data("user:secret".utf8).base64EncodedString())
+                let answer = signed
+                    ? "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n"
+                    : "HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"Tailchrome\"\r\nContent-Length: 0\r\n\r\n"
+                try? await connection.sendAll(Data(answer.utf8))
+                connection.cancel()
+            }
+        }.store(in: &connections)
         try await proxy.start()
         let relay = ExtensionProxyRelay(authentication: Answers(realm: "Tailchrome"))
         relay.rules = try ExtensionProxyRules.read(["mode": "pac_script", "pacScript": [
@@ -633,10 +664,13 @@ final class ExtensionProxyTests: XCTestCase {
     /// proxy.
     func testASilentTunnelToPort80IsLetGo() async throws {
         let seen = Counter()
-        let proxy = try Server { connection in
-            if let (head, _) = try? await connection.readHead() { seen.add(String(decoding: head, as: UTF8.self)) }
-            connection.cancel()
-        }
+        let proxy = try Server()
+        proxy.accepted.publisher.sink { @Sendable connection in
+            Task {
+                if let (head, _) = try? await connection.readHead() { seen.add(String(decoding: head, as: UTF8.self)) }
+                connection.cancel()
+            }
+        }.store(in: &connections)
         try await proxy.start()
         let relay = ExtensionProxyRelay(headTime: 0.3)
         relay.rules = try ExtensionProxyRules.read(["mode": "fixed_servers", "rules": [
@@ -670,13 +704,16 @@ final class ExtensionProxyTests: XCTestCase {
     /// another host, can't go to that server.
     func testAPlainRequestSentStraightIsAnsweredClosing() async throws {
         let seen = Counter()
-        let origin = try Server { connection in
-            guard let (head, _) = try? await connection.readHead() else { return }
-            seen.add(String(decoding: head, as: UTF8.self))
-            try? await connection.sendAll(Data("HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nConnection: keep-alive\r\nContent-Length: 2\r\n\r\nok".utf8))
-            // Kept open, as a server that ignores "Connection: close" would.
-            while let more = try? await connection.receiveSome(), !more.isEmpty { seen.add(String(decoding: more, as: UTF8.self)) }
-        }
+        let origin = try Server()
+        origin.accepted.publisher.sink { @Sendable connection in
+            Task {
+                guard let (head, _) = try? await connection.readHead() else { return }
+                seen.add(String(decoding: head, as: UTF8.self))
+                try? await connection.sendAll(Data("HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nConnection: keep-alive\r\nContent-Length: 2\r\n\r\nok".utf8))
+                // Kept open, as a server that ignores "Connection: close" would.
+                while let more = try? await connection.receiveSome(), !more.isEmpty { seen.add(String(decoding: more, as: UTF8.self)) }
+            }
+        }.store(in: &connections)
         try await origin.start()
         let relay = ExtensionProxyRelay()
         relay.rules = try ExtensionProxyRules.read(["mode": "fixed_servers", "rules": [
@@ -703,17 +740,20 @@ final class ExtensionProxyTests: XCTestCase {
     func testDirectAndSOCKS5() async throws {
         let echo = try await echo()
         // A SOCKS5 server without sign-in that joins every request to echo.
-        let socks = try Server { connection in
-            guard let hello = try? await connection.readExactly(3), hello == Data([5, 1, 0]) else { return }
-            try? await connection.sendAll(Data([5, 0]))
-            guard let head = try? await connection.readExactly(5) else { return }
-            _ = try? await connection.readExactly(Int(head[4]) + 2)
-            let onward = NWConnection(to: .hostPort(host: "127.0.0.1", port: .init(rawValue: echo.port)!), using: .tcp)
-            guard (try? await onward.ready(on: .global())) != nil else { connection.cancel(); return }
-            try? await connection.sendAll(Data([5, 0, 0, 1, 127, 0, 0, 1, 0, 0]))
-            Task { while let d = try? await connection.receiveSome(), !d.isEmpty { try? await onward.sendAll(d) } }
-            while let d = try? await onward.receiveSome(), !d.isEmpty { try? await connection.sendAll(d) }
-        }
+        let socks = try Server()
+        socks.accepted.publisher.sink { @Sendable connection in
+            Task {
+                guard let hello = try? await connection.readExactly(3), hello == Data([5, 1, 0]) else { return }
+                try? await connection.sendAll(Data([5, 0]))
+                guard let head = try? await connection.readExactly(5) else { return }
+                _ = try? await connection.readExactly(Int(head[4]) + 2)
+                let onward = NWConnection(to: .hostPort(host: "127.0.0.1", port: .init(rawValue: echo.port)!), using: .tcp)
+                guard (try? await onward.ready(on: .global())) != nil else { connection.cancel(); return }
+                try? await connection.sendAll(Data([5, 0, 0, 1, 127, 0, 0, 1, 0, 0]))
+                Task { while let d = try? await connection.receiveSome(), !d.isEmpty { try? await onward.sendAll(d) } }
+                while let d = try? await onward.receiveSome(), !d.isEmpty { try? await connection.sendAll(d) }
+            }
+        }.store(in: &connections)
         try await socks.start()
         let relay = ExtensionProxyRelay()
         relay.rules = try ExtensionProxyRules.read(["mode": "fixed_servers", "rules": [
