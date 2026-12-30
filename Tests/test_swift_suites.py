@@ -38,7 +38,7 @@ class SwiftSuitesTests(unittest.TestCase):
         self.assertEqual(self.plan.select([CORE / "Tests/WebGeometryTests/CapturePlanTests.swift"]), {"WebGeometryTests"})
 
     def test_renderer_and_inspector_changes_reach_the_running_host(self):
-        renderer = self.plan.select([Path("Sources/PageRendering/CaptureRenderer.swift")])
+        renderer = self.plan.select([Path("Sources/PageRendering/PageRaster.swift")])
         self.assertEqual(renderer, {"PageRenderingTests", "SearchDocumentTests", "SearchWebTests", "SearchTabTests",
                                     "DevToolsFullUnitTests", "SearchDeveloperTests", "SearchExtensionTests"})
         for path, product in (("PageRenderingTests", "CaptureRendererTests"), ("DevToolsFullUnitTests", "PanelKeyTests")):

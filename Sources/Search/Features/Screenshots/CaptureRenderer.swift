@@ -1,9 +1,16 @@
 import Foundation
 import PageRendering
 
-/// File naming and destinations belong to Search. The inspector and the
-/// application share the renderer but never a queue of pending captures.
-extension CaptureRenderer {
+/// One worker per application, so two windows never rasterize 64 MP
+/// at once. Keep the save operation on the same executor.
+actor CaptureRenderer {
+    typealias Source = PageRaster.Source
+    typealias Failure = PageRaster.Failure
+
+    func render(_ source: Source) throws -> PageRaster.Image {
+        try PageRaster.render(source)
+    }
+
     enum Destination: Sendable {
         case clipboard
         case file(URL)

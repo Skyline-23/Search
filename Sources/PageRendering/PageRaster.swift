@@ -3,12 +3,10 @@ import ImageIO
 import UniformTypeIdentifiers
 import WebGeometry
 
-/// WebKit hands over a PDF or an immutable bitmap. Each application
-/// renders one at a time, so two windows don't rasterize 64 MP at once.
-/// The temporary bitmap, PDF and encoders never reach a UI subscription.
-package actor CaptureRenderer {
-    package init() {}
-
+/// The app and inspector both link this code. Keep the two executors
+/// in their respective binaries so a dynamically loaded package never
+/// registers the host's Objective-C class a second time.
+package enum PageRaster {
     package enum Source: Sendable {
         case pdf(Data, backing: CGFloat)
         case snapshot(CGImage, size: CGSize, cropped: Bool)
@@ -31,11 +29,11 @@ package actor CaptureRenderer {
 
     /// The inspector saves PNG only. Skip the uncompressed TIFF copy,
     /// which can cost the full size of a second bitmap.
-    package func png(_ source: Source) throws -> Data {
+    package static func png(_ source: Source) throws -> Data {
         try encode(source) { _, _, png in png }
     }
 
-    package func render(_ source: Source) throws -> Image {
+    package static func render(_ source: Source) throws -> Image {
         try encode(source) { bitmap, rep, png in
             guard let tiff = Self.tiff(bitmap) ?? rep.tiffRepresentation else { throw Failure.image }
             return Image(png: png, tiff: tiff, size: bitmap.size,
@@ -43,8 +41,8 @@ package actor CaptureRenderer {
         }
     }
 
-    private func encode<Output>(_ source: Source,
-                                finish: (Bitmap, NSBitmapImageRep, Data) throws -> Output) throws -> Output {
+    private static func encode<Output>(_ source: Source,
+                                       finish: (Bitmap, NSBitmapImageRep, Data) throws -> Output) throws -> Output {
         try Task.checkCancellation()
         return try autoreleasepool {
             let bitmap: Bitmap

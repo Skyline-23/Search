@@ -156,16 +156,23 @@ final class DeveloperAreaCapture: NSView {
     }
 }
 
+/// The optional package also runs with a v1 host that has no renderer.
+actor InspectorRenderer {
+    func png(_ source: PageRaster.Source) throws -> Data {
+        try PageRaster.png(source)
+    }
+}
+
 /// One interaction belongs to one inspected document. The dock shares
 /// only the rasterizer across inspections, never a selection or a task.
 @MainActor
 final class InspectorCaptures {
-    private let renderer: CaptureRenderer
+    private let renderer: InspectorRenderer
     private var area: DeveloperAreaCapture?
     private var selection: AnyCancellable?
     private var task: Task<Void, Never>?
 
-    init(renderer: CaptureRenderer) {
+    init(renderer: InspectorRenderer) {
         self.renderer = renderer
     }
 
@@ -220,7 +227,7 @@ final class InspectorCaptures {
         }
     }
 
-    private static func source(_ subject: Subject, web: WKWebView) async throws -> CaptureRenderer.Source {
+    private static func source(_ subject: Subject, web: WKWebView) async throws -> PageRaster.Source {
         let config: WKSnapshotConfiguration?
         switch subject {
         case .viewport: config = nil
@@ -233,7 +240,7 @@ final class InspectorCaptures {
         }
         let image = try await web.takeSnapshot(configuration: config)
         guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            throw CaptureRenderer.Failure.image
+            throw PageRaster.Failure.image
         }
         return .snapshot(cg, size: image.size, cropped: false)
     }

@@ -1,5 +1,4 @@
 import AppKit
-import PageRendering
 import XCTest
 @testable import Search
 

@@ -4,18 +4,18 @@ import XCTest
 
 /// Exercises real AppKit encoders without launching Search or WebKit.
 final class CaptureRendererTests: XCTestCase {
-    func testInvalidPDFDoesNotProduceACapture() async throws {
+    func testInvalidPDFDoesNotProduceACapture() throws {
         do {
-            _ = try await CaptureRenderer().render(.pdf(Data(), backing: 1))
+            _ = try PageRaster.render(.pdf(Data(), backing: 1))
             XCTFail("An empty PDF must not be copied or saved")
-        } catch let error as CaptureRenderer.Failure {
+        } catch let error as PageRaster.Failure {
             XCTAssertEqual(error, .page)
         }
     }
 
     /// A tall page as WebKit's PDF has it: green at its top, red at its
     /// bottom, and both in the picture, the right way up.
-    func testThePDFsBottomIsDrawnNotLeftWhite() async throws {
+    func testThePDFsBottomIsDrawnNotLeftWhite() throws {
         let data = NSMutableData()
         var box = CGRect(x: 0, y: 0, width: 100, height: 3000)
         let consumer = try XCTUnwrap(CGDataConsumer(data: data as CFMutableData))
@@ -28,10 +28,9 @@ final class CaptureRendererTests: XCTestCase {
         pdf.endPDFPage()
         pdf.closePDF()
 
-        let renderer = CaptureRenderer()
-        let source = CaptureRenderer.Source.pdf(data as Data, backing: 2)
-        let drawn = try await renderer.render(source)
-        let png = try await renderer.png(source)
+        let source = PageRaster.Source.pdf(data as Data, backing: 2)
+        let drawn = try PageRaster.render(source)
+        let png = try PageRaster.png(source)
         XCTAssertEqual(png, drawn.png)
         XCTAssertEqual(drawn.size, NSSize(width: 100, height: 3000))
         XCTAssertFalse(drawn.cropped)
@@ -55,7 +54,7 @@ final class CaptureRendererTests: XCTestCase {
         XCTAssertGreaterThan(bottom.redComponent, 0.8); XCTAssertLessThan(bottom.greenComponent, 0.4)
     }
 
-    func testInvalidScaleCannotAllocateAPartialBitmap() async throws {
+    func testInvalidScaleCannotAllocateAPartialBitmap() throws {
         let data = NSMutableData()
         var box = CGRect(x: 0, y: 0, width: 16, height: 16)
         let consumer = try XCTUnwrap(CGDataConsumer(data: data as CFMutableData))
@@ -65,9 +64,9 @@ final class CaptureRendererTests: XCTestCase {
         pdf.closePDF()
         for scale in [CGFloat.nan, 0, -1] {
             do {
-                _ = try await CaptureRenderer().png(.pdf(data as Data, backing: scale))
+                _ = try PageRaster.png(.pdf(data as Data, backing: scale))
                 XCTFail("An invalid size must be rejected")
-            } catch let error as CaptureRenderer.Failure {
+            } catch let error as PageRaster.Failure {
                 XCTAssertEqual(error, .page)
             }
         }

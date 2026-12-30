@@ -1,5 +1,4 @@
 import AppKit
-import PageRendering
 import Combine
 import SearchPluginAPI
 import SwiftUI
@@ -153,7 +152,7 @@ final class DeveloperInspection {
 final class DeveloperTools: ObservableObject {
     let inspection = DeveloperInspection()
     private lazy var properties = DeveloperCSSCatalog()
-    private lazy var renderer = CaptureRenderer()
+    private lazy var renderer = InspectorRenderer()
     lazy var cookieWrites = DeveloperApplication.CookieWrites()
     lazy var reloads = DeveloperServiceWorkerReloads(defaults: defaults, inspection: inspection)
     lazy var files = DeveloperSourceFiles(defaults: defaults, inspection: inspection)
