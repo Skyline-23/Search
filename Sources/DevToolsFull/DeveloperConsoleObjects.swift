@@ -856,7 +856,7 @@ final class ConsoleLineCache: Sendable {
     func segments(_ make: () -> [ConsoleSegment]) -> [ConsoleSegment] { value(\.rowSegments, make) }
     func displayText(_ make: () -> String) -> String { value(\.display, make) }
 
-    private func value<T: Sendable>(_ key: WritableKeyPath<Values, T?>, _ make: () -> T) -> T {
+    private func value<T: Sendable>(_ key: WritableKeyPath<Values, T?> & Sendable, _ make: () -> T) -> T {
         if let cached = values.withLock({ $0[keyPath: key] }) { return cached }
         // Formatting one representation may use another on the same line.
         let made = make()

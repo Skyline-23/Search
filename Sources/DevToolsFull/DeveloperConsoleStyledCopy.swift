@@ -4,6 +4,7 @@ import SwiftUI
 /// "Copy visible styled selection": messages as rich text, with the
 /// colours, weights and decorations `%c` gave them and the value colours
 /// the console draws, as RTF beside the plain text.
+@MainActor
 enum ConsoleStyledCopy {
     static let fontSize: CGFloat = 11
 

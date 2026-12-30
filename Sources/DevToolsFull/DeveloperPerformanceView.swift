@@ -1854,7 +1854,7 @@ private struct DeveloperPerformanceDetails: View, Equatable {
         DeveloperPerformanceTextFilter(text: filter, matchCase: matchCase, regex: regex)
     }
 
-    static func == (a: Self, b: Self) -> Bool {
+    nonisolated static func == (a: Self, b: Self) -> Bool {
         a.profile == b.profile && a.range == b.range && a.selected == b.selected && a.shift == b.shift && a.custom == b.custom
     }
 

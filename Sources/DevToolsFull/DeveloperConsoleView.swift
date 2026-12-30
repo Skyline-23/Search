@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// Chrome's Console panel: the toolbar (clear, filter, levels, preserve
@@ -1616,16 +1617,15 @@ struct ConsoleMenuAnchor: NSViewRepresentable {
         // a turn after it starts (closed while starting, menus wedge).
         let until = Date().addingTimeInterval(0.5)
         let menuID = ObjectIdentifier(menu)
-        var observer: NSObjectProtocol?
-        observer = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { note in
-            MainActor.assumeIsolated {
-                if Date() < until, let other = note.object as? NSMenu, ObjectIdentifier(other) != menuID {
-                    DispatchQueue.main.async { other.cancelTracking() }
-                }
+        let tracking = NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)
+            .compactMap { $0.object as? NSMenu }
+            .sink { other in
+                guard Date() < until, ObjectIdentifier(other) != menuID else { return }
+                DispatchQueue.main.async { other.cancelTracking() }
             }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            if let observer { NotificationCenter.default.removeObserver(observer) }
+        Task { @MainActor in
+            defer { tracking.cancel() }
+            try? await Task.sleep(for: .milliseconds(500))
         }
         return true
     }

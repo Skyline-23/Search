@@ -70,7 +70,7 @@ struct DeveloperPerformanceFilmstrip: View, Equatable {
     let profile: DeveloperPerformanceProfile
     let images: DeveloperPerformanceScreenshots
 
-    static func == (a: Self, b: Self) -> Bool { a.images === b.images && a.profile == b.profile }
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.images === b.images && a.profile == b.profile }
 
     var body: some View {
         GeometryReader { geometry in

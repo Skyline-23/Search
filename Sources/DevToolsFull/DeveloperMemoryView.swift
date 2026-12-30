@@ -367,7 +367,7 @@ private enum DeveloperHeapTable {
 
     /// A sortable header cell: the column's name and, when it's the one
     /// sorted by, which way.
-    static func header(_ title: String, width: CGFloat?, sorted: Bool, ascending: Bool,
+    @MainActor static func header(_ title: String, width: CGFloat?, sorted: Bool, ascending: Bool,
                        action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 3) {

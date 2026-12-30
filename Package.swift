@@ -90,7 +90,7 @@ let package = Package(
             dependencies: ["SearchPluginAPI"],
             path: "Sources/DevToolsFull",
             exclude: ["package.json"],
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .executableTarget(
             name: "SearchLauncher",
@@ -131,7 +131,7 @@ let package = Package(
             name: "DevToolsFullUnitTests",
             dependencies: ["DevToolsFull"],
             path: "Tests/DevToolsFullUnitTests",
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            swiftSettings: [.swiftLanguageMode(.v6)]
         )
     ] + appTests
 )
