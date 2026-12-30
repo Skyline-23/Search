@@ -110,7 +110,7 @@ final class TabShortcutHintTests: WindowTestCase {
         _ = NSApplication.shared
         // This integration test sends real modifier events through AppKit.
         // Other fixtures do not install an application event monitor.
-        let registry = isolatedWindows(input: .application)
+        let registry = isolatedWindows(input: .application(NotificationCenter()))
         let browser = registry.makeWindow(record: WindowRecord())
         let prefs = browser.prefs
         let saved = (prefs.showsTabShortcuts, prefs.sidebar, prefs.usesTabGroups, prefs.splitView)

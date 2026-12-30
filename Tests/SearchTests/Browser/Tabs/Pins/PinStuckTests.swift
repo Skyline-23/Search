@@ -13,7 +13,7 @@ import XCTest
 final class PinStuckTests: XCTestCase {
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
-    private lazy var registry = isolatedWindows(input: .application)
+    private lazy var registry = isolatedWindows(input: .application(NotificationCenter()))
     private var activationPolicy: NSApplication.ActivationPolicy?
 
     override class func setUp() {

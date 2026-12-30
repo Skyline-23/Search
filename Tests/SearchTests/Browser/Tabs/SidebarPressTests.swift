@@ -5,7 +5,7 @@ import XCTest
 
 @MainActor
 final class SidebarPressTests: XCTestCase {
-    private lazy var registry = isolatedWindows(input: .application)
+    private lazy var registry = isolatedWindows(input: .application(NotificationCenter()))
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
     private var activationPolicy: NSApplication.ActivationPolicy?

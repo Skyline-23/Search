@@ -10,7 +10,7 @@ import XCTest
 /// is the one the tab reads (TabClicks.flags); the keyboard's is never held.
 @MainActor
 final class OptionClickTests: WindowTestCase {
-    override var testWindowInput: WindowInput? { .application }
+    override var testWindowInput: WindowInput? { .application(NotificationCenter()) }
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
     private var restorePreferences: (() -> Void)?

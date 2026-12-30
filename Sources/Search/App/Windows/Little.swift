@@ -208,8 +208,8 @@ final class LittleWindows {
                 if self.take(input.value) { input.consume() }
             }.store(in: &watching)
         input.deactivations.sink { [weak self] in self?.switcher.cancel() }.store(in: &watching)
-        if case .application = input {
-            NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)
+        if case .application(let events) = input {
+            events.publisher(for: NSWindow.didBecomeKeyNotification)
                 .compactMap { $0.object as? NSWindow }
                 .sink { [weak self] window in
                     guard let self, let registry = self.open.first?.tab.services.windows,

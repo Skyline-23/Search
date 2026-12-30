@@ -34,7 +34,7 @@ final class CloseClickTests: XCTestCase {
     private struct Tab: View {
         let log: Log
         let armed: Bool
-        @State private var drag = TabDrag(input: .application)
+        @State private var drag = TabDrag(input: .application(NotificationCenter()))
         @State private var selectedOnPress = false
 
         var body: some View {

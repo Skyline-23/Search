@@ -111,7 +111,7 @@ final class LiveApplication: ApplicationSource {
         let performance = PerfLog(enabled: Store.testing && ProcessInfo.processInfo.environment["SEARCH_PERF"] != nil)
         let windows = Browsers(pins: pins, feeds: FeedSession(), records: records, sessions: rows,
                                performance: performance, draws: ViewDraws(enabled: Store.testing),
-                               input: .application, application: self)
+                               input: .application(desktop.appEvents), application: self)
         registry = windows
         deletion.windows = windows
         return windows

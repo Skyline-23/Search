@@ -17,12 +17,13 @@ final class OpenMenusTests: XCTestCase {
 
     func testMenusOpenAndCloseInTurn() {
         _ = NSApplication.shared
-        let menus = OpenMenus(tracking: WindowInput.application.menuTracking)
+        let center = NotificationCenter()
+        let menus = OpenMenus(tracking: WindowInput.application(center).menuTracking)
         XCTAssertFalse(menus.isOpen)
         let menu = NSMenu()
-        NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+        center.post(name: NSMenu.didBeginTrackingNotification, object: menu)
         XCTAssertTrue(menus.isOpen)
-        NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+        center.post(name: NSMenu.didEndTrackingNotification, object: menu)
         XCTAssertFalse(menus.isOpen)
     }
 
@@ -30,15 +31,32 @@ final class OpenMenusTests: XCTestCase {
     /// and still after it ends, while its menu is.
     func testASubmenuHoldsTheColumnUntilItAndItsMenuAreDone() {
         _ = NSApplication.shared
-        let menus = OpenMenus(tracking: WindowInput.application.menuTracking)
+        let center = NotificationCenter()
+        let menus = OpenMenus(tracking: WindowInput.application(center).menuTracking)
         let menu = NSMenu()
         let submenu = NSMenu()
-        NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
-        NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: submenu)
-        NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: submenu)
+        center.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+        center.post(name: NSMenu.didBeginTrackingNotification, object: submenu)
+        center.post(name: NSMenu.didEndTrackingNotification, object: submenu)
         XCTAssertTrue(menus.isOpen, "its menu is still open")
-        NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: menu)
+        center.post(name: NSMenu.didEndTrackingNotification, object: menu)
         XCTAssertFalse(menus.isOpen, "nothing is open: the pointer decides again")
+    }
+
+    func testApplicationMenuEventsAreLocalToTheInjectedCenter() {
+        let first = NotificationCenter(), second = NotificationCenter()
+        let a = OpenMenus(tracking: WindowInput.application(first).menuTracking)
+        let b = OpenMenus(tracking: WindowInput.application(second).menuTracking)
+        let menu = NSMenu()
+        first.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+        XCTAssertTrue(a.isOpen)
+        XCTAssertFalse(b.isOpen)
+        second.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+        first.post(name: NSApplication.didResignActiveNotification, object: nil)
+        XCTAssertFalse(a.isOpen)
+        XCTAssertTrue(b.isOpen)
+        second.post(name: NSMenu.didEndTrackingNotification, object: menu)
+        XCTAssertFalse(b.isOpen)
     }
 
     func testDeactivationAndLateEndsStayWithTheApplicationThatReceivedThem() {
@@ -62,7 +80,8 @@ final class OpenMenusTests: XCTestCase {
     func testApplicationDoesNotKeepTheColumnObserverAlive() {
         weak var observer: OpenMenus?
         autoreleasepool {
-            let menus = OpenMenus(tracking: WindowInput.application.menuTracking)
+            let center = NotificationCenter()
+            let menus = OpenMenus(tracking: WindowInput.application(center).menuTracking)
             observer = menus
             XCTAssertNotNil(observer)
         }

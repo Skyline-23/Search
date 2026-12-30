@@ -11,7 +11,7 @@ import XCTest
 /// reads (TabClicks.flags), and hosted as OptionClickTests hosts the column.
 @MainActor
 final class HistoryClickTests: WindowTestCase {
-    override var testWindowInput: WindowInput? { .application }
+    override var testWindowInput: WindowInput? { .application(NotificationCenter()) }
     private var profiles: [Profile] = []
     private var browsers: [Browser] = []
     private var windows: [NSWindow] = []
