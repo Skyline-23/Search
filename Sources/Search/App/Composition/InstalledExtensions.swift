@@ -1,3 +1,4 @@
+import ExtensionEvents
 import WebKit
 
 /// The installed app's per-profile extension domains and website controllers.

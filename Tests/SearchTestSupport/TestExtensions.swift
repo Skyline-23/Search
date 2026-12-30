@@ -1,4 +1,5 @@
 import Combine
+import ExtensionEvents
 import TransientPreferences
 import WebKit
 @testable import Search

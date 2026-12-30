@@ -1,3 +1,4 @@
+import ExtensionEvents
 import NativeMessaging
 import WebKit
 

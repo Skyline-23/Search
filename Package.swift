@@ -50,7 +50,7 @@ let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = 
 ]
 
 // Shared fixtures construct an isolated application for each integration suite.
-let testSupport: [Target.Dependency] = ["TransientPreferences", "SitePermissions", "NativeMessaging", "Search", "NoWindows"]
+let testSupport: [Target.Dependency] = ["ExtensionEvents", "TransientPreferences", "SitePermissions", "NativeMessaging", "Search", "NoWindows"]
 let appTests: [Target] = suites.map { suite in
     let others = suites.filter { $0.name != suite.name }
     let excluded = others.flatMap { $0.folders + ["Fixtures/" + $0.name] }
@@ -96,6 +96,8 @@ let package = Package(
         .target(name: "FolderSync"),
         .target(name: "FolderSyncTestSupport", dependencies: ["FolderSync"], path: "Tests/FolderSyncTestSupport"),
         .testTarget(name: "FolderSyncTests", dependencies: ["FolderSync", "FolderSyncTestSupport"]),
+        .target(name: "ExtensionEvents"),
+        .testTarget(name: "ExtensionEventsTests", dependencies: ["ExtensionEvents"]),
         // Mac bitmap work shared by Search and the optional inspector.
         .target(
             name: "PageRendering",
@@ -140,6 +142,7 @@ let package = Package(
                 "RequestPolicies",
                 "PopoverPresentation",
                 "FolderSync",
+                "ExtensionEvents",
                 "SearchPluginAPI",
                 "PageRendering",
                 .product(name: "ContentRules", package: "SearchCore"),

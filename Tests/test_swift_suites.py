@@ -56,6 +56,13 @@ class SwiftSuitesTests(unittest.TestCase):
         self.assertIn("SearchWindowTests", self.plan.select([Path("Sources/FolderSync/SyncMerge.swift")]))
         self.assertEqual(self.plan.select([Path("Tests/FolderSyncTests/FolderMergeTests.swift")]), {"FolderSyncTests"})
 
+    def test_extension_events_keep_their_own_tests_separate_from_webkit(self):
+        chosen = self.plan.select([Path("Sources/ExtensionEvents/IdleWatch.swift")])
+        self.assertTrue({"ExtensionEventsTests", "SearchExtensionTests"} <= chosen)
+        self.assertNotIn("NativeMessagingTests", chosen)
+        self.assertEqual(self.plan.select([Path("Tests/ExtensionEventsTests/ExtensionWatchTests.swift")]),
+                         {"ExtensionEventsTests"})
+
     def test_native_messaging_covers_passwords_and_extensions_but_runs_independently(self):
         chosen = self.plan.select([Path("Sources/NativeMessaging/HostPipe.swift")])
         self.assertTrue({"SearchApplePasswordsTests", "SearchExtensionTests", "NativeMessagingTests"} <= chosen)

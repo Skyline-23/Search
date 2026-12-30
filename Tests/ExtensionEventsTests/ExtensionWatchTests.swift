@@ -1,18 +1,31 @@
 import Combine
 import XCTest
-@testable import Search
+@testable import ExtensionEvents
 
 /// What the browser keeps for extensions that listen for tab groups or for
-/// idleness (ExtensionWatch.swift): nothing at all while none does, and one
+/// idleness: nothing at all while none does, and one
 /// word on a port, not a reading for each, when something changes.
 @MainActor
 final class ExtensionWatchTests: XCTestCase {
     /// A context to speak to, and what it was told.
     @MainActor private final class Port: ExtensionEventPort {
+        let input = PassthroughSubject<Any, Error>()
+        var messages: AnyPublisher<Any, Error> { input.eraseToAnyPublisher() }
         var told: [[String: Any]] = []
         var isDisconnected = false
-        func deliver(_ event: [String: Any]) { told.append(event) }
-        func stopListening() { isDisconnected = true }
+        var disconnectOnReply = false
+        var stops = 0
+
+        func deliver(_ event: [String: Any]) {
+            told.append(event)
+            if disconnectOnReply { input.send(completion: .finished) }
+        }
+
+        func stopListening() {
+            stops += 1
+            isDisconnected = true
+            input.send(completion: .finished)
+        }
     }
 
     @MainActor private final class Context {
@@ -23,6 +36,100 @@ final class ExtensionWatchTests: XCTestCase {
             set { port.isDisconnected = !newValue }
         }
         lazy var ear = ExtensionEar(extensionID: "test", port: port)
+    }
+
+    func testHandshakeStartsOnlyOnListenAndReplaysStateWithoutAddingATimer() {
+        let source = Idle(), port = Port()
+        source.reading = .init(locked: false, quiet: 20)
+        let listeners = ExtensionListeners(activity: source)
+        listeners.connect(port, extensionID: "a", feed: .idle)
+        port.input.send(["listen": false])
+        port.input.send("invalid")
+        XCTAssertEqual(port.told.count, 1)
+        XCTAssertEqual(port.told.first?["ready"] as? Bool, true)
+        XCTAssertEqual(source.observing, 0)
+        for _ in 0..<2 { port.input.send(["listen": true, "every": 1] as [String: Any]) }
+        XCTAssertEqual(port.told.compactMap { $0["listening"] as? Bool }, [true, true])
+        XCTAssertEqual(port.told.compactMap { $0["state"] as? String }, ["idle", "idle"])
+        XCTAssertEqual(source.observing, 1)
+        XCTAssertEqual(source.pending.map(\.delay), [15])
+        port.input.send(["listen": true, "every": Double.infinity] as [String: Any])
+        XCTAssertEqual(source.pending.map(\.delay), [41])
+        port.input.send(completion: .finished)
+        XCTAssertEqual(port.stops, 1)
+        XCTAssertTrue(source.pending.isEmpty)
+        XCTAssertEqual(source.stoppedObserving, 1)
+    }
+
+    func testRestartDropsOnlyTheWorkerInThatProfile() {
+        let source = Idle(), groups = Groups(), other = Groups()
+        let worker = Port(), popup = Port(), separate = Port()
+        let listeners = ExtensionListeners(activity: source)
+        listeners.connect(worker, extensionID: "a", feed: .groups(groups.watch))
+        listeners.connect(popup, extensionID: "a", feed: .idle)
+        listeners.connect(separate, extensionID: "b", feed: .groups(other.watch))
+        worker.input.send(["listen": true, "worker": true])
+        popup.input.send(["listen": true])
+        separate.input.send(["listen": true, "worker": true])
+        XCTAssertTrue(groups.watch.isListened)
+        listeners.workerGone(of: "a")
+        XCTAssertEqual(worker.stops, 1)
+        XCTAssertFalse(groups.watch.isListened)
+        XCTAssertTrue(other.watch.isListened)
+        XCTAssertTrue(listeners.idle.isRunning)
+        XCTAssertEqual(listeners.status(in: groups.watch)["ports"] as? Int, 2)
+        XCTAssertEqual(popup.stops + separate.stops, 0)
+    }
+
+    func testDisconnectDuringTheReplyDoesNotReviveASubscription() {
+        let source = Idle(), port = Port(), groups = Groups()
+        let listeners = ExtensionListeners(activity: source)
+        listeners.connect(port, extensionID: "a", feed: .idle)
+        port.disconnectOnReply = true
+        port.input.send(["listen": true])
+        XCTAssertEqual(port.stops, 1)
+        XCTAssertEqual(source.observing, 0)
+        XCTAssertEqual(listeners.status(in: groups.watch)["ports"] as? Int, 0)
+    }
+
+    func testSilentDisconnectIsSweptAndErrorsCloseTheNewListener() {
+        let source = Idle(), groups = Groups(), old = Port(), next = Port()
+        let listeners = ExtensionListeners(activity: source)
+        listeners.connect(old, extensionID: "a", feed: .idle)
+        old.input.send(["listen": true])
+        old.isDisconnected = true
+        listeners.connect(next, extensionID: "a", feed: .groups(groups.watch))
+        XCTAssertEqual(source.stoppedObserving, 1)
+        XCTAssertEqual(old.stops, 1)
+        next.input.send(["listen": true])
+        XCTAssertTrue(groups.watch.isListened)
+        next.input.send(completion: .failure(CancellationError()))
+        XCTAssertEqual(next.stops, 1)
+        XCTAssertFalse(groups.watch.isListened)
+        XCTAssertEqual(listeners.status(in: groups.watch)["ports"] as? Int, 0)
+    }
+
+    func testReleasingOneRegistryLeavesTheOtherAlone() {
+        let source = Idle(), groups = Groups(), tab = Port(), idle = Port(), other = Port()
+        let second = ExtensionListeners(activity: source)
+        second.connect(other, extensionID: "a", feed: .idle)
+        other.input.send(["listen": true])
+        var first: ExtensionListeners? = ExtensionListeners(activity: source)
+        weak var original: ExtensionListeners?
+        original = first
+        first?.connect(tab, extensionID: "a", feed: .groups(groups.watch))
+        first?.connect(idle, extensionID: "a", feed: .idle)
+        tab.input.send(["listen": true])
+        idle.input.send(["listen": true])
+        XCTAssertEqual(source.pending.count, 2)
+        first = nil
+        XCTAssertNil(original)
+        XCTAssertFalse(groups.watch.isListened)
+        XCTAssertEqual(tab.stops, 1)
+        XCTAssertEqual(idle.stops, 1)
+        XCTAssertEqual(source.pending.count, 1)
+        XCTAssertTrue(second.idle.isRunning)
+        XCTAssertEqual(other.stops, 0)
     }
 
     // MARK: groups
@@ -259,7 +366,7 @@ final class ExtensionWatchTests: XCTestCase {
         watch?.add(context.ear, threshold: 60)
         XCTAssertEqual(idle.pending.count, 1)
         watch = nil
-        idle.reading.locked = true
+        idle.reading = .init(locked: true, quiet: 0)
         idle.changes.send()
         idle.scheduled.first?.fire.send()
         XCTAssertTrue(context.told.isEmpty)

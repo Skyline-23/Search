@@ -4,6 +4,7 @@ import WebKit
 import Combine
 import NativeMessaging
 import PopoverPresentation
+import ExtensionEvents
 
 // Chrome extensions, on WebKit.
 //
