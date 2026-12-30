@@ -1,5 +1,6 @@
 import Combine
 import SwiftUI
+import TabPolicy
 import WebKit
 
 // Spaces: separate sets of tabs in the one window, each with its own
@@ -318,6 +319,7 @@ extension Browser {
         if reusePins, sharesPinPages(in: id) { spaceMotion.sharedPinOwner = id }
         // Its loose rows, for the space coming in (see rowKey).
         let leaving = looseRow
+        let previous = activeSplit?.left ?? activeID
 
         spaceID = id
         sitePanelFollowsSpace()
@@ -349,7 +351,7 @@ extension Browser {
             showRow([], active: nil)
             restoreSession()
         }
-        handOverRowKeys(leaving)
+        handOverRowKeys(leaving, previous: previous)
         returnSpaceVideo()
         // The space's pin in front, in a window that leaves them out: the
         // tab it left there instead (see Pinless.swift).
@@ -376,7 +378,7 @@ extension Browser {
     /// The key a loose row of the column is drawn under: the tab's own, kept
     /// with it as it moves, so a tab opened, closed or carried among the
     /// others moves as it always has — until another space comes in, whose
-    /// tabs are given the rows of the one going, place by place
+    /// tabs are given the rows of the one going, around the selection
     /// (handOverRowKeys). Drawn under their own ids, every row of the space
     /// going was taken down and every row of the one coming was built anew,
     /// 2 ms a row, close to half a second for a space of 200 tabs; given
@@ -397,17 +399,23 @@ extension Browser {
         return loose.filter { !off.contains($0.id) }
     }
 
-    /// The rows of `leaving`, the loose tabs of the space gone, for the
-    /// loose tabs now on screen, in their order; past its end, each tab its
-    /// own key, or a new one where that key went to one of the others. Only
-    /// this row's tabs keep one.
-    private func handOverRowKeys(_ leaving: [Tab]) {
+    /// On arrival the column centres the front tab. Keep its neighbours
+    /// in the rows already on screen. A split scrolls to its first page.
+    private func handOverRowKeys(_ leaving: [Tab], previous: Tab.ID?) {
+        let incoming = looseRow
+        let current = activeSplit?.left ?? activeID
+        let handoff = ColumnRowHandoff(
+            leaving: leaving.count, arriving: incoming.count,
+            from: previous.flatMap { id in leaving.firstIndex { $0.id == id } },
+            to: current.flatMap { id in incoming.firstIndex { $0.id == id } }
+        )
         let handed = leaving.map(rowKey)
         var kept: [Tab.ID: Int] = [:]
+        kept.reserveCapacity(incoming.count)
         var taken = Set(handed)
-        for (index, tab) in looseRow.enumerated() {
-            if index < handed.count {
-                kept[tab.id] = handed[index]
+        for (index, tab) in incoming.enumerated() {
+            if let source = handoff.source(for: index) {
+                kept[tab.id] = handed[source]
                 continue
             }
             var key = spaceMotion.rowKeys[tab.id] ?? 0
