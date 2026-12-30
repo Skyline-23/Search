@@ -131,6 +131,15 @@ final class Favicons: ObservableObject {
 
     private let network: (any IconNetworking)?
 
+    // A view that changes appearance can draw an icon in its previous
+    // look (#917). Each catalog creates a renderer per look on first use.
+    private lazy var lightIcons = SVGIcons(dark: false)
+    private lazy var darkIcons = SVGIcons(dark: true)
+
+    func renderer(dark: Bool) -> SVGIcons {
+        dark ? darkIcons : lightIcons
+    }
+
     init(folder: URL, network: (any IconNetworking)? = nil) {
         self.network = network
         self.folder = folder
@@ -636,7 +645,7 @@ final class Favicons: ObservableObject {
             // An SVG icon: drawn by WebKit, never by a decoder of this
             // process's own, then read back as the PNG it drew (#680).
             if decoded == nil, SVGIcons.looksLikeSVG(data, response: response),
-               let png = await (dark ? SVGIcons.dark : SVGIcons.light).png(from: data) {
+               let png = await renderer(dark: dark).png(from: data) {
                 decoded = await Favicons.square(png)
                 ident = drawn
             }
@@ -1011,12 +1020,8 @@ final class IconRelay: NSObject, WKScriptMessageHandler {
 /// with it its process. What it draws is kept as the PNGs every icon is.
 @MainActor
 final class SVGIcons: NSObject, WKNavigationDelegate {
-    /// One for each look, since an SVG is drawn in the look of the view it's
-    /// in; one view switched between them drew some icons in the other look.
-    static let light = SVGIcons(dark: false), dark = SVGIcons(dark: true)
-
     private let dark: Bool
-    private init(dark: Bool) { self.dark = dark }
+    fileprivate init(dark: Bool) { self.dark = dark }
 
     /// The largest SVG drawn, in bytes. Icons are a few kilobytes.
     nonisolated static let limit = 256 * 1024

@@ -10,6 +10,29 @@ final class FaviconMemoryTests: WindowTestCase {
         super.setUp()
     }
 
+    func testRenderersBelongToOneCatalogAndOneAppearance() {
+        let first = testWindows.pageServices.display.icons
+        let second = isolatedWindows().pageServices.display.icons
+        let window = testWindows.makeWindow(record: WindowRecord())
+        defer { window.closeAll() }
+        for dark in [false, true] {
+            let view = first.renderer(dark: dark)
+            XCTAssertTrue(window.pageServices.display.icons.renderer(dark: dark) === view)
+            XCTAssertFalse(first.renderer(dark: !dark) === view)
+            XCTAssertFalse(second.renderer(dark: dark) === view)
+        }
+    }
+
+    func testReleasingACatalogReleasesItsRenderers() {
+        weak var renderer: SVGIcons?
+        autoreleasepool {
+            let icons = Favicons(folder: TestWorld.home.appendingPathComponent(UUID().uuidString))
+            renderer = icons.renderer(dark: false)
+            XCTAssertNotNil(renderer)
+        }
+        XCTAssertNil(renderer)
+    }
+
     func testClearingHistoryReleasesItsCachedImagesButNotAnOpenTabs() async throws {
         _ = NSApplication.shared
         let icons = testWindows.pageServices.display.icons
