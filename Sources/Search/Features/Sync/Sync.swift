@@ -238,8 +238,11 @@ final class Sync: ObservableObject {
                 // A profile removed while the pass waited is left alone.
                 guard let profile = self.registry.directory.profiles.list.first(where: { $0.id == id }) else { continue }
                 seen.formUnion(await self.run(scope: Sync.scope(id), in: root,
-                                              current: { self.items(of: id, base: $0) },
-                                              apply: { self.apply($0, to: profile) },
+                                              current: { self.registry.snapshot(profile).items(base: $0) },
+                                              apply: { live in
+                                                  let local = self.registry.snapshot(profile)
+                                                  self.registry.adopt(local.applying(live), replacing: local.spaces)
+                                              },
                                               live: { [weak self] in
                     Sync.carriesOn(started: started, now: self?.generation, profile: id,
                                     profiles: self?.registry.directory.profiles.list.map(\.id) ?? [])
@@ -375,55 +378,7 @@ final class Sync: ObservableObject {
         watchers[scope] = source
     }
 
-    // MARK: - a profile's things
-
-    /// A profile's spaces, pins and bookmarks as items.
-    func items(of profile: UUID, base: [String: String]) -> [String: String] {
-        let spaces = registry.directory.spaces(of: profile)
-        var bySpace: [UUID: [PinDef]] = [:]
-        var folders: [UUID: [PinFolder]] = [:]
-        for space in spaces {
-            let defs = registry.pins.defs(space.id)
-            if !defs.isEmpty { bySpace[space.id] = defs }
-            let kept = registry.pins.folders(space.id)
-            if !kept.isEmpty { folders[space.id] = kept }
-        }
-        var out = SyncItems.spaces(spaces, base: base)
-        out.merge(SyncItems.pins(bySpace: bySpace, shared: registry.pins.shared(profile), base: base)) { a, _ in a }
-        out.merge(SyncItems.pinFolders(folders)) { a, _ in a }
-        out.merge(SyncItems.bookmarks(registry.directory.libraries.bookmarks(profile).roots)) { a, _ in a }
-        return out
-    }
-
-    /// The merged items made so: spaces first, so pins have their space;
-    /// then each space's folders, so pins land in theirs at once.
-    func apply(_ live: [String: String], to profile: Profile) {
-        let id = profile.id
-        let home = profile.home
-        let local = registry.directory.spaces(of: id)
-        let spaces = SyncItems.applySpaces(live, to: local, profile: id, home: home)
-        for gone in local where !spaces.contains(where: { $0.id == gone.id }) {
-            registry.remove(gone, from: id)
-        }
-        if spaces != registry.directory.spaces(of: id) {
-            // The order is the one merged, wherever the home is in it.
-            defaults.set(true, forKey: "spaces.orderKept")
-            registry.directory.save(spaces, profile: id)
-        }
-
-        for space in spaces {
-            let local = registry.pins.folders(space.id)
-            let folders = PinTree.sanitized(SyncItems.applyPinFolders(live, space: space.id, local: local))
-            if folders != local { registry.pins.setFolders(space.id, folders, from: nil) }
-        }
-
-        var localPins: [UUID: [PinDef]] = [:]
-        for space in spaces { localPins[space.id] = registry.pins.defs(space.id) }
-        let pins = SyncItems.applyPins(live, spaces: spaces.map(\.id), local: localPins, localShared: registry.pins.shared(id))
-        registry.pins.adopt(pins.bySpace, in: spaces.map(\.id), shared: pins.shared, profile: id)
-
-        registry.directory.libraries.bookmarks(id).adopt(SyncItems.applyBookmarks(live))
-    }
+    // MARK: - status in Settings
 
     var summary: String {
         guard let folder else { return "" }
