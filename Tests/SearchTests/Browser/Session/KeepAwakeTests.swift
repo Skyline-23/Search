@@ -102,7 +102,7 @@ final class KeepAwakeTests: WindowTestCase {
         _ = page.web
         let request = browser.sleep(page)
         browser.keepAwake(true, for: page)
-        let reason = await request.value
+        let reason = await request.presentedValue
         XCTAssertEqual(reason, "kept awake for this site")
         XCTAssertNotNil(page.built)
     }

@@ -38,7 +38,7 @@ final class SleepingWindowTests: WindowTestCase {
                     document.querySelector('#panel').scrollTop = 410;
                     """)
             }
-            let reason = await browser.sleep(tab).value
+            let reason = await browser.sleep(tab).presentedValue
             XCTAssertEqual(reason, "asleep")
             return tab
         }

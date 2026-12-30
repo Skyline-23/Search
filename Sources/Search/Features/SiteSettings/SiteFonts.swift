@@ -35,9 +35,15 @@ actor SiteFonts {
     nonisolated static let mostPerPage = 16_000_000
 
     @MainActor
-    static func put(_ faces: [(face: Face, data: String)], on host: String, in web: WKWebView) -> Future<Any?, Never> {
+    static func put(_ faces: [(face: Face, data: String)], on host: String, in web: WKWebView) -> Future<Void, Never> {
         let list = faces.map { ["family": $0.face.family, "weight": $0.face.weight, "italic": $0.face.italic, "data": $0.data] as [String: Any] }
-        return web.callResult(script, arguments: ["faces": list, "host": host])
+        // A font install only signals completion. Keep JavaScript objects
+        // in the WebKit callback even when tests wait for delivery.
+        return Future { finish in
+            web.callAsyncJavaScript(script, arguments: ["faces": list, "host": host], in: nil, in: Web.world) { _ in
+                finish(.success(()))
+            }
+        }
     }
 
     /// Once each: a style still being written comes here on every change.

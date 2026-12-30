@@ -108,7 +108,7 @@ final class PinSleepTests: WindowTestCase {
         let away = pin(site)
         _ = away.web
         park([away])
-        let said = await browser.sleep(away).value
+        let said = await browser.sleep(away).presentedValue
         XCTAssertEqual(said, "asleep")
         XCTAssertTrue(away.asleep)
     }

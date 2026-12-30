@@ -62,14 +62,14 @@ final class SiteFontsTests: WindowTestCase {
         for _ in 0..<200 where await width() == nil { try await Task.sleep(for: .milliseconds(25)) }
         let before = try unwrapped(await width())
         let faces = [(face: SiteFonts.Face(family: "Handed Over", file: file, weight: "400", italic: false), data: data)]
-        _ = await SiteFonts.put(faces, on: "elsewhere.example", in: web).value
+        await SiteFonts.put(faces, on: "elsewhere.example", in: web).presentedValue
         try await Task.sleep(for: .milliseconds(200))
         let elsewhere = await width()
         XCTAssertEqual(elsewhere, before)
         let count = "document.fonts.size"
         let none = try await web.evaluateJavaScript(count) as? Int
         XCTAssertEqual(none, 0, "nor can it see that there was one")
-        _ = await SiteFonts.put(faces, on: server.url("/").host() ?? "", in: web).value
+        await SiteFonts.put(faces, on: server.url("/").host() ?? "", in: web).presentedValue
         for _ in 0..<80 {
             if let now = await width(), now > before * 1.5 {
                 // The page can see it wears a font, never the file's bytes.

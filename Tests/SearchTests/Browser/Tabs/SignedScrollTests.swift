@@ -37,7 +37,7 @@ final class SignedScrollTests: WindowTestCase {
             let position = "document.querySelector('#panel').\(axis)"
             let before = try await web.evaluateJavaScript("\(position) = \(offset); \(position)")
             XCTAssertEqual(before as? Int, offset, layout)
-            let result = await browser.sleep(tab).value
+            let result = await browser.sleep(tab).presentedValue
             XCTAssertEqual(result, "asleep")
             let restore = try XCTUnwrap(KeptPlace.script(for: tab), layout)
             let next = WKWebView(frame: web.frame, configuration: WKWebViewConfiguration())

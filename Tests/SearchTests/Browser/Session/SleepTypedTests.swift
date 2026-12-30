@@ -78,13 +78,13 @@ final class SleepTypedTests: WindowTestCase {
     func testPutToSleepByHandAsksAndCancelKeepsItAwake() async throws {
         let tab = try await typed("https://notes.example/edit")
         testWindows.questions.testing = false
-        let no = await browser.sleepByHand(tab).value
+        let no = await browser.sleepByHand(tab).presentedValue
         XCTAssertEqual(no, "cancelled")
         XCTAssertNotNil(tab.built)
         XCTAssertFalse(tab.asleep)
 
         testWindows.questions.testing = true
-        let yes = await browser.sleepByHand(tab).value
+        let yes = await browser.sleepByHand(tab).presentedValue
         XCTAssertEqual(yes, "asleep", "asked rather than refused, and put to sleep on yes")
         XCTAssertNil(tab.built)
     }
@@ -117,7 +117,7 @@ final class SleepTypedTests: WindowTestCase {
     // MARK: -
 
     private func sleep(_ tab: Tab) async -> String {
-        await browser.sleep(tab).value
+        await browser.sleep(tab).presentedValue
     }
 
     /// A tab off screen, loaded, with something typed in its box.
@@ -151,7 +151,7 @@ final class SleepTypedTests: WindowTestCase {
             "const box = document.querySelector('textarea'); box.focus(); document.execCommand('insertText', false, 'draft'); box.value",
             contentWorld: .page)
         for _ in 0..<20 {
-            let held = await tab.unsaved().value
+            let held = await tab.unsaved().presentedValue
             if held { return }
             try await Task.sleep(for: .milliseconds(100))
         }

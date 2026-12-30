@@ -41,7 +41,7 @@ final class PageSaveTests: WindowTestCase {
         try previous.write(to: file)
         let pending = browser.savePage(tab, to: file)
         tab.didCommit()
-        let result = await pending.value
+        let result = await pending.presentedValue
         XCTAssertFalse(result)
         XCTAssertEqual(try Data(contentsOf: file), previous)
     }
@@ -79,7 +79,7 @@ final class PageSaveTests: WindowTestCase {
 
     private func save(_ tab: Search.Tab, in browser: Browser) async throws -> URL {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("Search-Page-\(UUID().uuidString).webarchive")
-        let worked = await browser.savePage(tab, to: file).value
+        let worked = await browser.savePage(tab, to: file).presentedValue
         XCTAssertTrue(worked)
         return file
     }

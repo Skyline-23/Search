@@ -9,7 +9,7 @@ final class PageReadsTests: XCTestCase {
         for index in 0..<100 {
             let answer = reads.start(Just(index), cancelled: -1)
             XCTAssertEqual(reads.count, 0)
-            let value = await answer.value
+            let value = await answer.presentedValue
             XCTAssertEqual(value, index)
         }
     }
@@ -26,8 +26,8 @@ final class PageReadsTests: XCTestCase {
         XCTAssertEqual(reads.count, 1)
         a.send("first")
         XCTAssertEqual(reads.count, 0)
-        let left = await first.value
-        let right = await second.value
+        let left = await first.presentedValue
+        let right = await second.presentedValue
         XCTAssertEqual(left, "first")
         XCTAssertEqual(right, "second")
     }
@@ -35,7 +35,7 @@ final class PageReadsTests: XCTestCase {
     func testAnEmptyReadCannotLeaveAWaiterSuspended() async {
         let reads = OneShotSubscriptions()
         let answer = reads.start(Empty<Int, Never>(), cancelled: -1)
-        let value = await answer.value
+        let value = await answer.presentedValue
         XCTAssertEqual(value, -1)
         XCTAssertEqual(reads.count, 0)
     }
@@ -72,7 +72,7 @@ final class PageReadsTests: XCTestCase {
         reads.observe(messages) { $0.sink { seen.append($0) } }
         reads.cancelAll()
         messages.send(3)
-        let answer = await result.value
+        let answer = await result.presentedValue
         XCTAssertEqual(answer, -1)
         XCTAssertEqual(reads.count, 0)
         XCTAssertTrue(seen.isEmpty)

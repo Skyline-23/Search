@@ -38,13 +38,13 @@ final class SiteInteractionTests: XCTestCase {
 
         let before = try await used(site, in: store)
         XCTAssertFalse(before, "nothing yet")
-        _ = await WebKitInteraction.record(URL(string: site)!, in: store).value
+        _ = await WebKitInteraction.record(URL(string: site)!, in: store).presentedValue
         let after = try await used(site, in: store)
         XCTAssertTrue(after, "counted as used")
         let elsewhere = try await used(other, in: store)
         XCTAssertFalse(elsewhere, "and only that site")
         // Never a page of Search's own.
-        _ = await WebKitInteraction.record(URL(string: "about:blank")!, in: store).value
+        _ = await WebKitInteraction.record(URL(string: "about:blank")!, in: store).presentedValue
         await withCheckedContinuation { done in WKWebsiteDataStore.remove(forIdentifier: id) { _ in done.resume() } }
     }
 }
