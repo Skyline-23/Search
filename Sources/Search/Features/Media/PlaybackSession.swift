@@ -19,6 +19,8 @@ final class PlaybackSession {
     /// `pictured` went there because its page was scrolled past it: it comes
     /// back when it is in sight again, not when its tab is.
     var scrolledOut = false
+    /// The messages used by hidden probes in place of a real PiP window.
+    var scrollObservations: [Bool] = []
     /// The subframe holding `pictured`, when the video lives in an iframe (#851).
     var picturedFrame: WKFrameInfo?
     /// The subframe holding `floating`, when the video lives in an iframe (#851).

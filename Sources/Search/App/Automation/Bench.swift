@@ -5253,7 +5253,7 @@ final class Bench {
                         "escapes": seam?.escapes ?? 0, "toggles": seam?.toggles ?? 0,
                         "showing": browser.floater.showing, "floating": browser.floating?.uuidString ?? "",
                         "playing": browser.active?.playingVideo ?? false,
-                        "past": ScrolledPast.said,
+                        "past": browser.playback.scrollObservations,
                         "reopens": reopens.map { $0 as Any } ?? NSNull(), "minimized": window.isMiniaturized,
                         // Every window the app has, as AppKit's Dock click,
                         // ⌘` and the Window menu judge them.

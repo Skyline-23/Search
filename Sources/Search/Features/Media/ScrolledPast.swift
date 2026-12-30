@@ -11,10 +11,6 @@ import WebKit
 enum ScrolledPast {
     static let key = "float.scrolled"
 
-    /// What pages said on a test run, which puts no picture in picture on
-    /// anybody's screen.
-    @MainActor static var said: [Bool] = []
-
     /// The page's own document only. Told over MediaKeys' handler as
     /// { past: true } once less than 55% of the video is in sight, and
     /// { past: false } once that much is again. A video counts only once it

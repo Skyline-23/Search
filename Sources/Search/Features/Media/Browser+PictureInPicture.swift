@@ -27,7 +27,7 @@ extension Browser {
     /// (ScrolledPast.swift). macOS has one picture in picture: another video
     /// already out stays the one.
     func scrolled(_ tab: Tab, past: Bool) {
-        if Store.testing { return ScrolledPast.said.append(past) }
+        if Store.testing { return playback.scrollObservations.append(past) }
         guard past else {
             if pictured == tab.id, playback.scrolledOut { unpicture(tab) }
             return

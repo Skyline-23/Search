@@ -50,6 +50,19 @@ final class ScrolledPastTests: XCTestCase {
         XCTAssertFalse(watching(second))
     }
 
+    func testHiddenScrollEventsStayInTheirPlaybackSession() {
+        _ = NSApplication.shared
+        let windows = isolatedWindows()
+        let first = windows.makeWindow(record: WindowRecord())
+        let other = windows.makeWindow(record: WindowRecord())
+        defer { first.closeAll(); other.closeAll() }
+        let page = Tab(services: windows.pageServices)
+        first.scrolled(page, past: true)
+        first.scrolled(page, past: false)
+        XCTAssertEqual(first.playback.scrollObservations, [true, false])
+        XCTAssertTrue(other.playback.scrollObservations.isEmpty)
+    }
+
     func testALineUnderFloatTheVideoOnItsOwn() {
         XCTAssertEqual(SettingsIndex.item(ScrolledPast.key)?.within, "float.own")
         XCTAssertTrue(SettingsIndex.find("scroll").contains { $0.id == ScrolledPast.key })
