@@ -7,6 +7,7 @@ import XCTest
 /// only request-header rules and the allow rules beside them, only from a
 /// ruleset file inside the extension's folder.
 @available(macOS 15.4, *)
+@MainActor
 final class ExtensionStaticHeaderRulesTests: XCTestCase {
     private func folder() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("static-header-rules-\(UUID().uuidString)")
@@ -19,7 +20,7 @@ final class ExtensionStaticHeaderRulesTests: XCTestCase {
         try JSONSerialization.data(withJSONObject: rules).write(to: folder.appendingPathComponent(name))
     }
 
-    func testOnlyHeaderAndAllowRulesOfSetsWithHeaderRules() throws {
+    func testOnlyHeaderAndAllowRulesOfSetsWithHeaderRules() async throws {
         let root = try folder()
         try write([
             ["id": 1, "action": ["type": "modifyHeaders", "requestHeaders": [["header": "Origin", "operation": "set", "value": "https://www.icloud.com"]]],
@@ -35,12 +36,12 @@ final class ExtensionStaticHeaderRulesTests: XCTestCase {
             ["id": "headers", "enabled": true, "path": "rules.json"],
             ["id": "blocking", "enabled": true, "path": "/block.json"],
         ]]]
-        let sets = ExtensionShims.staticHeaderRules(manifest, in: root)
+        let sets = await ExtensionShims.staticHeaderRules(manifest, in: root)
         XCTAssertEqual(Set(sets.keys), ["headers"], "a ruleset without request-header rules is left out")
         XCTAssertEqual(sets["headers"]?.compactMap { $0["id"] as? Int }, [1, 2], "the header rule and the allow rule only")
     }
 
-    func testARulesetOutsideTheFolderIsNotRead() throws {
+    func testARulesetOutsideTheFolderIsNotRead() async throws {
         let parent = try folder()
         let root = parent.appendingPathComponent("ext")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -51,12 +52,15 @@ final class ExtensionStaticHeaderRulesTests: XCTestCase {
             ["id": "up", "path": "../outside.json"],
             ["id": "link", "path": "link.json"],
         ]]]
-        XCTAssertTrue(ExtensionShims.staticHeaderRules(manifest, in: root).isEmpty)
+        let sets = await ExtensionShims.staticHeaderRules(manifest, in: root)
+        XCTAssertTrue(sets.isEmpty)
     }
 
-    func testNoRulesetsNoRules() {
-        XCTAssertTrue(ExtensionShims.staticHeaderRules([:], in: URL(fileURLWithPath: "/nonexistent")).isEmpty)
-        XCTAssertTrue(ExtensionShims.staticHeaderRules(["declarative_net_request": ["rule_resources": "x"]],
-                                                       in: URL(fileURLWithPath: "/nonexistent")).isEmpty)
+    func testNoRulesetsNoRules() async {
+        let folder = URL(fileURLWithPath: "/nonexistent")
+        let empty = await ExtensionShims.staticHeaderRules([:], in: folder)
+        let invalid = await ExtensionShims.staticHeaderRules(["declarative_net_request": ["rule_resources": "x"]], in: folder)
+        XCTAssertTrue(empty.isEmpty)
+        XCTAssertTrue(invalid.isEmpty)
     }
 }

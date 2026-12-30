@@ -576,13 +576,27 @@ enum ExtensionShims {
     /// (see headerRules there). A ruleset's file is read only when it has
     /// the word in it, so a blocker's lists of tens of megabytes cost a
     /// search, not a parse; a ruleset without any is left out.
-    nonisolated static func staticHeaderRules(_ manifest: [String: Any], in folder: URL) -> [String: [[String: Any]]] {
+    static func staticHeaderRules(_ manifest: [String: Any], in folder: URL) async -> [String: [[String: Any]]] {
         guard let dnr = manifest["declarative_net_request"] as? [String: Any],
               let resources = dnr["rule_resources"] as? [[String: Any]] else { return [:] }
+        // The WebKit manifest stays here. The file reader gets plain
+        // names and transfers ownership of its freshly parsed dictionaries.
+        let files = resources.compactMap { resource -> (String, String)? in
+            guard let id = resource["id"] as? String, let name = resource["path"] as? String else { return nil }
+            return (id, name)
+        }
+        guard !files.isEmpty else { return [:] }
+        return await withCheckedContinuation { reply in
+            DispatchQueue.global(qos: .userInitiated).async {
+                reply.resume(returning: readHeaderRules(files, in: folder))
+            }
+        }
+    }
+
+    nonisolated private static func readHeaderRules(_ files: [(String, String)], in folder: URL) -> sending [String: [[String: Any]]] {
         var sets: [String: [[String: Any]]] = [:]
-        for resource in resources {
-            guard let set = resource["id"] as? String, let name = resource["path"] as? String,
-                  let url = inside(name, of: folder),
+        for (set, name) in files {
+            guard let url = inside(name, of: folder),
                   let data = try? Data(contentsOf: url), data.range(of: Data("requestHeaders".utf8)) != nil,
                   let rules = (try? JSONSerialization.jsonObject(with: data)) as? [Any]
             else { continue }
@@ -8289,8 +8303,7 @@ enum ExtensionShims {
             let run = owner.runs[id]
             if let kept = run.headers, kept.version == version { return kept.sets }
             let folder = owner.package(id)
-            nonisolated(unsafe) let given = manifest
-            let sets = await Task.detached { staticHeaderRules(given, in: folder) }.value
+            let sets = await staticHeaderRules(manifest, in: folder)
             run.headers = (version, sets)
             return sets
 
