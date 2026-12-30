@@ -12,7 +12,7 @@ final class SmartZoomTests: WindowTestCase {
 
     private let tap = CGPoint(x: 300, y: 160)
 
-    private func withPage(zoom: CGFloat = 1, _ check: (PageView) async throws -> Void) async throws {
+    private func withPage(zoom: CGFloat = 1, _ check: @MainActor (PageView) async throws -> Void) async throws {
         _ = NSApplication.shared
         let motion = (testWindows.preferences.motion.instant, testWindows.preferences.motion.testReduceMotion)
         testWindows.preferences.motion.instant = false

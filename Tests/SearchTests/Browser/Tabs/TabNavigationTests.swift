@@ -279,7 +279,7 @@ final class TabNavigationTests: WindowTestCase {
         try wheel(page, 4)
     }
 
-    private func withBusyPage(_ check: (PageView, URL) async throws -> Void) async throws {
+    private func withBusyPage(_ check: @MainActor (PageView, URL) async throws -> Void) async throws {
         let gate = DispatchSemaphore(value: 0)
         let server = try LocalPageServer([
             "/first": .init(type: "text/html", body: "<p>First</p>"),

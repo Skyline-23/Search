@@ -653,9 +653,8 @@ final class FormFieldCorpusTests: WindowTestCase {
             try await withCheckedThrowingContinuation { self.continuation = $0 }
         }
 
-        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            decisionHandler(action.request.url?.scheme == "about" || !done ? .allow : .cancel)
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+            action.request.url?.scheme == "about" || !done ? .allow : .cancel
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
