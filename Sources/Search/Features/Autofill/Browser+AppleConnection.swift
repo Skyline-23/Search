@@ -89,9 +89,7 @@ extension Browser {
             .dropFirst()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] state in
-                MainActor.assumeIsolated {
-                    if state == .paired { self?.endApplePairing(paired: true) }
-                }
+                if state == .paired { self?.endApplePairing(paired: true) }
             }
         if apple.state == .idle { Task { await apple.connect() } }
     }

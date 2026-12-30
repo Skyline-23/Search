@@ -72,7 +72,7 @@ final class AppleKeeper {
     nonisolated static let log = Logger(subsystem: "com.officecommun.search", category: "ApplePasswords")
 
     /// This process was started as the keeper: it keeps, and never returns.
-    nonisolated static func runIfAsked() {
+    static func runIfAsked() {
         let arguments = CommandLine.arguments
         guard arguments.count >= 2, arguments[1] == flag else { return }
         // A debug build's test world may be given a made-up helper. A release
@@ -87,30 +87,28 @@ final class AppleKeeper {
         // Its own signature read now, while its files are where they were:
         // an update moves them aside and deletes them.
         Signature.settle()
-        MainActor.assumeIsolated {
-            // Where Search is now: an update puts the new one at the same
-            // place, an uninstall leaves nothing there.
-            let home = Bundle.main.bundlePath
-            let hosts = NativeHosts()
-            let files = AppleKeeperFiles(root: Store.folder)
-            let keeper = AppleKeeper(helper: HelperLink(hosts: hosts, program: program), owner: SearchInstallation(home: home),
-                                     folder: files.folder, socket: files.socket)
-            // Only a real keeper process exits when the helper and its
-            // process group have stopped. A test owns its own lifetime.
-            let shutdown = keeper.finished.sink {
-                hosts.stopAll(within: HostPipe.killGrace)
-                exit(0)
-            }
-            let signals = keeper.hearSignals()
-            Task { @MainActor in
-                guard await keeper.start() else { exit(1) }
-            }
-            // Keep this launch and its listeners alive on the original
-            // main thread. dispatchMain() would hand the queue to a worker,
-            // where MainActor.assumeIsolated traps on the first connection.
-            withExtendedLifetime((keeper, shutdown, signals)) {
-                while true { RunLoop.main.run() }
-            }
+        // Where Search is now: an update puts the new one at the same
+        // place, an uninstall leaves nothing there.
+        let home = Bundle.main.bundlePath
+        let hosts = NativeHosts()
+        let files = AppleKeeperFiles(root: Store.folder)
+        let keeper = AppleKeeper(helper: HelperLink(hosts: hosts, program: program), owner: SearchInstallation(home: home),
+                                 folder: files.folder, socket: files.socket)
+        // Only a real keeper process exits when the helper and its
+        // process group have stopped. A test owns its own lifetime.
+        let shutdown = keeper.finished.sink {
+            hosts.stopAll(within: HostPipe.killGrace)
+            exit(0)
+        }
+        let signals = keeper.hearSignals()
+        Task { @MainActor in
+            guard await keeper.start() else { exit(1) }
+        }
+        // Keep this launch and its listeners alive on the original
+        // main thread. dispatchMain() would hand the queue to a worker,
+        // where MainActor.assumeIsolated traps on the first connection.
+        withExtendedLifetime((keeper, shutdown, signals)) {
+            while true { RunLoop.main.run() }
         }
     }
 
@@ -474,7 +472,7 @@ final class KeeperLink: AppleLink {
         return await withCheckedContinuation { continuation in
             waiting.append(continuation)
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
-                MainActor.assumeIsolated { self?.said() }
+                self?.said()
             }
         }
     }
