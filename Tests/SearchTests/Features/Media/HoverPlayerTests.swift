@@ -1,3 +1,5 @@
+import Combine
+import PlaybackRules
 import SwiftUI
 import WebKit
 import XCTest
@@ -7,15 +9,9 @@ import XCTest
     override class func setUp() { TestWorld.enter(); super.setUp() }
 
     func testTimeline() throws {
-        XCTAssertNil(MediaTimeline(0, .infinity))
-        XCTAssertNil(MediaTimeline(.nan, 90))
-        XCTAssertNil(MediaTimeline(0, 0))
         let sample = try XCTUnwrap(SpotifyBridge.timing("41500|200000"))
         XCTAssertEqual(sample.position, 41.5)
-        XCTAssertEqual(sample.target(-0.5), 0)
-        XCTAssertEqual(sample.target(0.8), 160)
-        XCTAssertEqual(sample.target(2), 200)
-        XCTAssertEqual(MediaTimeline.clock(3661), "1:01:01")
+        XCTAssertEqual(sample.duration, 200)
         XCTAssertTrue(SpotifyBridge.seekScript(12.25).contains("12250 / 1000"))
     }
 
@@ -73,13 +69,62 @@ import XCTest
         XCTAssertEqual(stale as? Bool, false)
     }
 
+    func testClicksStayWithThePlayerThatOwnsEachCard() async throws {
+        _ = NSApplication.shared
+        let web = PassthroughSubject<PlaybackCommand, Never>()
+        let tracks = PassthroughSubject<PlaybackCommand, Never>()
+        var video: [PlaybackCommand] = []
+        var songs: [PlaybackCommand] = []
+        let videoSink = web.sink { video.append($0) }
+        let songSink = tracks.sink { songs.append($0) }
+        defer { videoSink.cancel(); songSink.cancel() }
+        let width: CGFloat = 234
+        let content = HStack(spacing: 0) {
+            PlaybackCard(title: "Video", subtitle: "", icon: nil, monogram: "V", paused: false,
+                         timing: MediaTimeline(25, 100), dragging: .constant(false), controls: .web, commands: web)
+                .frame(width: width)
+            PlaybackCard(title: "Song", subtitle: "", icon: nil, monogram: "S", paused: true,
+                         timing: nil, dragging: .constant(false), controls: .tracks, commands: tracks)
+                .frame(width: width)
+        }
+        let view = NSHostingView(rootView: content)
+        let frame = NSRect(x: -20_000, y: -20_000, width: width * 2, height: PlaybackCard.height)
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        defer { window.contentView = nil; window.close() }
+        window.orderFrontRegardless()
+        view.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(80))
+
+        // Each row has an icon and three transport controls, 21 points
+        // wide with a 9-point inset and equal space between them.
+        for slot in 0..<4 {
+            let x = 9 + 10.5 + CGFloat(slot) * (width - 18 - 21) / 3
+            for origin in [CGFloat.zero, width] {
+                let at = NSPoint(x: origin + x, y: 17)
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    let press = try XCTUnwrap(NSEvent.mouseEvent(
+                        with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                        windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                        pressure: type == .leftMouseUp ? 0 : 1
+                    ))
+                    NSApp.sendEvent(press)
+                    try await Task.sleep(for: .milliseconds(25))
+                }
+            }
+        }
+        XCTAssertEqual(video, [.open, .seek(15), .toggle, .seek(35)])
+        XCTAssertEqual(songs, [.open, .previous, .toggle, .next])
+    }
+
     func testCardLayout() async throws {
         _ = NSApplication.shared
         for appearanceName: NSAppearance.Name in [.aqua, .darkAqua] {
             for width: CGFloat in [135, 230, 320] {
                 let card = PlaybackCard(title: "Probability Class 12 • Lesson 4", subtitle: "Study sessions",
                                         icon: nil, monogram: "Y", paused: false, timing: MediaTimeline(1180, 2045),
-                                        dragging: .constant(false), open: {}, close: {}, play: {}, seek: { _ in }, volume: 0.9)
+                                        dragging: .constant(false), controls: .web, commands: .init(), volume: 0.9)
                 let host = NSHostingView(rootView: card.frame(width: width))
                 host.appearance = NSAppearance(named: appearanceName)
                 let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: width, height: 68),

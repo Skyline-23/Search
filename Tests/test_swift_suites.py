@@ -55,6 +55,13 @@ class SwiftSuitesTests(unittest.TestCase):
         self.assertEqual(self.plan.select([Path("Tests/NativeMessagingTests/HostPipeTests.swift")]),
                          {"NativeMessagingTests"})
 
+    def test_playback_rules_run_the_players_and_their_consumers(self):
+        chosen = self.plan.select([CORE / "Sources/PlaybackRules/MediaTimeline.swift"])
+        self.assertEqual(chosen, {"PlaybackRulesTests", "SearchMediaTests", "SearchTabTests",
+                                  "SearchWebTests", "SearchWindowTests"})
+        test = CORE / "Tests/PlaybackRulesTests/PlaybackRulesTests.swift"
+        self.assertEqual(self.plan.select([test]), {"PlaybackRulesTests"})
+
     def test_viewport_changes_run_capture_and_find_consumers(self):
         chosen = self.plan.select([CORE / "Sources/WebGeometry/SnapGeometry.swift"])
         # Includes the application dependents of both Find and Capture.

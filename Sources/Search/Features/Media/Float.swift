@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import PlaybackRules
 import WebKit
 
 // A video that keeps playing after you have gone somewhere else, in a small

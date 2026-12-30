@@ -1,3 +1,5 @@
+import Combine
+import PlaybackRules
 import SwiftUI
 
 extension EnvironmentValues { @Entry var playerMotion: Namespace.ID? = nil }
@@ -58,6 +60,7 @@ struct WebPlayerDetail: View {
     @Binding var dragging: Bool
     @State private var media: WebPlayback?
     @State private var volumeRevision = 0
+    @State private var commands = PassthroughSubject<PlaybackCommand, Never>()
 
     var body: some View {
         let title = media?.title ?? ""
@@ -65,20 +68,24 @@ struct WebPlayerDetail: View {
         PlaybackCard(title: title.isEmpty ? tab.label : title,
                      subtitle: artist.isEmpty ? (tab.pageAddress?.host() ?? "") : artist,
                      icon: tab.icon, monogram: tab.monogram, paused: tab.stilled, timing: media?.timeline,
-                     dragging: $dragging, open: { browser.goToPlayer(tab) },
-                     close: tab.stilled ? { tab.handPause() } : nil,
-                     play: { if tab.stilled { tab.playAgain() } else { tab.still() } },
-                     seek: { seconds in
-                         media?.seek(seconds)
-                         media?.timeline?.position = seconds
-                     },
-                     volume: tab.muted ? 0 : media?.volume,
-                     setVolume: { level in
-                         if tab.muted && level > 0 { tab.toggleMute() }
-                         volumeRevision &+= 1
-                         media?.setVolume(level)
-                         media?.volume = level
-                     })
+                     dragging: $dragging, controls: .web, commands: commands,
+                     volume: tab.muted ? 0 : media?.volume)
+            .onReceive(commands) { command in
+                switch command {
+                case .open: browser.goToPlayer(tab)
+                case .close: tab.handPause()
+                case .toggle: if tab.stilled { tab.playAgain() } else { tab.still() }
+                case .seek(let seconds):
+                    media?.seek(seconds)
+                    media?.timeline?.seek(to: seconds)
+                case .volume(let level):
+                    if tab.muted && level > 0 { tab.toggleMute() }
+                    volumeRevision &+= 1
+                    media?.setVolume(level)
+                    media?.volume = level
+                case .previous, .next: break
+                }
+            }
             .contextMenu { Button(tab.muted ? "Unmute Tab" : "Mute Tab") { tab.toggleMute() } }
             .task(id: tab.pageAddress) {
                 while !Task.isCancelled {
@@ -96,17 +103,25 @@ struct SpotifyPlayerDetail: View {
     @ObservedObject var player: SpotifyPlayer
     @Binding var dragging: Bool
     @State private var timing: MediaTimeline?
+    @State private var commands = PassthroughSubject<PlaybackCommand, Never>()
 
     var body: some View {
         PlaybackCard(title: player.track?.title ?? "Spotify", subtitle: player.track?.artist ?? "",
                      icon: player.icon, monogram: "S", paused: player.pausedFromHere, timing: timing,
-                     dragging: $dragging, open: player.activate, close: player.close,
-                     play: { if player.pausedFromHere { player.playFromRow() } else { player.pauseFromRow() } },
-                     seek: { seconds in
-                         player.seekFromRow(seconds)
-                         timing?.position = seconds
-                     },
-                     previous: player.previousFromRow, next: player.nextFromRow)
+                     dragging: $dragging, controls: .tracks, commands: commands)
+            .onReceive(commands) { command in
+                switch command {
+                case .open: player.activate()
+                case .close: player.close()
+                case .toggle: if player.pausedFromHere { player.playFromRow() } else { player.pauseFromRow() }
+                case .seek(let seconds):
+                    player.seekFromRow(seconds)
+                    timing?.seek(to: seconds)
+                case .previous: player.previousFromRow()
+                case .next: player.nextFromRow()
+                case .volume: break
+                }
+            }
             .task(id: player.track) {
                 timing = nil
                 while !Task.isCancelled {
@@ -129,14 +144,9 @@ struct PlaybackCard: View {
     let paused: Bool
     let timing: MediaTimeline?
     @Binding var dragging: Bool
-    let open: () -> Void
-    let close: (() -> Void)?
-    let play: () -> Void
-    let seek: (Double) -> Void
-    var previous: (() -> Void)?
-    var next: (() -> Void)?
+    let controls: PlaybackControls
+    let commands: PassthroughSubject<PlaybackCommand, Never>
     var volume: Double?
-    var setVolume: (Double) -> Void = { _ in }
     @State private var preview: Double?
     @State private var showingVolume = false
     @State private var adjustment: Double?
@@ -148,16 +158,14 @@ struct PlaybackCard: View {
             HStack(spacing: 2) {
                 if showingVolume, let level = adjustment ?? volume {
                     PlayerSlider(fraction: level, thumb: 10, label: "Volume",
-                                 valueText: "\(Int((level * 100).rounded()))%", live: true,
-                                 dragging: $dragging, onPreview: { adjustment = $0 },
-                                 onCommit: setVolume,
-                                 onStep: { setVolume(min(1, max(0, level + Double($0) * 0.05))) })
-                    Text("\(Int((level * 100).rounded()))%")
+                                 valueText: "\(Int((level * 100).rounded()))%", scale: .volume,
+                             commands: commands, dragging: $dragging, preview: $adjustment)
+                Text("\(Int((level * 100).rounded()))%")
                         .font(.system(size: 10).monospacedDigit())
                         .foregroundStyle(Palette.muted)
                         .frame(width: 31, alignment: .trailing)
                 } else {
-                    Button(action: open) {
+                    Button { commands.send(.open) } label: {
                         Text(title).font(.system(size: 13, weight: .medium))
                             .lineLimit(1).truncationMode(.tail)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -166,7 +174,7 @@ struct PlaybackCard: View {
                     .playerPart(.title)
                     .help(subtitle.isEmpty ? title : title + " · " + subtitle)
                 }
-                if let close { control("xmark", "Put Away", close) }
+                if controls.canClose(paused: paused) { control("xmark", "Put Away", .close) }
             }
             .frame(height: 22)
 
@@ -175,36 +183,28 @@ struct PlaybackCard: View {
                 PlayerSlider(fraction: value / time.duration, thumb: dragging ? 8 : 5, fillOpacity: 0.75,
                              label: "Playback position",
                              valueText: MediaTimeline.clock(value) + " of " + MediaTimeline.clock(time.duration),
-                             previewText: { MediaTimeline.clock(time.target($0)) + " / " + MediaTimeline.clock(time.duration) },
-                             dragging: $dragging, onPreview: { preview = $0.map(time.target) },
-                             onCommit: { seek(time.target($0)) },
-                             onStep: { seek(min(time.duration, max(0, value + Double($0) * 10))) })
+                             scale: .time(time), commands: commands, dragging: $dragging, preview: $preview)
                     .frame(height: 12)
             } else {
                 Color.clear.frame(height: 12)
             }
 
             HStack(spacing: 0) {
-                Button(action: open) {
+                Button { commands.send(.open) } label: {
                     Mark(icon: icon, letter: monogram, size: 16).frame(width: 21, height: 22)
                 }.playerPart(.icon).help("Open player")
                 Spacer(minLength: 0)
-                control(previous == nil ? "gobackward.10" : "backward.end.fill",
-                        previous == nil ? "Back 10 seconds" : "Previous track") {
-                    if let previous { previous() } else if let timing { seek(max(0, timing.position - 10)) }
-                }.playerPart(.back).disabled(previous == nil && timing == nil)
+                skip(forward: false).playerPart(.back)
                 Spacer(minLength: 0)
-                control(paused ? "play.fill" : "pause.fill", paused ? "Play" : "Pause", play).playerPart(.play)
+                control(paused ? "play.fill" : "pause.fill", paused ? "Play" : "Pause", .toggle)
+                    .playerPart(.play)
                 Spacer(minLength: 0)
-                control(next == nil ? "goforward.10" : "forward.end.fill",
-                        next == nil ? "Forward 10 seconds" : "Next track") {
-                    if let next { next() } else if let timing { seek(min(timing.duration, timing.position + 10)) }
-                }.playerPart(.forward).disabled(next == nil && timing == nil)
+                skip(forward: true).playerPart(.forward)
                 if volume != nil {
                     Spacer(minLength: 0)
-                    control(speaker, showingVolume ? "Hide volume" : "Volume") {
+                    Button {
                         withAnimation(uiMotion.quick) { showingVolume.toggle() }
-                    }
+                    } label: { glyph(speaker, showingVolume ? "Hide volume" : "Volume") }
                     .background(showingVolume ? greys.wash : .clear, in: Circle())
                 }
             }
@@ -229,13 +229,28 @@ struct PlaybackCard: View {
         }
     }
 
-    private func control(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: symbol == "xmark" ? 12 : 13, weight: .semibold))
-                .foregroundStyle(symbol == "xmark" ? Palette.muted : Palette.ink)
-                .frame(width: 21, height: 22).contentShape(Rectangle())
+    private func skip(forward: Bool) -> some View {
+        let (symbol, label) = switch (controls, forward) {
+        case (.tracks, true): ("forward.end.fill", "Next track")
+        case (.tracks, false): ("backward.end.fill", "Previous track")
+        case (.web, true): ("goforward.10", "Forward 10 seconds")
+        case (.web, false): ("gobackward.10", "Back 10 seconds")
         }
-        .help(label).accessibilityLabel(label)
+        let action = controls.skip(forward: forward, in: timing)
+        return control(symbol, label, action).disabled(action == nil)
+    }
+
+    private func control(_ symbol: String, _ label: String, _ command: PlaybackCommand?) -> some View {
+        Button {
+            if let command { commands.send(command) }
+        } label: { glyph(symbol, label) }
+    }
+
+    private func glyph(_ symbol: String, _ label: String) -> some View {
+        Image(systemName: symbol).font(.system(size: symbol == "xmark" ? 12 : 13, weight: .semibold))
+            .foregroundStyle(symbol == "xmark" ? Palette.muted : Palette.ink)
+            .frame(width: 21, height: 22).contentShape(Rectangle())
+            .help(label).accessibilityLabel(label)
     }
 }
 
@@ -245,12 +260,10 @@ private struct PlayerSlider: View {
     var fillOpacity: Double = 1
     let label: String
     let valueText: String
-    var live = false
-    var previewText: ((Double) -> String)?
+    let scale: PlaybackScale
+    let commands: PassthroughSubject<PlaybackCommand, Never>
     @Binding var dragging: Bool
-    var onPreview: ((Double?) -> Void)?
-    let onCommit: (Double) -> Void
-    let onStep: (Int) -> Void
+    @Binding var preview: Double?
     @State private var draft: Double?
 
     var body: some View {
@@ -270,19 +283,19 @@ private struct PlayerSlider: View {
                     let value = min(1, max(0, (point.location.x - thumb / 2) / span))
                     dragging = true
                     draft = value
-                    onPreview?(value)
-                    if live { onCommit(value) }
+                    preview = scale.value(at: value)
+                    if scale.live { commands.send(scale.command(at: value)) }
                 }
                 .onEnded { point in
-                    onCommit(min(1, max(0, (point.location.x - thumb / 2) / span)))
+                    commands.send(scale.command(at: (point.location.x - thumb / 2) / span))
                     draft = nil
-                    onPreview?(nil)
+                    preview = nil
                     dragging = false
                 })
         }
         .overlay(alignment: .top) {
-            if let draft, let previewText {
-                Text(previewText(draft))
+            if let draft, case .time(let time) = scale {
+                Text(MediaTimeline.clock(time.target(draft)) + " / " + MediaTimeline.clock(time.duration))
                     .font(.system(size: 10).monospacedDigit())
                     .foregroundStyle(Palette.ink)
                     .padding(.horizontal, 6).padding(.vertical, 2)
@@ -294,6 +307,8 @@ private struct PlayerSlider: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityValue(valueText)
-        .accessibilityAdjustableAction { onStep($0 == .increment ? 1 : -1) }
+        .accessibilityAdjustableAction { direction in
+            commands.send(scale.step(from: preview ?? scale.value(at: fraction), forward: direction == .increment))
+        }
     }
 }

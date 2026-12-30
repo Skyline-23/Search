@@ -1,4 +1,5 @@
 import AppKit
+import PlaybackRules
 import XCTest
 @testable import Search
 

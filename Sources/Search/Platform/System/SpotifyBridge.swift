@@ -1,5 +1,6 @@
 import AppKit
 import Carbon
+import PlaybackRules
 
 /// The Apple events themselves, on one background queue so a slow or
 /// unanswered Spotify never holds the window and only one ask is in flight.

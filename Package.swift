@@ -8,7 +8,8 @@ import PackageDescription
 // process and never enter the Search executable.
 let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = [
     ("SearchWindowTests", ["App", "Profiles", "Browser/Spaces", "Platform"],
-     ["PopoverPresentation", "RequestPolicies", "LocalDocuments", "ExtensionRelay", "EventDelivery", .product(name: "TranslationRules", package: "SearchCore"),
+     ["PopoverPresentation", "RequestPolicies", "LocalDocuments", "ExtensionRelay", "EventDelivery",
+      .product(name: "PlaybackRules", package: "SearchCore"), .product(name: "TranslationRules", package: "SearchCore"),
       .product(name: "TabPolicy", package: "SearchCore"),
       .product(name: "URLRules", package: "SearchCore"), .product(name: "SyncModels", package: "SearchCore")]),
     ("SearchTabTests", ["Browser/Tabs"],
@@ -39,7 +40,7 @@ let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = 
      ["PopoverPresentation", "LocalDocuments", "EventDelivery", "PageRendering", .product(name: "MarkdownRendering", package: "SearchCore"), .product(name: "TranslationRules", package: "SearchCore"),
       .product(name: "WebGeometry", package: "SearchCore")]),
     ("SearchMediaTests", ["Features/Media"],
-     [.product(name: "TabPolicy", package: "SearchCore")]),
+     [.product(name: "PlaybackRules", package: "SearchCore"), .product(name: "TabPolicy", package: "SearchCore")]),
     ("SearchSettingsTests", ["Features/Settings", "Features/Shortcuts"],
      [.product(name: "TabPolicy", package: "SearchCore")]),
     ("SearchDeveloperTests", ["DevTools", "Features/DeveloperTools"], ["RequestPolicies", "SearchPluginAPI"]),
@@ -143,6 +144,7 @@ let package = Package(
                 .product(name: "TranslationRules", package: "SearchCore"),
                 .product(name: "URLRules", package: "SearchCore"),
                 .product(name: "HistorySearch", package: "SearchCore"),
+                .product(name: "PlaybackRules", package: "SearchCore"),
                 .product(name: "TabPolicy", package: "SearchCore"),
                 .product(name: "SyncModels", package: "SearchCore"),
                 .product(name: "AutofillRules", package: "SearchCore")

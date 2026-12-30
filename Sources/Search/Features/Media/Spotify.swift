@@ -1,4 +1,5 @@
 import AppKit
+import PlaybackRules
 import SwiftUI
 
 // The Spotify app on this Mac, at the foot of the sidebar beside the tabs
