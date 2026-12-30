@@ -1,3 +1,4 @@
+import BookmarkFormat
 import SwiftUI
 
 extension Browser {
