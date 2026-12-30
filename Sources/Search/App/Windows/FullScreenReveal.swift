@@ -61,10 +61,6 @@ final class FullScreenReveal: NSObject {
         bind(browser)
         watch = window.publisher(for: \.contentLayoutRect, options: [.new])
             .sink { [weak self] _ in self?.measure() }
-        closing = NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)
-            .sink { [weak self, weak window] note in
-                if let window, note.object as? NSWindow === window { self?.leaving() }
-            }
     }
 
     deinit {
@@ -77,8 +73,15 @@ final class FullScreenReveal: NSObject {
             old.columnMotion.reveal = nil
             old.revealInset = 0
         }
+        let titleBar = watched
+        follow(nil)
         self.browser = browser
         browser.columnMotion.reveal = self
+        closing = browser.windows.desktop.closingWindows
+            .sink { [weak self] closed in
+                if closed === self?.window { self?.leaving() }
+            }
+        follow(titleBar)
         watchLights = browser.prefs.$lightsInFullScreen.dropFirst()
             // Published sends before storing the new preference.
             .receive(on: DispatchQueue.main)
@@ -163,8 +166,7 @@ final class FullScreenReveal: NSObject {
         guard bar !== watched else { return }
         moves = nil
         watched = bar
-        guard let bar else { return }
-        let center = NotificationCenter.default
+        guard let bar, let center = browser?.windows.desktop.appEvents else { return }
         moves = center.publisher(for: NSWindow.didMoveNotification)
             .merge(with: center.publisher(for: NSWindow.didResizeNotification))
             .sink { [weak self, weak bar] note in

@@ -58,6 +58,20 @@ final class FullScreenRevealRebindTests: WindowTestCase {
         XCTAssertEqual(browser.revealInset, 24)
     }
 
+    func testClosingIsReboundWhenTheWindowChangesOwner() {
+        let window = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        let first = isolatedWindows(), next = isolatedWindows()
+        let a = first.makeWindow(record: WindowRecord()), b = next.makeWindow(record: WindowRecord())
+        defer { a.closeAll(); b.closeAll() }
+        _ = FullScreenReveal.of(window, browser: a)
+        _ = FullScreenReveal.of(window, browser: b)
+        b.revealInset = 24
+        first.desktop.appEvents.post(name: NSWindow.willCloseNotification, object: window)
+        XCTAssertEqual(b.revealInset, 24)
+        next.desktop.appEvents.post(name: NSWindow.willCloseNotification, object: window)
+        XCTAssertEqual(b.revealInset, 0)
+    }
+
     func testAWindowReleasesItsRevealWithoutAnotherWindowOpening() {
         let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }
