@@ -1,4 +1,6 @@
 import AppKit
+import Combine
+import LocalDocuments
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -92,6 +94,7 @@ struct MarkdownEditMenu: View {
 }
 
 struct LocalMarkdownView: View {
+    @State private var links = PassthroughSubject<URL, Never>()
     let tab: Tab
     @ObservedObject var document: MarkdownDocument
 
@@ -154,69 +157,18 @@ struct LocalMarkdownView: View {
     }
 
     private var preview: some View {
-        LocalMarkdownPreview(draft: document.draft, url: document.url, fullWidth: document.fullWidth) { url in
-            (tab.delegate as? Browser)?.open(url, foreground: true, from: tab)
-        }
+        LocalMarkdownPreview(draft: document.draft, url: document.url, fullWidth: document.fullWidth, links: links)
+            .onReceive(links) { [weak tab] url in
+                guard let tab else { return }
+                (tab.delegate as? Browser)?.open(url, foreground: true, from: tab)
+            }
     }
 }
 
-/// TextKit owns selection, input methods and undo. Preview updates never
-/// assign back to the text storage, even when a render finishes mid-keystroke.
-@MainActor
-final class MarkdownEditor: NSObject, NSTextViewDelegate {
-    let scroll = MarkdownTextView.scrollableTextView()
-    private let document: MarkdownDocument
-    private let history = UndoManager()
-
-    init(document: MarkdownDocument) {
-        self.document = document
-        super.init()
-        guard let view = scroll.documentView as? NSTextView else { return }
-        view.isRichText = false
-        view.importsGraphics = false
-        view.allowsUndo = true
-        view.isAutomaticQuoteSubstitutionEnabled = false
-        view.isAutomaticDashSubstitutionEnabled = false
-        view.isAutomaticTextReplacementEnabled = false
-        view.isAutomaticSpellingCorrectionEnabled = false
-        view.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
-        view.textContainerInset = NSSize(width: 15, height: 17)
-        view.string = document.text
-        view.setAccessibilityLabel("Markdown source")
-        view.delegate = self
-        // Undo and redo edit the text storage too, but don't always send
-        // textDidChange to this view's delegate.
-        if let storage = view.textStorage {
-            NotificationCenter.default.addObserver(self, selector: #selector(storageChanged(_:)),
-                                                  name: NSTextStorage.didProcessEditingNotification, object: storage)
-        }
-    }
-
-    func undoManager(for view: NSTextView) -> UndoManager? { history }
-
-    func reset() {
-        (scroll.documentView as? NSTextView)?.string = document.text
-        history.removeAllActions()
-    }
-
-    @objc private func storageChanged(_ notification: Notification) {
-        guard let storage = notification.object as? NSTextStorage, storage.editedMask.contains(.editedCharacters) else { return }
-        document.text = storage.string
-    }
-}
-
-private final class MarkdownTextView: NSTextView {
-    weak var tab: Tab?
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        guard let window else { return }
-        DispatchQueue.main.async { [weak self, weak window] in
-            guard let self, let window, self.window === window,
-                  let tab, tab.markdown?.isEditing == true, let browser = tab.delegate as? Browser,
-                  browser.active === tab, !browser.fieldShowing, !browser.peekInFront else { return }
-            window.makeFirstResponder(self)
-        }
+extension Tab: MarkdownFocus {
+    var acceptsEditorFocus: Bool {
+        guard markdown?.isEditing == true, let browser = delegate as? Browser else { return false }
+        return browser.active === self && !browser.fieldShowing && !browser.peekInFront
     }
 }
 
@@ -227,7 +179,7 @@ private struct MarkdownSource: NSViewRepresentable {
     func makeNSView(context: Context) -> NSScrollView {
         let editor = tab.markdownEditor ?? MarkdownEditor(document: document)
         tab.markdownEditor = editor
-        (editor.scroll.documentView as? MarkdownTextView)?.tab = tab
+        editor.attach(to: tab)
         return editor.scroll
     }
 

@@ -1,6 +1,7 @@
 import Combine
 import TabPolicy
 import AppKit
+import LocalDocuments
 
 // Same tabs in every window: Settings › Tabs › Windows, off unless asked for.
 // Arc's sidebar is the same in every window; a user asked for it ("tabs

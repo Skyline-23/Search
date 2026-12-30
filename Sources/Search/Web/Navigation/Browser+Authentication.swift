@@ -1,3 +1,4 @@
+import LocalDocuments
 import WebKit
 
 extension Browser {

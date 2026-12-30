@@ -4,10 +4,10 @@ import Foundation
 /// Only a `file:` address, only a regular file, only up to a few megabytes,
 /// and only when it is UTF-8 with no NUL in it — anything else, a picture or
 /// an archive with no type WebKit knows, is still downloaded.
-enum LocalText {
-    static let largest = 5 << 20
+package enum LocalText {
+    package static let largest = 5 << 20
 
-    @concurrent static func read(_ url: URL) async -> Data? {
+    @concurrent package static func read(_ url: URL) async -> Data? {
         contents(of: url)
     }
 

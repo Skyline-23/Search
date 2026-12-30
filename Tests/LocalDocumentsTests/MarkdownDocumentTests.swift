@@ -2,7 +2,7 @@ import AppKit
 import Darwin
 import Foundation
 import XCTest
-@testable import Search
+@testable import LocalDocuments
 
 @MainActor
 final class MarkdownDocumentTests: XCTestCase {
@@ -17,6 +17,22 @@ final class MarkdownDocumentTests: XCTestCase {
         let url = try directory().appendingPathComponent("notes #1.md")
         try Data(text.utf8).write(to: url)
         return url
+    }
+
+    func testEditorDoesNotRetainItsFocusOwner() throws {
+        final class Host: MarkdownFocus {
+            var acceptsEditorFocus: Bool { false }
+        }
+        let editor = MarkdownEditor(document: try MarkdownDocument(url: file()))
+        weak var previous: Host?
+        do {
+            let owner = Host()
+            previous = owner
+            editor.attach(to: owner)
+        }
+        withExtendedLifetime(editor) {
+            XCTAssertNil(previous)
+        }
     }
 
     func testMixedEndingsBOMAndDecomposedUnicodeSurviveAnEdit() throws {

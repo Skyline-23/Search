@@ -1,5 +1,6 @@
 import AppKit
 import XCTest
+@testable import LocalDocuments
 @testable import Search
 
 @MainActor

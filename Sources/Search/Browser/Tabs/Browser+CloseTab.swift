@@ -1,5 +1,6 @@
 import Combine
 import AppKit
+import LocalDocuments
 
 extension Browser {
     /// ⌘W closes what is in front: a peek, then a card over the page (What's

@@ -4,16 +4,16 @@ import Foundation
 
 /// One tab's draft and the exact revision from which it was made.
 @MainActor
-final class MarkdownDocument: ObservableObject {
-    @Published private(set) var url: URL
+package final class MarkdownDocument: ObservableObject {
+    @Published package private(set) var url: URL
     // The preview observes a new immutable draft on each text edit. Comparing
     // two drafts for a view update must not walk TextKit's entire NSString.
-    final class Draft: Sendable {
+    package final class Draft: Sendable {
         let text: String
         init(_ text: String) { self.text = text }
     }
-    @Published private(set) var draft: Draft
-    var text: String {
+    @Published package private(set) var draft: Draft
+    package var text: String {
         get { draft.text }
         set {
             draft = Draft(newValue)
@@ -21,9 +21,9 @@ final class MarkdownDocument: ObservableObject {
             if isDirty != dirty { isDirty = dirty }
         }
     }
-    @Published private(set) var isDirty = false
-    @Published var isEditing = false
-    @Published var fullWidth = false
+    @Published package private(set) var isDirty = false
+    @Published package var isEditing = false
+    @Published package var fullWidth = false
     private var revision: Revision
     private var savedText: String
 
@@ -44,7 +44,7 @@ final class MarkdownDocument: ObservableObject {
         }
     }
 
-    struct Loaded: Sendable {
+    package struct Loaded: Sendable {
         fileprivate let url: URL
         fileprivate let revision: Revision
         fileprivate let bomLength: Int
@@ -54,7 +54,7 @@ final class MarkdownDocument: ObservableObject {
 
     /// File coordination can wait for another process. Opening UI can run
     /// this step in a detached task, then install the result on the main actor.
-    nonisolated static func preload(url: URL) throws -> Loaded {
+    package nonisolated static func preload(url: URL) throws -> Loaded {
         try Self.checkLocal(url)
         let (openedURL, revision) = try Self.coordinated(at: url, writing: nil) { target in
             if target != url { try Self.checkLocal(target) }
@@ -74,7 +74,7 @@ final class MarkdownDocument: ObservableObject {
         try self.init(loaded: Self.preload(url: url))
     }
 
-    init(loaded: Loaded) {
+    package init(loaded: Loaded) {
         url = loaded.url
         revision = loaded.revision
         bomLength = loaded.bomLength
@@ -83,16 +83,16 @@ final class MarkdownDocument: ObservableObject {
         returnEnding = loaded.returnEnding
     }
 
-    func save() throws {
+    package func save() throws {
         try persist(to: url, savingAs: false)
     }
 
-    func discardChanges() {
+    package func discardChanges() {
         text = savedText
     }
 
     /// The panel confirms overwrites; passing its cancelled selection does nothing.
-    func saveAs(to destination: URL?) throws {
+    package func saveAs(to destination: URL?) throws {
         guard let destination else { return }
         try Self.checkLocal(destination, allowMissing: true)
         if destination.standardizedFileURL == url.standardizedFileURL {

@@ -2,7 +2,8 @@ import MarkdownRendering
 import ImageIO
 import WebKit
 import XCTest
-@testable import Search
+import Combine
+@testable import LocalDocuments
 
 final class LocalMarkdownPreviewTests: XCTestCase {
     private let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aAvsAAAAASUVORK5CYII=")!
@@ -171,7 +172,7 @@ final class LocalMarkdownPreviewTests: XCTestCase {
         defer { LocalMarkdownPreview.dismantleNSView(view, coordinator: coordinator) }
         for spelling in ["\u{00e9}", "e\u{0301}"] {
             let preview = LocalMarkdownPreview(draft: .init("```\n\(spelling)\n```"), url: URL(fileURLWithPath: "/note.md"),
-                                               fullWidth: false) { _ in }
+                                               fullWidth: false, links: .init())
             coordinator.update(preview, view: view)
             let deadline = Date().addingTimeInterval(3)
             var actual: String?
@@ -192,10 +193,14 @@ final class LocalMarkdownPreviewTests: XCTestCase {
         XCTAssertFalse(view.configuration.defaultWebpagePreferences.allowsContentJavaScript)
         XCTAssertTrue(view.configuration.userContentController.userScripts.isEmpty)
         let opened = expectation(description: "Explicit external link handed to host")
-        var preview = LocalMarkdownPreview(draft: .init("# Old"), url: URL(fileURLWithPath: "/Notes.md"), fullWidth: false) { url in
+        let links = PassthroughSubject<URL, Never>()
+        let subscription = links.sink { url in
             XCTAssertEqual(url.absoluteString, "https://example.invalid/")
             opened.fulfill()
         }
+        defer { subscription.cancel() }
+        var preview = LocalMarkdownPreview(draft: .init("# Old"), url: URL(fileURLWithPath: "/Notes.md"),
+                                           fullWidth: false, links: links)
         coordinator.update(preview, view: view)
         preview.draft = .init("# Latest\n\n[Jump](#latest) [Open](https://example.invalid/)\n\n"
             + String(repeating: "Paragraph\n\n", count: 100))

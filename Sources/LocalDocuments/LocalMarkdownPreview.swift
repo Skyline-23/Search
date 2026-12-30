@@ -1,35 +1,43 @@
-import MarkdownRendering
+import Combine
 import Darwin
 import ImageIO
+import MarkdownRendering
 import SwiftUI
 import WebKit
 
 /// A local preview has its own document origin, data store, and navigation
 /// policy. WebKit receives rendered bytes; it never receives a file URL.
-struct LocalMarkdownPreview: NSViewRepresentable {
+package struct LocalMarkdownPreview: NSViewRepresentable {
     var draft: MarkdownDocument.Draft
     var url: URL
     var fullWidth: Bool
-    var openLink: (URL) -> Void
+    let links: PassthroughSubject<URL, Never>
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    package init(draft: MarkdownDocument.Draft, url: URL, fullWidth: Bool, links: PassthroughSubject<URL, Never>) {
+        self.draft = draft
+        self.url = url
+        self.fullWidth = fullWidth
+        self.links = links
+    }
 
-    func makeNSView(context: Context) -> WKWebView {
+    package func makeCoordinator() -> Coordinator { Coordinator() }
+
+    package func makeNSView(context: Context) -> WKWebView {
         context.coordinator.makeWebView()
     }
 
-    func updateNSView(_ view: WKWebView, context: Context) {
+    package func updateNSView(_ view: WKWebView, context: Context) {
         context.coordinator.update(self, view: view)
     }
 
-    static func dismantleNSView(_ view: WKWebView, coordinator: Coordinator) {
+    package static func dismantleNSView(_ view: WKWebView, coordinator: Coordinator) {
         coordinator.cancel()
         view.stopLoading()
         view.navigationDelegate = nil
     }
 
     @MainActor
-    final class Coordinator: NSObject, WKNavigationDelegate, WKURLSchemeHandler {
+    package final class Coordinator: NSObject, WKNavigationDelegate, WKURLSchemeHandler {
         private var previous: LocalMarkdownPreview?
         private var render: Task<Void, Never>?
         private let renderer = LocalPreviewRenderer()
@@ -90,30 +98,28 @@ struct LocalMarkdownPreview: NSViewRepresentable {
             displayedFile = nil
         }
 
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        package func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             guard let restoreScroll, restoreScroll.navigation === navigation else { return }
             self.restoreScroll = nil
             webView.callAsyncJavaScript("window.scrollTo(0, offset)", arguments: ["offset": restoreScroll.offset],
                                         in: nil, in: .defaultClient, completionHandler: nil)
         }
 
-        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-                     decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
-            guard let url = action.request.url, let document else { decisionHandler(.cancel); return }
+        package func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+            guard let url = action.request.url, let document else { return .cancel }
             if action.targetFrame?.isMainFrame == true,
                (action.navigationType == .other && url == document.url ||
                 action.navigationType == .linkActivated && document.isAnchor(url)) {
-                decisionHandler(.allow)
-                return
+                return .allow
             }
-            decisionHandler(.cancel)
             if action.navigationType == .linkActivated, action.sourceFrame.isMainFrame,
                ["https", "http", "mailto"].contains(url.scheme?.lowercased() ?? "") {
-                previous?.openLink(url)
+                previous?.links.send(url)
             }
+            return .cancel
         }
 
-        func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        package func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
             guard let url = task.request.url, let resource = document?.resource(at: url) else {
                 task.didFailWithError(URLError(.resourceUnavailable))
                 return
@@ -124,7 +130,7 @@ struct LocalMarkdownPreview: NSViewRepresentable {
             task.didFinish()
         }
 
-        func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {
+        package func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {
             // Delivery is synchronous from an immutable in-memory snapshot.
         }
     }
@@ -139,7 +145,7 @@ private actor LocalPreviewRenderer {
     }
 }
 
-struct LocalPreviewDocument {
+package struct LocalPreviewDocument {
     static let scheme = "search-md-preview"
     let url: URL
     let html: String
@@ -183,11 +189,11 @@ struct LocalPreviewDocument {
         return Self(url: pageURL, html: html, images: assets.images)
     }
 
-    static func body(_ page: Markdown.Page) -> String {
+    package static func body(_ page: Markdown.Page) -> String {
         (page.title.map { "<h1>\(Markdown.escape($0))</h1>" } ?? "") + page.html
     }
 
-    static func sheet(fullWidth: Bool) -> String {
+    package static func sheet(fullWidth: Bool) -> String {
         """
         :root { color-scheme: light dark; --line: color-mix(in srgb, CanvasText 20%, transparent);
           --panel: color-mix(in srgb, CanvasText 5%, Canvas); }
@@ -210,7 +216,7 @@ struct LocalPreviewDocument {
 
     /// A paste can exceed the file-open limit. Count lines before the parser
     /// allocates blocks for them, and don't truncate what the editor keeps.
-    static func fitsPreview(_ text: String) -> Bool {
+    package static func fitsPreview(_ text: String) -> Bool {
         let bytes = text.utf8
         guard bytes.count <= LocalText.largest else { return false }
         guard bytes.count >= 50_000 else { return true }
@@ -229,7 +235,7 @@ struct LocalPreviewDocument {
     private static let keywords = try! NSRegularExpression(pattern:
         #"\b(?:actor|async|await|break|case|class|const|def|else|enum|false|for|func|function|if|import|in|let|nil|null|return|struct|switch|true|var|while)\b"#)
 
-    static func code(language: String?, text: String) -> String {
+    package static func code(language: String?, text: String) -> String {
         let escaped = Markdown.escape(text)
         switch language?.lowercased() {
         case "mermaid":

@@ -1,4 +1,5 @@
 import AppKit
+import LocalDocuments
 import WebKit
 import XCTest
 @testable import Search

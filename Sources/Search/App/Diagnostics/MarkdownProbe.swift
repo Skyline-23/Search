@@ -1,3 +1,4 @@
+import LocalDocuments
 #if DEBUG
 import AppKit
 import ObjectiveC

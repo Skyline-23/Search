@@ -8,16 +8,16 @@ import PackageDescription
 // process and never enter the Search executable.
 let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = [
     ("SearchWindowTests", ["App", "Profiles", "Browser/Spaces", "Platform"],
-     ["ExtensionRelay", "EventDelivery", .product(name: "TranslationRules", package: "SearchCore"),
+     ["LocalDocuments", "ExtensionRelay", "EventDelivery", .product(name: "TranslationRules", package: "SearchCore"),
       .product(name: "URLRules", package: "SearchCore"), .product(name: "SyncModels", package: "SearchCore")]),
     ("SearchTabTests", ["Browser/Tabs"],
-     ["EventDelivery", .product(name: "TabPolicy", package: "SearchCore"), .product(name: "WebFeeds", package: "SearchCore")]),
+     ["LocalDocuments", "EventDelivery", .product(name: "TabPolicy", package: "SearchCore"), .product(name: "WebFeeds", package: "SearchCore")]),
     ("SearchLayoutTests", ["Browser/Chrome", "Browser/Splits", "Features/Appearance",
                            "Features/Icons", "Features/SidePanel", "Features/Home"],
      ["EventDelivery", .product(name: "BookmarkFormat", package: "SearchCore"),
       .product(name: "URLRules", package: "SearchCore"), .product(name: "ContentRules", package: "SearchCore")]),
     ("SearchSessionTests", ["Browser/Session"],
-     ["EventDelivery", .product(name: "TabPolicy", package: "SearchCore")]),
+     ["LocalDocuments", "EventDelivery", .product(name: "TabPolicy", package: "SearchCore")]),
     ("SearchAddressTests", ["Features/Address", "Features/Find"],
      [.product(name: "HistorySearch", package: "SearchCore"),
       .product(name: "WebGeometry", package: "SearchCore")]),
@@ -34,7 +34,7 @@ let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = 
     ("SearchAgentTests", ["Features/Agents"], []),
     ("SearchExtensionTests", ["Features/Extensions"], ["ExtensionRelay", "EventDelivery"]),
     ("SearchDocumentTests", ["Features/Reading", "Features/Documents", "Features/Screenshots"],
-     ["EventDelivery", "PageRendering", .product(name: "MarkdownRendering", package: "SearchCore"), .product(name: "TranslationRules", package: "SearchCore"),
+     ["LocalDocuments", "EventDelivery", "PageRendering", .product(name: "MarkdownRendering", package: "SearchCore"), .product(name: "TranslationRules", package: "SearchCore"),
       .product(name: "WebGeometry", package: "SearchCore")]),
     ("SearchMediaTests", ["Features/Media"],
      [.product(name: "TabPolicy", package: "SearchCore")]),
@@ -42,7 +42,7 @@ let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = 
      [.product(name: "TabPolicy", package: "SearchCore")]),
     ("SearchDeveloperTests", ["DevTools", "Features/DeveloperTools"], ["SearchPluginAPI"]),
     ("SearchWebTests", ["Web", "Features/ContentBlocking", "Features/SiteSettings", "Features/Permissions"],
-     ["EventDelivery", .product(name: "WebGeometry", package: "SearchCore"),
+     ["LocalDocuments", "EventDelivery", .product(name: "WebGeometry", package: "SearchCore"),
       .product(name: "TabPolicy", package: "SearchCore"), .product(name: "ContentRules", package: "SearchCore")]),
 ]
 
@@ -78,6 +78,8 @@ let package = Package(
         .testTarget(name: "ExtensionRelayTests", dependencies: ["ExtensionRelay", "EventDelivery"]),
         .target(name: "NativeMessaging", dependencies: ["EventDelivery"]),
         .testTarget(name: "NativeMessagingTests", dependencies: ["NativeMessaging", "EventDelivery"]),
+        .target(name: "LocalDocuments", dependencies: [.product(name: "MarkdownRendering", package: "SearchCore")]),
+        .testTarget(name: "LocalDocumentsTests", dependencies: ["LocalDocuments", .product(name: "MarkdownRendering", package: "SearchCore")]),
         // Mac bitmap work shared by Search and the optional inspector.
         .target(
             name: "PageRendering",
@@ -116,6 +118,7 @@ let package = Package(
                 "EventDelivery",
                 "ExtensionRelay",
                 "NativeMessaging",
+                "LocalDocuments",
                 "SearchPluginAPI",
                 "PageRendering",
                 .product(name: "ContentRules", package: "SearchCore"),
