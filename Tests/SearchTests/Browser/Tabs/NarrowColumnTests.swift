@@ -70,6 +70,7 @@ final class NarrowColumnTests: XCTestCase {
         browser.switchSpace(index: 0)
 
         let held = HeldEdges()
+        let probe = try XCTUnwrap(browser.columnProbe)
         let host = NSHostingView(rootView: Column(browser: browser, prefs: prefs, held: held))
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: Metrics.side, height: Self.height),
                               styleMask: .borderless, backing: .buffered, defer: false)
@@ -91,9 +92,9 @@ final class NarrowColumnTests: XCTestCase {
                 let letGo = step == steps.count
                 if letGo {
                     prefs.sideWidth = width
-                    NotificationCenter.default.post(name: Bench.edgeHeld, object: nil)
+                    probe.edgeWidths.send(nil)
                 } else {
-                    NotificationCenter.default.post(name: Bench.edgeHeld, object: width)
+                    probe.edgeWidths.send(width)
                 }
                 window.setFrame(NSRect(x: -20_000, y: -20_000, width: width, height: Self.height), display: false)
                 try await Task.sleep(for: .milliseconds(500))

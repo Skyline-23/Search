@@ -67,8 +67,6 @@ final class Bench {
         hoverPills = Hovers(enabled: windows.draws.enabled)
     }
 
-    /// The column's edge held at a width by "edgetime", or let go (nil).
-    static let edgeHeld = Notification.Name("search.bench.edgeHeld")
     private let activity: ProcessActivity
     private var awake: ProcessActivity.Lease?
 
@@ -2570,7 +2568,7 @@ final class Bench {
             func step(_ n: Int) {
                 guard n <= steps else {
                     if held {
-                        NotificationCenter.default.post(name: Bench.edgeHeld, object: nil)
+                        browser.columnProbe?.edgeWidths.send(nil)
                         browser.prefs.sideWidth = CGFloat(to)
                     }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { look(nil) }
@@ -2579,7 +2577,7 @@ final class Bench {
                 }
                 if n > 1 { look(CGFloat(from + (to - from) * Double(n - 1) / Double(steps))) }
                 let width = CGFloat(from + (to - from) * Double(n) / Double(steps))
-                if held { NotificationCenter.default.post(name: Bench.edgeHeld, object: width) }
+                if held { browser.columnProbe?.edgeWidths.send(width) }
                 else { browser.prefs.sideWidth = width }
                 DispatchQueue.main.asyncAfter(deadline: .now() + every) { step(n + 1) }
             }

@@ -68,6 +68,13 @@ final class WindowScopeTests: XCTestCase {
         defer { first.closeAll(); second.closeAll() }
         let left = try XCTUnwrap(first.columnProbe)
         let right = try XCTUnwrap(second.columnProbe)
+        var widths: [CGFloat?] = []
+        let own = left.edgeWidths.sink { widths.append($0) }
+        let other = right.edgeWidths.sink { _ in XCTFail("A second window must not resize") }
+        left.edgeWidths.send(240)
+        left.edgeWidths.send(nil)
+        XCTAssertEqual(widths, [240, nil])
+        withExtendedLifetime((own, other)) {}
         let row = UUID()
         left.liveRows[row] = .zero
         left.window["units"] = 10

@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// On a test run, keep only the layout that belongs to this window.
@@ -5,6 +6,9 @@ import Foundation
 /// the same coordinate owner. Changes never invalidate the SwiftUI tree.
 @MainActor
 final class ColumnProbe {
+    /// Width samples arrive only in the window being measured. A nil
+    /// sample releases its edge without touching a second window.
+    let edgeWidths = PassthroughSubject<CGFloat?, Never>()
     let tiles = IconTiles()
     let homes = PinIconHome.Spots()
     var measured: [String: CGFloat] = [:]

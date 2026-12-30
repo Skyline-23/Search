@@ -376,6 +376,20 @@ struct SideBar: View, RowPlacementSource {
     }
 
     var body: some View {
+        if let probe = browser.columnProbe {
+            // Bench "edgetime" follows the same drag state as the pointer.
+            columnContent.onReceive(probe.edgeWidths) { width in
+                live = width
+                grabbed = live == nil ? nil : grabbed ?? prefs.columnWidth
+                arcDetent = nil
+                updateWidth(live)
+            }
+        } else {
+            columnContent
+        }
+    }
+
+    @ViewBuilder private var columnContent: some View {
         let _ = browser.draws.count("sidebar")
         ZStack(alignment: .top) {
             // Not under the card for a new space: it isn't made of views that
@@ -631,14 +645,6 @@ struct SideBar: View, RowPlacementSource {
         }
         .onChange(of: width) { _, _ in settleDoors() }
         .onChange(of: live == nil) { _, _ in settleDoors() }
-        // Bench "edgetime": the edge held at a width, or let go (nil).
-        .onReceive(NotificationCenter.default.publisher(for: Bench.edgeHeld)) { note in
-            guard Store.testing else { return }
-            live = note.object as? CGFloat
-            grabbed = live == nil ? nil : grabbed ?? prefs.columnWidth
-            arcDetent = nil
-            updateWidth(live)
-        }
         .onChange(of: doorsUp) { was, _ in
             // Where they were drawn, kept from here on: left to doorsUp,
             // they were already at the other end by the time settleDoors
