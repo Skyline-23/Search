@@ -80,6 +80,7 @@ extension Browser {
         popovers.close(in: self)
         activeCapture?.close()
         snapping = false
+        ownBoxWatch = nil
         pageReads.cancelAll()
         credentials.cancelProofs()
         passwordList.close()

@@ -110,10 +110,17 @@ extension Browser {
     /// The extension's new tab page ⌘T just opened, until it has loaded,
     /// and whose page it is. `trusted`: opened with no field over it, as the
     /// page focused a box of its own the last time (see coverExtensionNewTab).
-    struct OwnBoxWatch {
+    final class OwnBoxWatch {
         let tab: Tab.ID
         let extensionID: String
         let trusted: Bool
+        var check: AnyCancellable?
+
+        init(tab: Tab.ID, extensionID: String, trusted: Bool) {
+            self.tab = tab
+            self.extensionID = extensionID
+            self.trusted = trusted
+        }
     }
 
     /// The extension's new tab page focused a box of its own as it loaded
@@ -148,31 +155,34 @@ extension Browser {
     /// with no field at all (`trusted`). If that page then focuses nothing,
     /// the field comes up after all, and is kept up the time after.
     func watchOwnBox(_ tab: Tab, tries: Int = 3) {
-        guard #available(macOS 15.4, *), let watch = ownBoxWatch, watch.tab == tab.id, stillWatching(watch), let web = tab.built
+        guard let watch = ownBoxWatch, watch.tab == tab.id else { return }
+        guard #available(macOS 15.4, *), stillWatching(watch), let web = tab.built
         else { ownBoxWatch = nil; return }
-        web.evaluateInSearch(Browser.ownBox) { [weak self, weak tab] value in
-            MainActor.assumeIsolated {
-                guard let self, let tab, let watch = self.ownBoxWatch, watch.tab == tab.id, self.stillWatching(watch)
-                else { return }
-                if value as? Bool == true {
-                    self.ownBoxWatch = nil
-                    self.extensionOwner.defaults.set(true, forKey: Browser.ownBoxKey(watch.extensionID))
-                    if !watch.trusted { self.editing = false }
-                } else if tries > 1 {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self, weak tab] in
-                        guard let self, let tab else { return }
+        // A second shortcut replaces the watch. It must also cancel a
+        // delayed retry from the first page, even if its tab stays open.
+        watch.check = web.evaluation(Browser.ownBox).sink { [weak self, weak tab, weak watch, weak web] value in
+            guard let self, let watch, self.ownBoxWatch === watch else { return }
+            guard let tab, let web, tab.built === web, self.stillWatching(watch)
+            else { self.ownBoxWatch = nil; return }
+            if value as? Bool == true {
+                self.ownBoxWatch = nil
+                self.extensionOwner.defaults.set(true, forKey: Browser.ownBoxKey(watch.extensionID))
+                if !watch.trusted { self.editing = false }
+            } else if tries > 1 {
+                watch.check = Just(()).delay(for: .milliseconds(400), scheduler: DispatchQueue.main)
+                    .sink { [weak self, weak tab, weak watch] in
+                        guard let self, let tab, let watch, self.ownBoxWatch === watch else { return }
                         self.watchOwnBox(tab, tries: tries - 1)
                     }
-                } else {
-                    self.ownBoxWatch = nil
-                    guard watch.trusted else { return }
-                    // Kept down for a box the page no longer focuses: the
-                    // field comes up after all, and next time from the start.
-                    self.extensionOwner.defaults.removeObject(forKey: Browser.ownBoxKey(watch.extensionID))
-                    self.typed = ""
-                    self.editing = true
-                    self.focusRequest += 1
-                }
+            } else {
+                self.ownBoxWatch = nil
+                guard watch.trusted else { return }
+                // Kept down for a box the page no longer focuses: the
+                // field comes up after all, and next time from the start.
+                self.extensionOwner.defaults.removeObject(forKey: Browser.ownBoxKey(watch.extensionID))
+                self.typed = ""
+                self.editing = true
+                self.focusRequest += 1
             }
         }
     }
