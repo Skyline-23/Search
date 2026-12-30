@@ -286,13 +286,8 @@ final class PageFind {
         return generation >= newestGeneration ? Self.emptyResult : Self.staleResult
     }
 
-    private func evaluate(on web: WKWebView, arguments: [String: Any], in frame: WKFrameInfo? = nil) async throws -> Any {
-        try await withCheckedThrowingContinuation { continuation in
-            web.callAsyncJavaScript(Self.script, arguments: arguments, in: frame, in: Web.world) {
-                (result: Swift.Result<Any, Error>) in
-                continuation.resume(with: result)
-            }
-        }
+    private func evaluate(on web: WKWebView, arguments: [String: Any], in frame: WKFrameInfo? = nil) async throws -> Any? {
+        try await web.callAsyncJavaScript(Self.script, arguments: arguments, in: frame, contentWorld: Web.world)
     }
 
     private func nativeFind(

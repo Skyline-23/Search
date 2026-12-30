@@ -167,11 +167,17 @@ extension ExtensionDevtools {
         })(\(input))
         """
         typealias Evaluate = @convention(c) (AnyObject, Selector, NSString, NSURL?, WKFrameInfo?, WKContentWorld, Bool,
-                                             @escaping @convention(block) (Any?, Error?) -> Void) -> Void
+                                             @escaping @MainActor @convention(block) (Any?, Error?) -> Void) -> Void
         let call = unsafeBitCast(target.web.method(for: selector), to: Evaluate.self)
-        let (value, error): (Any?, Error?) = await withCheckedContinuation { done in
-            call(target.web, selector, script as NSString, nil, nil, .page, false) { value, error in
-                done.resume(returning: (value, error))
+        // WebKit completes on the main thread. The JS object graph stays
+        // here while the continuation signals only that the call finished.
+        var result: Any = NSNull()
+        var error: Error?
+        await withCheckedContinuation { done in
+            call(target.web, selector, script as NSString, nil, nil, .page, false) { value, failure in
+                result = value ?? NSNull()
+                error = failure
+                done.resume()
             }
         }
         guard let current = host.target(owner: owner), current.web === target.web,
@@ -179,7 +185,6 @@ extension ExtensionDevtools {
             return failure("The inspected document changed.")
         }
         if let error { return reply(error: error) }
-        let result = value ?? NSNull()
         guard JSONSerialization.isValidJSONObject([result]),
               let encoded = try? JSONSerialization.data(withJSONObject: [result]), encoded.count <= 1_048_576 else {
             return failure("DevTools evaluation must return a JSON value no larger than 1 MB.")

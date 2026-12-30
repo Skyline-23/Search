@@ -40,9 +40,7 @@ enum AIPage {
     @MainActor
     static func read(_ tab: Tab) async -> Read? {
         guard let web = tab.built else { return nil }
-        let value: Any? = await withCheckedContinuation { done in
-            web.evaluateJavaScript(script, in: nil, in: Web.world) { result in done.resume(returning: try? result.get()) }
-        }
+        let value = try? await web.evaluateJavaScript(script, contentWorld: Web.world)
         guard let found = value as? [String: Any], let text = found["text"] as? String,
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { return nil }
