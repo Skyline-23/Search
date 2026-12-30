@@ -7,10 +7,9 @@
 // rather than ask every test to remember, every NSWindow of the test process
 // is made fully transparent in the window server from the moment it exists.
 //
-// The window is otherwise untouched: it is on screen as far as AppKit knows
-// (isVisible, frames, key and main status as before, and not occluded, see
-// below), so the tests' geometry and focus checks keep working. Only its
-// alpha changes, and -alphaValue answers 0 whatever the code set: AppKit
+// Keep the window's frame, visibility, key and main status so geometry
+// and focus checks still work. See the occlusion check below.
+// -alphaValue answers 0 whatever the code set: AppKit
 // itself sends -alphaValue on to the window server (on a deferred window's
 // first ordering in, on becoming key), so answering the code with its own
 // value would show the window.
@@ -20,6 +19,18 @@ static void (*NoWindowsRealSetAlpha)(id, SEL, CGFloat);
 /// The window made fully transparent.
 static void NoWindowsHide(NSWindow *window) {
     if (window.alphaValue != 0) NoWindowsRealSetAlpha(window, @selector(setAlphaValue:), 0);
+}
+
+// When the display sleeps, automatic order-in and order-out animations
+// can occupy AppKit workers indefinitely. After enough disposable windows,
+// even WebKit navigations in later tests stop making progress. Choose the
+// default once at creation so tests can still request explicit animations.
+static void NoWindowsPrepare(NSWindow *window) {
+    if (!window) return;
+    NoWindowsHide(window);
+    if (window.animationBehavior == NSWindowAnimationBehaviorDefault) {
+        window.animationBehavior = NSWindowAnimationBehaviorNone;
+    }
 }
 
 /// Puts `block` in place of the implementation of `selector` on NSWindow,
@@ -80,7 +91,7 @@ void NoWindowsInstall(void) {
             return ^id(NSWindow *self, NSRect rect, NSWindowStyleMask style, NSBackingStoreType backing, BOOL defer) {
                 NSWindow *made = ((id (*)(id, SEL, NSRect, NSWindowStyleMask, NSBackingStoreType, BOOL))original)(
                     self, @selector(initWithContentRect:styleMask:backing:defer:), rect, style, backing, defer);
-                if (made) NoWindowsHide(made);
+                NoWindowsPrepare(made);
                 return made;
             };
         });
@@ -88,14 +99,14 @@ void NoWindowsInstall(void) {
             return ^id(NSWindow *self, NSRect rect, NSWindowStyleMask style, NSBackingStoreType backing, BOOL defer, NSScreen *screen) {
                 NSWindow *made = ((id (*)(id, SEL, NSRect, NSWindowStyleMask, NSBackingStoreType, BOOL, NSScreen *))original)(
                     self, @selector(initWithContentRect:styleMask:backing:defer:screen:), rect, style, backing, defer, screen);
-                if (made) NoWindowsHide(made);
+                NoWindowsPrepare(made);
                 return made;
             };
         });
         NoWindowsReplace(@selector(initWithCoder:), ^id(IMP original) {
             return ^id(NSWindow *self, NSCoder *coder) {
                 NSWindow *made = ((id (*)(id, SEL, NSCoder *))original)(self, @selector(initWithCoder:), coder);
-                if (made) NoWindowsHide(made);
+                NoWindowsPrepare(made);
                 return made;
             };
         });

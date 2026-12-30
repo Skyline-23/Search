@@ -19,6 +19,21 @@ final class NoWindowsTests: XCTestCase {
         return entry[kCGWindowAlpha as String] as? Double
     }
 
+    func testOrderingHiddenWindowsNeedsNoAutomaticAnimation() {
+        _ = NSApplication.shared
+        let frame = NSRect(x: -20_000, y: -20_000, width: 420, height: 360)
+        for style in [NSWindow.StyleMask.titled, .borderless] {
+            let window = NSWindow(contentRect: frame, styleMask: style, backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            XCTAssertEqual(window.animationBehavior, .none)
+            window.orderFrontRegardless()
+            XCTAssertTrue(window.isVisible)
+            window.orderOut(nil)
+            XCTAssertFalse(window.isVisible)
+        }
+    }
+
     func testWindowsPanelsAndPopoversAreTransparentOnScreen() {
         _ = NSApplication.shared
         // Well clear of the screen's edges: a titled window ordered in is moved
