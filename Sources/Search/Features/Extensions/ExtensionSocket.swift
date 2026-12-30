@@ -48,13 +48,14 @@ enum ExtensionSocket {
     /// Held from the port's opening until either end lets go.
     static func connect(_ port: WKWebExtension.MessagePort, from extensionID: String, profile: UUID, proxy: BrowserProxy,
                         connections: ExtensionConnections) {
-        let connection = Connection(port: port, origin: "\(Extensions.scheme)://\(extensionID)", profile: profile, proxy: proxy)
+        let connection = Connection(port: WebExtensionEndpoint(port), origin: "\(Extensions.scheme)://\(extensionID)",
+                                    profile: profile, proxy: proxy)
         connections.open(connection)
     }
 
     @MainActor
     final class Connection: NSObject, URLSessionWebSocketDelegate, ExtensionConnection {
-        private let port: WKWebExtension.MessagePort
+        private let port: any ExtensionEventPort
         private let origin: String
         private var task: URLSessionWebSocketTask?
         private var incoming: AnyCancellable?
@@ -65,7 +66,7 @@ enum ExtensionSocket {
         private let profile: UUID
         private let proxy: BrowserProxy
 
-        init(port: WKWebExtension.MessagePort, origin: String, profile: UUID, proxy: BrowserProxy) {
+        init(port: any ExtensionEventPort, origin: String, profile: UUID, proxy: BrowserProxy) {
             self.port = port
             self.origin = origin
             self.profile = profile
@@ -77,13 +78,10 @@ enum ExtensionSocket {
 
         func listen() {
             guard !ended, !port.isDisconnected else { end(tellingPort: false); return }
-            incoming = port.incomingMessages().sink(
+            incoming = port.messages.sink(
                 receiveCompletion: { [weak self] _ in self?.end(tellingPort: false) },
                 receiveValue: { [weak self] message in self?.take(message) }
             )
-            // WebKit loses a port a worker opens in its first moments; the
-            // shim takes this for the sign that this one arrived.
-            post(["ready": true])
         }
 
         private func take(_ message: Any) {
@@ -96,10 +94,11 @@ enum ExtensionSocket {
                 return
             }
             if let address = message["open"] as? String {
-                // Said again now that the worker is surely listening: the
-                // first one, sent as the port opened, is often lost. The
-                // worker says "open" until it hears back, so a repeat is
-                // only answered.
+                // Only acknowledge an open we received. WebKit can drop
+                // the worker's first post but deliver a reply in the other
+                // direction. An unsolicited ready would stop the retries
+                // before we knew the URL. Reply to repeats on this same
+                // port without starting a second network task.
                 post(["ready": true])
                 guard task == nil, !ended else { return }
                 start(address, protocols: message["protocols"] as? [String] ?? [], userAgent: message["userAgent"] as? String)
@@ -151,7 +150,7 @@ enum ExtensionSocket {
 
         private func post(_ message: [String: Any]) {
             guard !port.isDisconnected else { return }
-            port.sendMessage(message, completionHandler: nil)
+            port.deliver(message)
         }
 
         private func fail() {
@@ -165,7 +164,7 @@ enum ExtensionSocket {
             ended = true
             incoming = nil
             task?.cancel(with: .goingAway, reason: nil)
-            if tellingPort, !port.isDisconnected { port.disconnect() }
+            if tellingPort { port.stopListening() }
             close.send()
         }
 

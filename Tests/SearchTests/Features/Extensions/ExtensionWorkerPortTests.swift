@@ -578,7 +578,7 @@ final class ExtensionWorkerPortTests: XCTestCase {
         XCTAssertEqual(other.count, 1)
     }
 
-    func testWorkerSocketClosedWhileConnectingNeverOpens() throws {
+    private func workerSocketContext() throws -> JSContext {
         let fixture = RepositoryFiles.tests.appendingPathComponent("ExtensionWorkerRecovery/shim-harness.js")
         let harness = try String(contentsOf: fixture, encoding: .utf8)
         let js = try XCTUnwrap(JSContext())
@@ -601,6 +601,38 @@ final class ExtensionWorkerPortTests: XCTestCase {
         """)
         js.evaluateScript(ExtensionShims.script.replacingOccurrences(of: "__SEARCH_WORKER_GENERATION__", with: "0"))
         XCTAssertNil(js.exception?.toString())
+        return js
+    }
+
+    func testWorkerRetriesTheSameOpenUntilTheBrowserAcknowledgesIt() throws {
+        let js = try workerSocketContext()
+        js.evaluateScript("""
+        const calls = [];
+        globalThis.setTimeout = (callback) => { calls.push(callback); return calls.length; };
+        const ws = new WebSocket("wss://socket.test/");
+        const opened = () => sockets.filter(port => port.posts.some(message => message.open));
+        const port = opened()[0];
+        const posts = () => port.posts.filter(message => message.open);
+        // Drop the first post and then lose an acknowledgement as well.
+        calls.shift()();
+        calls.shift()();
+        globalThis.retries = posts().length;
+        port.onMessage.fire({ready: true});
+        calls.shift()();
+        """)
+        drain(js)
+        XCTAssertEqual(js.evaluateScript("opened().length")?.toInt32(), 1)
+        XCTAssertEqual(js.evaluateScript("retries")?.toInt32(), 3)
+        XCTAssertEqual(js.evaluateScript("posts().length")?.toInt32(), 3)
+        XCTAssertEqual(js.evaluateScript("calls.length")?.toInt32(), 0)
+        XCTAssertEqual(js.evaluateScript("ws.readyState")?.toInt32(), 0)
+        js.evaluateScript("port.onMessage.fire({opened: ''});")
+        drain(js)
+        XCTAssertEqual(js.evaluateScript("ws.readyState")?.toInt32(), 1)
+    }
+
+    func testWorkerSocketClosedWhileConnectingNeverOpens() throws {
+        let js = try workerSocketContext()
         js.evaluateScript("""
         globalThis.seen = [];
         const watch = (ws, name) => { ws.onopen = () => seen.push(name + ":open"); ws.onclose = (e) => seen.push(name + ":close " + e.code); };

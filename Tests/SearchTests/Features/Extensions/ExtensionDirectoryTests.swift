@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import ExtensionEvents
 import WebKit
 import XCTest
 @testable import Search
@@ -60,6 +61,39 @@ final class ExtensionDirectoryTests: WindowTestCase {
         XCTAssertTrue(b.runs[id] === sibling)
         b.retire()
         XCTAssertEqual(releases, ["first", "other"])
+    }
+
+    @MainActor private final class SocketPort: ExtensionEventPort {
+        let input = PassthroughSubject<Any, Error>()
+        var messages: AnyPublisher<Any, Error> { input.eraseToAnyPublisher() }
+        var replies: [[String: Any]] = []
+        var isDisconnected = false
+
+        func deliver(_ event: [String: Any]) { replies.append(event) }
+        func stopListening() {
+            isDisconnected = true
+            input.send(completion: .finished)
+        }
+    }
+
+    func testSocketAcknowledgesAnOpenRequestOnlyOnceItArrives() {
+        let port = SocketPort()
+        let socket = ExtensionSocket.Connection(port: port, origin: "chrome-extension://fixture",
+                                                profile: UUID(), proxy: testExtensions.proxy)
+        let owner = ExtensionConnections()
+        owner.open(socket)
+        // WebKit dropped the first open. A premature ready stops retries
+        // and leaves the extension's WebSocket in CONNECTING forever.
+        XCTAssertTrue(port.replies.isEmpty)
+        port.input.send(["unrelated": true])
+        XCTAssertTrue(port.replies.isEmpty)
+        // An invalid address exercises the acknowledgement without network I/O.
+        port.input.send(["open": "invalid"])
+        XCTAssertEqual(port.replies.compactMap { $0["ready"] as? Bool }, [true])
+        XCTAssertEqual(port.replies.first?["ready"] as? Bool, true)
+        XCTAssertEqual(port.replies.last?["closed"] as? Int, 1006)
+        XCTAssertTrue(port.isDisconnected)
+        withExtendedLifetime(owner) {}
     }
 
     func testBackgroundTabCannotBorrowAnExtensionIconFromTheFrontProfile() throws {
