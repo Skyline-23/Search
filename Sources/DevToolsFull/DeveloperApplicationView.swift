@@ -35,11 +35,23 @@ struct DeveloperApplicationView: View {
         let key: String
     }
 
-    private struct LoadKey: Hashable {
+    struct LoadKey: Hashable {
         let page: URL?
         let loading: Bool
         let refresh: Int
         let query: DeveloperApplicationQuery
+
+        /// Only leaving the deleted database or cache changes the drill-down.
+        /// A later selection or a different document owns its own navigation.
+        func destination(afterDeletingContainerIn current: Self) -> DeveloperApplicationQuery? {
+            guard self == current, !loading else { return nil }
+            switch query.section {
+            case .indexedDB where query.database != nil && query.store == nil, .caches where query.cache != nil:
+                return DeveloperApplicationQuery(section: query.section)
+            default:
+                return nil
+            }
+        }
     }
 
     private struct EditRequest: Identifiable {
@@ -284,31 +296,28 @@ struct DeveloperApplicationView: View {
                     .disabled(selectedItem == nil || working)
             }
             if let clear = clearAction(data) {
-                actionIcon(clear.icon, clear.title) { perform(clear.items, after: clear.after) }
+                actionIcon(clear.icon, clear.title) { perform(clear.items, deletingContainer: clear.deletingContainer) }
                     .disabled(clear.items.isEmpty || working)
             }
         }
     }
 
     private func clearAction(_ data: DeveloperApplicationSnapshot)
-        -> (title: String, icon: String, items: [DeveloperApplicationItem], after: () -> Void)? {
+        -> (title: String, icon: String, items: [DeveloperApplicationItem], deletingContainer: Bool)? {
         let filtered = matchingRows(data).compactMap(\.item)
         switch query.section {
         case .local, .session:
-            if !filter.isEmpty { return ("Clear filtered items", "nosign", filtered, {}) }
-            return ("Clear all", "nosign", data.container.map { [$0] } ?? [], {})
+            if !filter.isEmpty { return ("Clear filtered items", "nosign", filtered, false) }
+            return ("Clear all", "nosign", data.container.map { [$0] } ?? [], false)
         case .cookies:
-            return (filter.isEmpty && !onlyIssues ? "Clear all cookies" : "Clear filtered cookies", "nosign", filtered, {})
+            return (filter.isEmpty && !onlyIssues ? "Clear all cookies" : "Clear filtered cookies", "nosign", filtered, false)
         case .indexedDB:
             guard let container = data.container else { return nil }
-            if query.store != nil { return ("Clear object store", "nosign", [container], {}) }
-            return ("Delete database", "trash", [container], { resetDrilldown() })
+            if query.store != nil { return ("Clear object store", "nosign", [container], false) }
+            return ("Delete database", "trash", [container], true)
         case .caches:
             guard let container = data.container else { return nil }
-            return ("Delete cache", "trash", [container], {
-                query = DeveloperApplicationQuery(section: .caches)
-                filter = ""
-            })
+            return ("Delete cache", "trash", [container], true)
         default: return nil
         }
     }
@@ -327,23 +336,32 @@ struct DeveloperApplicationView: View {
 
     private func deleteSelected() {
         guard let item = selectedItem, !working else { return }
-        perform([item]) {}
+        perform([item])
     }
 
-    private func perform(_ items: [DeveloperApplicationItem], after: @escaping () -> Void) {
+    private func perform(_ items: [DeveloperApplicationItem], deletingContainer: Bool = false) {
         guard !items.isEmpty, !working else { return }
+        let request = key
+        let selection = selectedRow
         working = true
         actionProblem = nil
         Task {
             defer {
                 working = false
-                selectedRow = nil
-                refresh += 1
+                if request.page == page {
+                    if request.query == query, selection == selectedRow { selectedRow = nil }
+                    refresh += 1
+                }
             }
             do {
                 try await DeveloperApplication.delete(items, in: session)
-                after()
+                if deletingContainer, let destination = request.destination(afterDeletingContainerIn: key) {
+                    query = destination
+                    selectedRow = nil
+                    filter = ""
+                }
             } catch {
+                guard request == key else { return }
                 actionProblem = (error as? DeveloperApplication.Issue)?.errorDescription ?? error.localizedDescription
             }
         }
@@ -507,7 +525,7 @@ struct DeveloperApplicationView: View {
                 activate: { show($0) },
                 fullText: { row, column in await fullText(row, column: column) },
                 commit: { row, changes in await commit(row, changes) },
-                delete: { row in if let item = row.item, !working { perform([item]) {} } }
+                delete: { row in if let item = row.item, !working { perform([item]) } }
             ) { row in
                 if let editable = row.editableValue {
                     Button("Edit Value…") { beginEditing(editable) }
@@ -519,7 +537,7 @@ struct DeveloperApplicationView: View {
                 }
                 if let item = row.item {
                     if row.editableValue != nil || item.editable { Divider() }
-                    Button(item.deleteTitle) { perform([item]) {} }
+                    Button(item.deleteTitle) { perform([item]) }
                 }
             }
         }
