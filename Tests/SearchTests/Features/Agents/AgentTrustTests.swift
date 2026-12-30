@@ -368,14 +368,17 @@ final class AgentTrustTests: XCTestCase {
         XCTAssertTrue(source.contains("browser.folded || browser.prefs.iconColumn ||"), "icons only: said as when folded")
     }
 
-    /// Search's requirement for Claude Code passes the real `claude`, where
-    /// one is installed (read only: nothing is run).
+    /// A signed release can be checked in an isolated test home without
+    /// installing or executing it. An explicit fixture must exist.
     func testTheRealClaudePassesIt() throws {
-        let link = (NSHomeDirectory() as NSString).appendingPathComponent(".local/bin/claude")
-        let path = (try? FileManager.default.destinationOfSymbolicLink(atPath: link)) ?? link
-        try XCTSkipUnless(FileManager.default.fileExists(atPath: path), "no claude here")
+        let fixture = ProcessInfo.processInfo.environment["SEARCH_TEST_CLAUDE"]
+        let path = fixture ?? (NSHomeDirectory() as NSString).appendingPathComponent(".local/bin/claude")
+        let binary = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+        if fixture == nil {
+            try XCTSkipUnless(FileManager.default.fileExists(atPath: binary.path), "no claude here")
+        }
         var code: SecStaticCode?
-        XCTAssertEqual(SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, [], &code), errSecSuccess)
+        XCTAssertEqual(SecStaticCodeCreateWithPath(binary as CFURL, [], &code), errSecSuccess)
         var made: SecRequirement?
         XCTAssertEqual(SecRequirementCreateWithString(Self.claude as CFString, [], &made), errSecSuccess)
         XCTAssertEqual(SecStaticCodeCheckValidity(try XCTUnwrap(code), [], made), errSecSuccess)

@@ -30,6 +30,8 @@ The application runner reports compilation, discovery and execution separately. 
 
 The individual product examples use a SwiftPM toolchain that emits per-target test bundles. The full runner also supports a combined bundle for discovery. WebKit download lifecycle tests must run in separate processes [due to shared WebKit state](https://github.com/driceroland/Search/pull/579). Choose SearchDownloadTests through the runner to preserve this behavior. An empty journey list or a filter that ran zero tests fails the run.
 
+To verify the Claude Code signing requirement without installing the command in a test home, set `SEARCH_TEST_CLAUDE` to the absolute path of an unmodified, signed macOS binary. The test reads its signature and never launches it. A missing explicit fixture fails the test.
+
 To include the optional developer packages, build local test bundles and provide their directory to the runner.
 
 ```sh
