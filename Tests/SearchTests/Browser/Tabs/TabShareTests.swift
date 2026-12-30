@@ -16,7 +16,6 @@ final class TabShareTests: WindowTestCase {
     }
 
     override func tearDown() async throws {
-        Browser.presentShare = nil
         for browser in browsers {
             browser.window = nil
             browser.closeAll()
@@ -29,7 +28,7 @@ final class TabShareTests: WindowTestCase {
         try await super.tearDown()
     }
 
-    func testShareActiveAndBackgroundTabWithoutSwitchingSelection() {
+    func testShareActiveAndBackgroundTabWithoutSwitchingSelection() throws {
         let browser = makeBrowser()
         let first = browser.tabs[0]
         first.restore(url: URL(string: "https://example.com/first")!, title: "First")
@@ -38,20 +37,22 @@ final class TabShareTests: WindowTestCase {
         second.restore(url: URL(string: "https://example.com/second")!, title: "Second")
         browser.select(second)
 
-        var presented: [[URL]] = []
-        Browser.presentShare = { urls, _, _, _ in presented.append(urls) }
+        let sharing = try XCTUnwrap(browser.windowTools.sharing as? TestLinkSharing)
 
         // Default shares the active tab.
         browser.share()
-        XCTAssertEqual(presented, [[URL(string: "https://example.com/second")!]])
+        XCTAssertEqual(sharing.requests, [[URL(string: "https://example.com/second")!]])
 
         // Sharing a background tab sends its URL without changing the active tab.
         browser.share(first, atPointer: true)
-        XCTAssertEqual(presented.last, [URL(string: "https://example.com/first")!])
+        XCTAssertEqual(sharing.requests.last, [URL(string: "https://example.com/first")!])
+        let content = try XCTUnwrap(browser.window?.contentView)
+        XCTAssertTrue(sharing.source === content)
+        XCTAssertEqual(sharing.edge, content.isFlipped ? .maxY : .minY)
         XCTAssertEqual(browser.activeID, second.id, "sharing a background tab must not switch active tab")
     }
 
-    func testShareMultiplePickedTabsSkipsBlankAndInternalTabs() {
+    func testShareMultiplePickedTabsSkipsBlankAndInternalTabs() throws {
         let browser = makeBrowser()
         let web1 = browser.tabs[0]
         web1.restore(url: URL(string: "https://example.com/one")!, title: "One")
@@ -61,21 +62,33 @@ final class TabShareTests: WindowTestCase {
         browser.newTab()
         let blank = browser.tabs[2]
 
-        var presented: [[URL]] = []
-        Browser.presentShare = { urls, _, _, _ in presented.append(urls) }
+        let sharing = try XCTUnwrap(browser.windowTools.sharing as? TestLinkSharing)
 
         browser.share(blank)
-        XCTAssertTrue(presented.isEmpty, "a blank tab has no address to share")
+        XCTAssertTrue(sharing.requests.isEmpty, "a blank tab has no address to share")
 
         browser.share([web1, blank, web2], atPointer: true)
-        XCTAssertEqual(presented, [[URL(string: "https://example.com/one")!, URL(string: "https://example.com/two")!]])
+        XCTAssertEqual(sharing.requests, [[URL(string: "https://example.com/one")!, URL(string: "https://example.com/two")!]])
     }
 
-    private func makeBrowser() -> Browser {
+    func testSharingOnlyReachesTheOwningApplication() throws {
+        let first = makeBrowser()
+        let second = makeBrowser(in: isolatedWindows())
+        let link = try XCTUnwrap(URL(string: "https://example.com/one"))
+        first.tabs[0].restore(url: link, title: "One")
+        first.share(first.tabs[0])
+        let a = try XCTUnwrap(first.windowTools.sharing as? TestLinkSharing)
+        let b = try XCTUnwrap(second.windowTools.sharing as? TestLinkSharing)
+        XCTAssertEqual(a.requests, [[link]])
+        XCTAssertTrue(b.requests.isEmpty)
+        XCTAssertNil(b.source)
+    }
+
+    private func makeBrowser(in registry: Browsers? = nil) -> Browser {
         _ = NSApplication.shared
-        activationPolicy = NSApp.activationPolicy()
+        if activationPolicy == nil { activationPolicy = NSApp.activationPolicy() }
         NSApp.setActivationPolicy(.prohibited)
-        let browser = testWindows.makeWindow(record: WindowRecord())
+        let browser = (registry ?? testWindows).makeWindow(record: WindowRecord())
         let window = NSWindow(
             contentRect: NSRect(x: -20000, y: -20000, width: 640, height: 420),
             styleMask: [.titled],

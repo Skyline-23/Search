@@ -217,6 +217,7 @@ final class LiveApplication: ApplicationSource {
                                menuProbe: Store.testing ? MenuProbe() : nil,
                                shortcuts: shortcuts, launcherKey: HotKey(),
                                defaults: WorkspaceApplications(workspace: .shared),
+                               sharing: SystemLinkSharing(),
                                contacts: SystemContacts(preferences: preferences), news: news,
                                meetings: MeetingClock(reader: MeetingReader(), center: .default,
                                                       workspace: NSWorkspace.shared.notificationCenter,

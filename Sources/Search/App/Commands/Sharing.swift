@@ -4,11 +4,18 @@ import AppKit
 // address wherever the Mac would — AirDrop, Mail, Messages, Notes, anything
 // else registered (#1833).
 
-extension Browser {
-    /// Overridden in tests so native share pickers can be verified without
-    /// presenting UI on screen.
-    @MainActor static var presentShare: (([URL], NSRect, NSView, NSRectEdge) -> Void)?
+@MainActor
+protocol LinkSharing {
+    func present(_ links: [URL], relativeTo anchor: NSRect, of view: NSView, edge: NSRectEdge)
+}
 
+struct SystemLinkSharing: LinkSharing {
+    func present(_ links: [URL], relativeTo anchor: NSRect, of view: NSView, edge: NSRectEdge) {
+        NSSharingServicePicker(items: links).show(relativeTo: anchor, of: view, preferredEdge: edge)
+    }
+}
+
+extension Browser {
     /// Shares `tab`'s address (or the active tab's when nil) through the
     /// native macOS Share sheet, without switching away from the active tab.
     func share(_ tab: Tab? = nil, atPointer: Bool = false) {
@@ -44,10 +51,6 @@ extension Browser {
             anchor = NSRect(x: view.bounds.maxX - inset, y: y, width: 1, height: 1)
         }
         let edge: NSRectEdge = view.isFlipped ? .maxY : .minY
-        if let present = Self.presentShare {
-            present(urls, anchor, view, edge)
-        } else {
-            NSSharingServicePicker(items: urls).show(relativeTo: anchor, of: view, preferredEdge: edge)
-        }
+        windowTools.sharing.present(urls, relativeTo: anchor, of: view, edge: edge)
     }
 }

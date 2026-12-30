@@ -47,6 +47,7 @@ struct WindowTools {
     let shortcuts: ShortcutStore
     var launcherKey: any LauncherShortcut
     var defaults: any DefaultApplications
+    let sharing: any LinkSharing
     var contacts: any ContactOffering
     let news: any OptIn.Site
     var meetings: MeetingClock

@@ -4,6 +4,19 @@ import XCTest
 @testable import Search
 
 @MainActor
+final class TestLinkSharing: LinkSharing {
+    private(set) var requests = [[URL]]()
+    private(set) weak var source: NSView?
+    private(set) var edge: NSRectEdge?
+
+    func present(_ links: [URL], relativeTo anchor: NSRect, of view: NSView, edge: NSRectEdge) {
+        requests.append(links)
+        source = view
+        self.edge = edge
+    }
+}
+
+@MainActor
 final class TestLauncherShortcut: LauncherShortcut {
     private let presses = PassthroughSubject<Void, Never>()
     var pressed: AnyPublisher<Void, Never> { presses.eraseToAnyPublisher() }
@@ -102,7 +115,8 @@ extension XCTestCase {
             screenshots: Screenshots(settings: store),
             captures: PageCaptures(clipboard: clipboard, probeFolder: folder),
             menuProbe: MenuProbe(), shortcuts: shortcuts, launcherKey: TestLauncherShortcut(),
-            defaults: TestDefaultApplications(), contacts: EmptyContacts(), news: TestNews(),
+            defaults: TestDefaultApplications(), sharing: TestLinkSharing(),
+            contacts: EmptyContacts(), news: TestNews(),
             meetings: MeetingClock(reader: EmptyCalendar(), center: NotificationCenter(),
                                    workspace: NotificationCenter(), preferences: prefs)
         )
