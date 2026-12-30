@@ -691,7 +691,7 @@ final class DeveloperNetworkTools: ObservableObject {
         Task {
             guard let data = await har(for: requests, sanitize: sanitize), let text = String(data: data, encoding: .utf8)
             else { return }
-            Self.copy(text)
+            session?.clipboard.copy(text)
         }
     }
 
@@ -758,15 +758,10 @@ final class DeveloperNetworkTools: ObservableObject {
 
     // MARK: Request actions
 
-    static func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-    }
-
     func copy(_ request: DeveloperToolsSession.Request, as format: @escaping (DeveloperRequestDetails) -> String) {
         Task {
             guard let details = await session?.requestDetails(request.id) else { return }
-            Self.copy(format(details))
+            session?.clipboard.copy(format(details))
         }
     }
 
@@ -777,7 +772,7 @@ final class DeveloperNetworkTools: ObservableObject {
             for request in requests where !request.url.hasPrefix("blob:") {
                 if let details = await session?.requestDetails(request.id) { commands.append(format(details)) }
             }
-            Self.copy(commands.joined(separator: separator))
+            session?.clipboard.copy(commands.joined(separator: separator))
         }
     }
 

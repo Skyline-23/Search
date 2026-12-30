@@ -177,7 +177,10 @@ final class DeveloperTools: ObservableObject {
     lazy var recorder = DeveloperShortcutRecorder()
     lazy var sheets = DeveloperSheets()
 
-    init(defaults: UserDefaults, owner: DeveloperDockOwner?) {
+    let clipboard: DeveloperClipboard
+
+    init(defaults: UserDefaults, owner: DeveloperDockOwner?, clipboard: DeveloperClipboard) {
+        self.clipboard = clipboard
         self.owner = owner
         self.defaults = defaults
         dockPosition = defaults.string(forKey: Self.dockKey).flatMap(DeveloperDockPosition.init) ?? .bottom
@@ -219,7 +222,7 @@ final class DeveloperTools: ObservableObject {
             close()
             let isPrivate = owner?.host?.isPrivate(web) ?? true
             let opened = DeveloperToolsSession(web: web, client: owner?.host, defaults: defaults,
-                                               shell: shell, files: files, properties: properties,
+                                                   clipboard: clipboard, shell: shell, files: files, properties: properties,
                                                    cookieWrites: cookieWrites, formatting: sourceFormatting(isPrivate: isPrivate),
                                                    previews: isPrivate ? nil : owner?.previewFolder.map(DeveloperPreviewFiles.init),
                                                    console: console(isPrivate: isPrivate), after: closing)

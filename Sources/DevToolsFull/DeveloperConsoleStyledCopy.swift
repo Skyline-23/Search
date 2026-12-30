@@ -91,11 +91,8 @@ enum ConsoleStyledCopy {
         text.rtf(from: NSRange(location: 0, length: text.length), documentAttributes: [:])
     }
 
-    static func copy(_ rows: [ConsoleRow]) {
+    static func copy(_ rows: [ConsoleRow], to clipboard: DeveloperClipboard) {
         let text = attributed(rows)
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        if let rtf = rtf(text) { pasteboard.setData(rtf, forType: .rtf) }
-        pasteboard.setString(text.string, forType: .string)
+        clipboard.copy(text.string, rtf: rtf(text))
     }
 }

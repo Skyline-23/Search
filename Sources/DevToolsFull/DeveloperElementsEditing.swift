@@ -622,7 +622,7 @@ extension DeveloperToolsSession {
     func copy(_ kind: CopyKind, of id: Int) {
         run(inCurrentDocument: true) { session in
             let text = try await session.copyText(kind, of: id)
-            Self.copyToPasteboard(text)
+            session.clipboard.copy(text)
         }
     }
 

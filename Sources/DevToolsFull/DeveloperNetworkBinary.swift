@@ -88,6 +88,7 @@ enum DeveloperBinaryFormat {
 /// Chrome's view of a binary response: Base64, Hex viewer or UTF-8, and
 /// buttons that copy the whole body in each.
 struct DeveloperBinaryResponseView: View {
+    @EnvironmentObject private var clipboard: DeveloperClipboard
     let data: Data
 
     @State private var mode: DeveloperBinaryMode = .base64
@@ -108,7 +109,7 @@ struct DeveloperBinaryResponseView: View {
                 Spacer(minLength: 0)
                 ForEach(DeveloperBinaryMode.allCases) { format in
                     Button("Copy as \(format.copyName)") {
-                        DeveloperToolsSession.copyToPasteboard(DeveloperBinaryFormat.text(data, mode: format))
+                        clipboard.copy(DeveloperBinaryFormat.text(data, mode: format))
                     }
                     .controlSize(.small)
                 }

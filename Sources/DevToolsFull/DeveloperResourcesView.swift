@@ -5,6 +5,7 @@ import SwiftUI
 /// authored file DevTools loaded for the page, with its status, address,
 /// initiator, size and error; a URL filter over them.
 struct DeveloperResourcesView: View {
+    @EnvironmentObject private var clipboard: DeveloperClipboard
     let session: DeveloperToolsSession
     @ObservedObject private var log: DeveloperResourceLog
     @State private var filter = ""
@@ -119,9 +120,9 @@ struct DeveloperResourcesView: View {
         .onTapGesture(count: 2) { open(record) }
         .onTapGesture { selection = record.id }
         .contextMenu {
-            Button("Copy URL") { copy(record.url) }
+            Button("Copy URL") { clipboard.copy(record.url) }
             if !record.initiator.isEmpty {
-                Button("Copy initiator URL") { copy(record.initiator) }
+                Button("Copy initiator URL") { clipboard.copy(record.initiator) }
             }
             Divider()
             Button("Open in Sources panel") { open(record) }
@@ -145,11 +146,6 @@ struct DeveloperResourcesView: View {
             }
         }
         .font(.system(size: 11))
-    }
-
-    private func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
     }
 
     /// The file in Sources: an authored file as the map lists it, else the

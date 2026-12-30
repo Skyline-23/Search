@@ -19,6 +19,7 @@ import SwiftUI
 /// in DeveloperElementsState.styleEdit, which outlasts the rebuilds every
 /// write causes.
 struct DeveloperStyleRuleView: View {
+    @EnvironmentObject private var clipboard: DeveloperClipboard
     @ObservedObject var session: DeveloperToolsSession
     @ObservedObject var elements: DeveloperElementsState
     let rule: DeveloperToolsSession.StyleRule
@@ -185,10 +186,10 @@ struct DeveloperStyleRuleView: View {
 
     @ViewBuilder
     private var ruleMenu: some View {
-        Button("Copy selector") { copy(rule.selector) }
-        Button("Copy rule") { copy(DeveloperStyleEditing.ruleText(selector: rule.selector, properties: current)) }
-        Button("Copy all declarations") { copy(DeveloperStyleEditing.allDeclarations(current)) }
-        Button("Copy all CSS changes") { copy(elements.changesText) }
+        Button("Copy selector") { clipboard.copy(rule.selector) }
+        Button("Copy rule") { clipboard.copy(DeveloperStyleEditing.ruleText(selector: rule.selector, properties: current)) }
+        Button("Copy all declarations") { clipboard.copy(DeveloperStyleEditing.allDeclarations(current)) }
+        Button("Copy all CSS changes") { clipboard.copy(elements.changesText) }
     }
 
     // MARK: Declarations
@@ -383,20 +384,19 @@ struct DeveloperStyleRuleView: View {
 
     @ViewBuilder
     private func declarationMenu(_ property: Detail) -> some View {
-        Button("Copy declaration") { copy(DeveloperStyleEditing.declarationText(property)) }
-        Button("Copy property") { copy(property.name) }
-        Button("Copy value") { copy(property.value + (property.important ? " !important" : "")) }
-        Button("Copy rule") { copy(DeveloperStyleEditing.ruleText(selector: rule.selector, properties: current)) }
-        Button("Copy declaration as JS") { copy(DeveloperStyleEditing.javaScript(property)) }
+        Button("Copy declaration") { clipboard.copy(DeveloperStyleEditing.declarationText(property)) }
+        Button("Copy property") { clipboard.copy(property.name) }
+        Button("Copy value") { clipboard.copy(property.value + (property.important ? " !important" : "")) }
+        Button("Copy rule") { clipboard.copy(DeveloperStyleEditing.ruleText(selector: rule.selector, properties: current)) }
+        Button("Copy declaration as JS") { clipboard.copy(DeveloperStyleEditing.javaScript(property)) }
         Divider()
-        Button("Copy all declarations") { copy(DeveloperStyleEditing.allDeclarations(current)) }
-        Button("Copy all declarations as JS") { copy(DeveloperStyleEditing.allJavaScript(current)) }
-        Button("Copy all CSS changes") { copy(elements.changesText) }
+        Button("Copy all declarations") { clipboard.copy(DeveloperStyleEditing.allDeclarations(current)) }
+        Button("Copy all declarations as JS") { clipboard.copy(DeveloperStyleEditing.allJavaScript(current)) }
+        Button("Copy all CSS changes") { clipboard.copy(elements.changesText) }
         Divider()
         Button("View computed value") { session.showComputed(property.name) }
     }
 
-    private func copy(_ text: String) { DeveloperToolsSession.copyToPasteboard(text) }
 
     @ViewBuilder
     private var newDeclaration: some View {

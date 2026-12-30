@@ -509,6 +509,7 @@ final class DeveloperLocalOverrides: ObservableObject {
 /// Sources ▸ Overrides: the folder, Enable Local Overrides, and the files
 /// in it, each with a checkbox.
 struct DeveloperOverridesNavigator: View {
+    @EnvironmentObject private var clipboard: DeveloperClipboard
     @ObservedObject var session: DeveloperToolsSession
     @ObservedObject var overrides: DeveloperLocalOverrides
     let filter: String
@@ -595,8 +596,7 @@ struct DeveloperOverridesNavigator: View {
                 if let url = overrides.fileURL(file) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
             }
             Button("Copy path") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(overrides.fileURL(file)?.path ?? file.path, forType: .string)
+                clipboard.copy(overrides.fileURL(file)?.path ?? file.path)
             }
             Divider()
             Button("Delete") { overrides.delete(file) }

@@ -5,6 +5,7 @@ import SwiftUI
 /// Scope, Call Stack, XHR/fetch, DOM and event listener breakpoints, under
 /// the "Paused on …" message.
 struct DeveloperDebuggerSidebar: View {
+    @EnvironmentObject private var clipboard: DeveloperClipboard
     @ObservedObject var session: DeveloperToolsSession
     @ObservedObject var debugger: DeveloperDebugger
     @State private var collapsed: Set<Pane> = [.watch, .xhr, .dom, .events, .globals, .csp]
@@ -515,7 +516,7 @@ struct DeveloperDebuggerSidebar: View {
         Button("Restart frame") {}.disabled(true)
             .help("WebKit can’t restart a call frame.")
         Button("Copy stack trace") {
-            copy(pause.stackTrace)
+            clipboard.copy(pause.stackTrace)
         }
         if frame.original != nil {
             // The source-mapped frame's compiled place.
@@ -736,11 +737,6 @@ struct DeveloperDebuggerSidebar: View {
         default: return false
         }
     }
-
-    private func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-    }
 }
 
 // MARK: - Pieces
@@ -793,15 +789,16 @@ struct DeveloperObjectRowView: View {
 /// The right-click menu Chrome gives Scope and Watch values: copy the
 /// value or the way to it, keep it as a global, or watch it.
 struct DeveloperObjectMenu: View {
+    @EnvironmentObject private var clipboard: DeveloperClipboard
     let debugger: DeveloperDebugger
     let row: DeveloperDebugger.ObjectRow
 
     var body: some View {
         if let value = row.value {
-            Button("Copy value") { Self.copy(value.primitive ?? value.description) }
+            Button("Copy value") { clipboard.copy(value.primitive ?? value.description) }
         }
         if let path = row.propertyPath {
-            Button("Copy property path") { Self.copy(path) }
+            Button("Copy property path") { clipboard.copy(path) }
         }
         if let value = row.value, value.objectID != nil || DeveloperDebugger.literal(value) != nil {
             Button("Store as global variable") { debugger.storeAsGlobal(value) }
@@ -809,11 +806,6 @@ struct DeveloperObjectMenu: View {
         if let path = row.propertyPath {
             Button("Add property path to watch") { debugger.addWatch(path) }
         }
-    }
-
-    private static func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
     }
 }
 

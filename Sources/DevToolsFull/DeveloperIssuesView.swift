@@ -186,6 +186,7 @@ private struct DeveloperIssueSectionView: View {
 /// One type of issue: severity, title and count, and when open its
 /// explanation, the resources it affects and where to read more.
 private struct DeveloperIssueRow: View {
+    @EnvironmentObject private var clipboard: DeveloperClipboard
     @ObservedObject var model: DeveloperIssuesModel
     let group: DeveloperIssueGroup
     let indent: Int
@@ -227,7 +228,7 @@ private struct DeveloperIssueRow: View {
             }
             .buttonStyle(.plain)
             .contextMenu {
-                Button("Copy issue title") { DeveloperToolsSession.copyToPasteboard(group.title) }
+                Button("Copy issue title") { clipboard.copy(group.title) }
             }
             if open { details }
             Divider()

@@ -121,7 +121,7 @@ let package = Package(
         // the package into the app.
         .testTarget(
             name: "DevToolsFullUnitTests",
-            dependencies: ["DevToolsFull"],
+            dependencies: ["DevToolsFull", "SearchPluginAPI"],
             path: "Tests/DevToolsFullUnitTests"
         )
     ] + appTests,

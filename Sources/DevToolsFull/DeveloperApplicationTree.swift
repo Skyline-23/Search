@@ -154,6 +154,7 @@ struct DeveloperFrameNode: Equatable, Identifiable {
 /// Chrome's Application sidebar: Application, Storage and Frames, each
 /// entry that holds more opening with a disclosure triangle.
 struct DeveloperApplicationSidebar: View {
+    @EnvironmentObject private var clipboard: DeveloperClipboard
     @Binding var query: DeveloperApplicationQuery
     let tree: DeveloperApplicationTree
     /// Frames › Web workers: the page's dedicated workers.
@@ -299,8 +300,7 @@ struct DeveloperApplicationSidebar: View {
                         .contextMenu {
                             Button("Reveal in Sources panel") { revealWorker(worker) }
                             Button("Copy link address") {
-                                NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(worker.url, forType: .string)
+                                clipboard.copy(worker.url)
                             }
                             .disabled(worker.url.isEmpty)
                         }

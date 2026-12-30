@@ -561,6 +561,7 @@ enum DeveloperJSONOutline {
 /// showing its preview. Click a row to open it, Alt-click to open or shut
 /// everything under it; right-click to copy.
 struct DeveloperJSONTree: View {
+    @EnvironmentObject private var clipboard: DeveloperClipboard
     let root: DeveloperJSONValue
     @State private var expanded: Set<String> = [DeveloperJSONOutline.rootID]
     @State private var selected: String? = nil
@@ -608,12 +609,12 @@ struct DeveloperJSONTree: View {
     @ViewBuilder
     private func menu(_ row: DeveloperJSONOutline.Row) -> some View {
         if let value = row.value {
-            Button("Copy value") { Self.copy(DeveloperJSONOutline.copyValue(value)) }
+            Button("Copy value") { clipboard.copy(DeveloperJSONOutline.copyValue(value)) }
             if !row.path.isEmpty {
-                Button("Copy property path") { Self.copy(DeveloperJSONOutline.propertyPath(row.path)) }
+                Button("Copy property path") { clipboard.copy(DeveloperJSONOutline.propertyPath(row.path)) }
             }
             if value.isContainer {
-                Button("Copy object") { Self.copy(value.pretty()) }
+                Button("Copy object") { clipboard.copy(value.pretty()) }
             }
         }
         if row.expandable {
@@ -673,11 +674,6 @@ struct DeveloperJSONTree: View {
             output += text
         }
         return output
-    }
-
-    static func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
     }
 }
 

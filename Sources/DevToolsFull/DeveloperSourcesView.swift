@@ -497,7 +497,8 @@ struct DeveloperSourcePane: View {
         actions.hoverValue = { expression, serial in
             guard let value = await debugger.evaluateForPopover(expression) else { return nil }
             let controller = NSHostingController(rootView: DeveloperHoverValueView(
-                debugger: debugger, expression: expression, value: value, path: "popover:\(serial)"))
+                debugger: debugger, expression: expression, value: value, path: "popover:\(serial)")
+                .environmentObject(session.clipboard))
             controller.sizingOptions = .preferredContentSize
             return controller
         }
@@ -802,9 +803,11 @@ private struct SourceInfobarStyle: ViewModifier {
 final class SourceEditorActions {
     private(set) weak var client: SearchDevToolsHost?
     let defaults: UserDefaults
+    let clipboard: DeveloperClipboard
 
     @MainActor
     init(session: DeveloperToolsSession) {
+        clipboard = session.clipboard
         client = session.client
         defaults = session.defaults
     }
@@ -1402,7 +1405,7 @@ final class SourceTextView: NSTextView {
     }
 
     override func paste(_ sender: Any?) {
-        if !extraCarets.isEmpty, let text = NSPasteboard.general.string(forType: .string), editAtCarets(.insert(text)) { return }
+        if !extraCarets.isEmpty, let text = actions?.clipboard.text, editAtCarets(.insert(text)) { return }
         super.paste(sender)
     }
 
@@ -1751,8 +1754,8 @@ final class SourceTextView: NSTextView {
             if let address = URL(string: url), address.scheme?.hasPrefix("http") == true {
                 menu.addItem(item("Open in new tab") { [weak client = actions?.client] in client?.openURL(address) })
             }
-            menu.addItem(item("Copy link address") { Self.copyText(url) })
-            menu.addItem(item("Copy file name") { Self.copyText(SourceTree.fileName(url)) })
+            menu.addItem(item("Copy link address") { [clipboard = actions?.clipboard] in clipboard?.copy(url) })
+            menu.addItem(item("Copy file name") { [clipboard = actions?.clipboard] in clipboard?.copy(SourceTree.fileName(url)) })
             menu.addItem(item("Save as…") { [weak self] in self?.saveAs(name: SourceTree.fileName(url)) })
             if let override = actions?.overrideContent {
                 menu.addItem(item("Override content", override))
@@ -1892,11 +1895,6 @@ final class SourceTextView: NSTextView {
             guard response == .OK, let url = panel.url else { return }
             try? text.write(to: url, atomically: true, encoding: .utf8)
         }
-    }
-
-    static func copyText(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
     }
 
     fileprivate func item(_ title: String, _ perform: @escaping () -> Void) -> NSMenuItem {

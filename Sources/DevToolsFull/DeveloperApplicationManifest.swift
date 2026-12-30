@@ -357,6 +357,7 @@ struct DeveloperManifestReport: Equatable {
 /// (Errors and warnings, Installability), then the manifest's members, then
 /// its icons at the size the page loaded them.
 struct DeveloperManifestView: View {
+    @EnvironmentObject private var clipboard: DeveloperClipboard
     let rows: [DeveloperApplicationSnapshot.Row]
     let report: DeveloperManifestReport
 
@@ -562,8 +563,7 @@ struct DeveloperManifestView: View {
                  + "that matches the current identity, set the id field to \(recommended).")
                 .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             Button("Copy") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(recommended, forType: .string)
+                clipboard.copy(recommended)
             }
             .controlSize(.small)
             .help("Copy suggested ID to clipboard")

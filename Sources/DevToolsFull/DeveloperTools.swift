@@ -57,6 +57,7 @@ final class DeveloperToolsSession: ObservableObject {
     let models = DeveloperSessionModels()
     let panelKeys = DeveloperPanelKeys()
     let defaults: UserDefaults
+    let clipboard: DeveloperClipboard
     let shell: DeveloperToolsShell
     let files: DeveloperSourceFiles
     var isClosed: Bool { disconnectTask != nil }
@@ -209,11 +210,12 @@ final class DeveloperToolsSession: ObservableObject {
     }
 
     init(web: WKWebView, client: SearchDevToolsHost?, defaults: UserDefaults,
-         shell: DeveloperToolsShell, files: DeveloperSourceFiles, properties: DeveloperCSSCatalog,
+         clipboard: DeveloperClipboard, shell: DeveloperToolsShell, files: DeveloperSourceFiles, properties: DeveloperCSSCatalog,
          cookieWrites: DeveloperApplication.CookieWrites, formatting: SourceFormattingChoices,
          previews: DeveloperPreviewFiles?, console: DeveloperConsoleStore, after closing: Task<Void, Never>?) {
         self.web = web
         self.client = client
+        self.clipboard = clipboard
         world = client?.isolatedWorld ?? .defaultClient
         self.shell = shell
         self.files = files

@@ -58,6 +58,7 @@ enum ConsoleTheme {
 }
 
 private struct DeveloperConsoleContent: View {
+    @EnvironmentObject private var clipboard: DeveloperClipboard
     @ObservedObject var session: DeveloperToolsSession
     @ObservedObject var store: DeveloperConsoleStore
     @ObservedObject var debugger: DeveloperDebugger
@@ -165,7 +166,7 @@ private struct DeveloperConsoleContent: View {
             return true
         }
         if flags == .command, key == "c", store.allSelected {
-            DeveloperToolsSession.copyToPasteboard(session.consoleText(rows))
+            clipboard.copy(session.consoleText(rows))
             return true
         }
         if event.keyCode == 53, store.allSelected {
@@ -572,6 +573,7 @@ enum ConsoleRowContent {
 }
 
 private struct ConsoleMessageRow: View {
+    @EnvironmentObject private var clipboard: DeveloperClipboard
     @ObservedObject var session: DeveloperToolsSession
     @ObservedObject var store: DeveloperConsoleStore
     let row: ConsoleRow
@@ -766,21 +768,21 @@ private struct ConsoleMessageRow: View {
             }
             Divider()
         } else if let string = details?.parameters.first(where: { $0.type == "string" }), details?.type == "result" {
-            Button("Copy string contents") { copy(string.plainText) }
+            Button("Copy string contents") { clipboard.copy(string.plainText) }
             Divider()
         }
-        Button("Copy message") { copy(ConsoleLayout.searchableText(line).trimmingCharacters(in: .whitespaces)) }
+        Button("Copy message") { clipboard.copy(ConsoleLayout.searchableText(line).trimmingCharacters(in: .whitespaces)) }
         // The ⌘A selection, or this message, as rich text in its %c styles.
-        Button("Copy visible styled selection") { ConsoleStyledCopy.copy(store.allSelected ? store.layout.rows : [row]) }
+        Button("Copy visible styled selection") { ConsoleStyledCopy.copy(store.allSelected ? store.layout.rows : [row], to: clipboard) }
         if let link = locationLink {
-            Button("Copy link address") { copy(link.url) }
+            Button("Copy link address") { clipboard.copy(link.url) }
             Button("Hide messages from " + ConsoleFormat.location(link.url, line: nil)) {
                 let term = "-url:" + link.url
                 store.filter = store.filter.isEmpty ? term : store.filter + " " + term
             }
         }
         if !stack.isEmpty {
-            Button("Copy stack trace") { copy(stack.map { "\($0.name) @ \($0.url):\($0.lineNumber)" }.joined(separator: "\n")) }
+            Button("Copy stack trace") { clipboard.copy(stack.map { "\($0.name) @ \($0.url):\($0.lineNumber)" }.joined(separator: "\n")) }
         }
         Divider()
         Button("Expand all") { store.setAllExpanded(true, lines: session.console, load: { session.loadConsoleProperties($0, targetID: $1) }) }
@@ -791,7 +793,7 @@ private struct ConsoleMessageRow: View {
         Divider()
         // The rows as last laid out, read when chosen, so rows need not
         // each carry the whole list.
-        Button("Copy all messages") { copy(session.consoleText(store.layout.rows)) }
+        Button("Copy all messages") { clipboard.copy(session.consoleText(store.layout.rows)) }
         Button("Save as…") { session.saveConsole(store.layout.rows) }
     }
 
@@ -930,11 +932,6 @@ private struct ConsoleMessageRow: View {
         let column = line.url.map(Self.isSource) == true ? details?.column
             : top.flatMap { $0.url == link.url && $0.lineNumber == link.line ? $0.columnNumber : nil }
         return session.sourceMaps.linked(url: link.url, line: link.line, column: column)
-    }
-
-    private func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
     }
 }
 
@@ -1101,6 +1098,7 @@ private struct ConsoleObjectChildren: View {
 
 /// `name: value`, with a triangle when the value opens.
 struct ConsoleValueLine: View {
+    @EnvironmentObject private var clipboard: DeveloperClipboard
     @ObservedObject var session: DeveloperToolsSession
     @ObservedObject var store: DeveloperConsoleStore
     let name: String?
@@ -1164,7 +1162,7 @@ struct ConsoleValueLine: View {
             Button("Show function definition") { session.showConsoleFunctionDefinition(object, targetID: targetID) }
         }
         if !path.isEmpty {
-            Button("Copy property path") { DeveloperToolsSession.copyToPasteboard(ConsolePropertyPath.format(path)) }
+            Button("Copy property path") { clipboard.copy(ConsolePropertyPath.format(path)) }
         }
         if object.objectId != nil || (parent?.objectId != nil && name != nil) {
             Button("Store as global variable") {

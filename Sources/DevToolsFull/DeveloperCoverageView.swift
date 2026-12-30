@@ -20,6 +20,7 @@ enum DeveloperCoverageStyle {
 /// instrumentation), stop, clear, a URL filter and a type filter, then a
 /// row per file with its total and unused bytes and Chrome's usage bar.
 struct DeveloperCoverageView: View {
+    @EnvironmentObject private var clipboard: DeveloperClipboard
     @ObservedObject var session: DeveloperToolsSession
     @ObservedObject var coverage: DeveloperCoverage
     @State private var filterText = ""
@@ -171,8 +172,7 @@ struct DeveloperCoverageView: View {
         .contextMenu {
             Button("Open in Sources panel") { open(entry) }
             Button("Copy URL") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(entry.url, forType: .string)
+                clipboard.copy(entry.url)
             }
         }
         .accessibilityElement(children: .combine)

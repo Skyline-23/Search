@@ -35,7 +35,9 @@ import WebKit
 public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner, DeveloperDockOwner {
     public static var apiVersion: Int { SearchDevToolsAPI.version }
 
-    private(set) lazy var tools = DeveloperTools(defaults: host?.defaults ?? DevMemoryDefaults(), owner: self)
+    private(set) lazy var tools = DeveloperTools(
+        defaults: host?.defaults ?? DevMemoryDefaults(), owner: self,
+        clipboard: DeveloperClipboard(source: host as? SearchDevToolsPasteboard ?? LegacyPasteboard()))
 
     private(set) var host: SearchDevToolsHost?
     private(set) var previewFolder: URL?
@@ -253,6 +255,7 @@ struct DeveloperToolsRoot: View {
     var body: some View {
         DeveloperToolsView(session: session, tools: tools)
         .overlay { DeveloperSheetLayer(sheets: tools.sheets, tools: tools) }
+        .environmentObject(tools.clipboard)
         .environmentObject(tools.sheets)
         .environmentObject(tools.theme)
         .environmentObject(tools.shortcuts)

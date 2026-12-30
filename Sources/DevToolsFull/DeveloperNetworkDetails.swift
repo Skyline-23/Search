@@ -213,6 +213,7 @@ enum DeveloperRequestTab: String, CaseIterable, Identifiable {
 }
 
 struct DeveloperRequestDetailsView: View {
+    @EnvironmentObject private var clipboard: DeveloperClipboard
     @ObservedObject var session: DeveloperToolsSession
     let request: DeveloperToolsSession.Request
     @Binding var tab: DeveloperRequestTab
@@ -340,8 +341,8 @@ struct DeveloperRequestDetailsView: View {
             }
             .help(overridden ? "Overridden by a .headers file in Local Overrides" : "")
             .contextMenu {
-                Button("Copy value") { DeveloperJSONTree.copy(header.value) }
-                Button("Copy header") { DeveloperJSONTree.copy(header.name + ": " + header.value) }
+                Button("Copy value") { clipboard.copy(header.value) }
+                Button("Copy header") { clipboard.copy(header.name + ": " + header.value) }
             }
     }
 
@@ -365,7 +366,7 @@ struct DeveloperRequestDetailsView: View {
         .padding(.horizontal, DeveloperToolsStyle.gutter * 2)
         .padding(.vertical, 1)
         .contextMenu {
-            Button("Copy value") { DeveloperJSONTree.copy(statusLine) }
+            Button("Copy value") { clipboard.copy(statusLine) }
         }
     }
 
@@ -433,7 +434,7 @@ struct DeveloperRequestDetailsView: View {
                 ForEach(Array(pairs.enumerated()), id: \.offset) { _, item in
                     pair(item.name, item.value)
                         .contextMenu {
-                            Button("Copy value") { DeveloperJSONTree.copy(item.value) }
+                            Button("Copy value") { clipboard.copy(item.value) }
                         }
                 }
             }

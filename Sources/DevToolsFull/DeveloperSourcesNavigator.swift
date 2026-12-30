@@ -348,6 +348,7 @@ enum SourcesNavigatorTab: String, CaseIterable, Identifiable {
 }
 
 struct DeveloperSourcesNavigator: View {
+    @EnvironmentObject private var clipboard: DeveloperClipboard
     /// Posted with the session: the open file revealed in the navigator.
     static let revealRequest = Notification.Name("DeveloperSourcesNavigatorRevealRequest")
 
@@ -578,8 +579,8 @@ struct DeveloperSourcesNavigator: View {
         .contextMenu {
             if case let .file(resource) = node.kind {
                 Button("Open in new tab") { if let url = URL(string: resource.url) { session.client?.openURL(url) } }
-                Button("Copy link address") { copy(resource.url) }
-                Button("Copy file name") { copy(SourceTree.fileName(resource.url)) }
+                Button("Copy link address") { clipboard.copy(resource.url) }
+                Button("Copy file name") { clipboard.copy(SourceTree.fileName(resource.url)) }
                 if resource.type != DeveloperSourceMaps.authoredType, resource.type != DeveloperWorker.scriptType,
                    DeveloperLocalOverrides.relativePath(for: resource.url) != nil {
                     Divider()
@@ -604,11 +605,6 @@ struct DeveloperSourcesNavigator: View {
 
     private func allIDs(_ node: SourceTreeNode) -> Set<String> {
         node.isFile ? [] : node.children.reduce(into: [node.id]) { $0.formUnion(allIDs($1)) }
-    }
-
-    private func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
     }
 
     private var contentScripts: some View {

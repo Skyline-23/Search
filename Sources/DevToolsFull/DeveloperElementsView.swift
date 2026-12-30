@@ -87,6 +87,7 @@ struct DeveloperElementsView: View {
 /// context menu, drag to move, ⌘Z, ⌘C, ⌘X, ⌘V, H, F2, Delete; ⌘F finds by
 /// string, selector or XPath as you type.
 struct DeveloperDOMTreeView: View {
+    @EnvironmentObject private var clipboard: DeveloperClipboard
     @ObservedObject var session: DeveloperToolsSession
     @ObservedObject var elements: DeveloperElementsState
     /// Its issues, underlined on their elements' rows.
@@ -946,7 +947,7 @@ struct DeveloperDOMTreeView: View {
     private func linkItems(_ link: URL) -> some View {
         let address: String = link.absoluteString
         Button("Open in new tab") { session.client?.openURL(link) }
-        Button("Copy link address") { DeveloperToolsSession.copyToPasteboard(address) }
+        Button("Copy link address") { clipboard.copy(address) }
         if session.resources.contains(where: { $0.url == address }) {
             Button("Reveal in Sources panel") { session.revealSource(url: address, line: 1) }
         }

@@ -1464,6 +1464,7 @@ final class DeveloperShiftKey: ObservableObject {
 
 /// A request row's context menu, laid out as Chrome's.
 private struct DeveloperNetworkRowMenu: View {
+    @EnvironmentObject private var clipboard: DeveloperClipboard
     let session: DeveloperToolsSession
     let tools: DeveloperNetworkTools
     @Binding var options: DeveloperNetworkView.Options
@@ -1496,7 +1497,7 @@ private struct DeveloperNetworkRowMenu: View {
         Button("Clear browser cookies") { tools.clearBrowserCookies() }
         Divider()
         Menu("Copy") {
-            Button("Copy URL") { DeveloperNetworkTools.copy(request.url) }
+            Button("Copy URL") { clipboard.copy(request.url) }
             Button("Copy as cURL") { tools.copy(request, as: { DeveloperRequestCopy.curl($0) }) }
                 .disabled(request.url.hasPrefix("blob:"))
             Button("Copy as PowerShell") { tools.copy(request, as: { DeveloperRequestCopy.powerShell($0) }) }
@@ -1516,7 +1517,7 @@ private struct DeveloperNetworkRowMenu: View {
             Button("Copy stack trace") { tools.copy(request, as: { $0.stack.joined(separator: "\n") }) }
             Divider()
             Button(filtered ? "Copy all listed URLs" : "Copy all URLs") {
-                DeveloperNetworkTools.copy(rows.filter { !$0.url.hasPrefix("blob:") }.map(\.url).joined(separator: "\n"))
+                clipboard.copy(rows.filter { !$0.url.hasPrefix("blob:") }.map(\.url).joined(separator: "\n"))
             }
             Button(filtered ? "Copy all listed as cURL" : "Copy all as cURL") {
                 tools.copyAll(rows, separator: " ;\n") { DeveloperRequestCopy.curl($0) }

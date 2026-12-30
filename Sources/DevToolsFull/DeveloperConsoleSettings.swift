@@ -267,7 +267,7 @@ extension DeveloperToolsSession {
     /// "Copy object": the value as JSON, as Chrome's copy() writes it.
     func copyConsoleObject(_ object: ConsoleRemoteObject, targetID: String?) {
         guard let id = object.objectId else {
-            Self.copyToPasteboard(object.type == "string" ? object.plainText : ConsoleFormat.inline(object, nested: true))
+            clipboard.copy(object.type == "string" ? object.plainText : ConsoleFormat.inline(object, nested: true))
             return
         }
         Task { [weak self] in
@@ -275,13 +275,8 @@ extension DeveloperToolsSession {
             let text = try? await self.bridge("return await searchConsole.copyText(objectId, target);", [
                 "objectId": id, "target": targetID as Any? ?? NSNull(),
             ]) as? String
-            Self.copyToPasteboard(text ?? ConsoleFormat.inline(object))
+            clipboard.copy(text ?? ConsoleFormat.inline(object))
         }
-    }
-
-    static func copyToPasteboard(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
     }
 
     /// The log as text, one message per line with its source, the way

@@ -181,6 +181,7 @@ struct DeveloperRequestCookie: Identifiable, Equatable {
 /// Size, HttpOnly, Secure, SameSite and Priority, sortable by any column,
 /// rows selectable and copyable.
 struct DeveloperCookieTable: View {
+    @EnvironmentObject private var clipboard: DeveloperClipboard
     let cookies: [DeveloperRequestCookie]
     @State private var order: [KeyPathComparator<DeveloperRequestCookie>] = []
     @State private var selection: Set<DeveloperRequestCookie.ID> = []
@@ -218,20 +219,15 @@ struct DeveloperCookieTable: View {
     private func menu(_ ids: Set<DeveloperRequestCookie.ID>) -> some View {
         let chosen: [DeveloperRequestCookie] = cookies.filter { ids.contains($0.id) }
         if !chosen.isEmpty {
-            Button("Copy") { copy(chosen.map { $0.name + "=" + $0.value }.joined(separator: "; ")) }
+            Button("Copy") { clipboard.copy(chosen.map { $0.name + "=" + $0.value }.joined(separator: "; ")) }
             if chosen.count == 1, let cookie = chosen.first {
-                Button("Copy value") { copy(cookie.value) }
+                Button("Copy value") { clipboard.copy(cookie.value) }
             }
         }
     }
 
     private func cell(_ text: String) -> some View {
         Text(text).lineLimit(1).truncationMode(.middle).help(text)
-    }
-
-    private func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
     }
 }
 
