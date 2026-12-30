@@ -124,9 +124,9 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     private var pageDelegate: NSObject?
 
     private func uiDelegate(_ delegate: (WKNavigationDelegate & WKUIDelegate)?) -> WKUIDelegate? {
-        guard #available(macOS 15.4, *), let config = made, MainActor.assumeIsolated({ services.extensions.ownsPages(config.userContentController) }) else { return delegate }
-        let made = pageDelegate as? ExtensionPageDelegate ?? ExtensionPageDelegate()
-        made.next = delegate
+        guard #available(macOS 15.4, *), let config = made, services.extensions.ownsPages(config.userContentController) else { return delegate }
+        if let current = pageDelegate as? ExtensionPageDelegate, current.next === delegate { return current }
+        let made = ExtensionPageDelegate(forwarding: delegate)
         pageDelegate = made
         return made
     }

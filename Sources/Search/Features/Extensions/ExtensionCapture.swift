@@ -496,18 +496,27 @@ final class ExtensionCapture: NSObject, WKScriptMessageHandlerWithReply, Observa
 /// Everything else goes on to the window's delegate, as for any tab. Web
 /// tabs don't have one, and keep WebKit's own way: the Mac's picker.
 @available(macOS 15.4, *)
-final class ExtensionPageDelegate: NSObject, WKUIDelegate {
-    weak var next: (WKNavigationDelegate & WKUIDelegate)?
+final class ExtensionPageDelegate: NSObject {
+    private(set) weak var next: (WKNavigationDelegate & WKUIDelegate)?
+
+    init(forwarding delegate: (WKNavigationDelegate & WKUIDelegate)?) {
+        next = delegate
+        super.init()
+    }
 
     override func responds(to selector: Selector!) -> Bool {
         super.responds(to: selector) || (next?.responds(to: selector) ?? false)
     }
 
     override func forwardingTarget(for selector: Selector!) -> Any? { next }
+}
 
+@available(macOS 15.4, *)
+extension ExtensionPageDelegate: WKUIDelegate {
+    @MainActor
     @objc(_webView:requestDisplayCapturePermissionForOrigin:initiatedByFrame:withSystemAudio:decisionHandler:)
     func displayCapture(_ web: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo, systemAudio: Bool,
                         decisionHandler: @escaping (Int) -> Void) {
-        MainActor.assumeIsolated { decisionHandler(Extensions.owner(of: web)?.capture.displayDecision(for: web) ?? 0) }
+        decisionHandler(Extensions.owner(of: web)?.capture.displayDecision(for: web) ?? 0)
     }
 }

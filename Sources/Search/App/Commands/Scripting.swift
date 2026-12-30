@@ -20,7 +20,6 @@ import AppKit
 // space or profile (missing value).
 
 /// A tab as a script sees it: where its page is and what it's called.
-@MainActor
 @objc(ScriptTab)
 final class ScriptTab: NSObject {
     private let tab: Tab
@@ -39,7 +38,7 @@ final class ScriptTab: NSObject {
     /// Never a name or password written into the address (user:password@).
     /// Set, the tab goes there if it may (Scripting.go); if not, the script
     /// gets AppleScript's "access not allowed" and the tab stays as it was.
-    @objc var url: String {
+    @MainActor @objc var url: String {
         get {
             guard let page = tab.pageAddress else { return "" }
             guard var parts = URLComponents(url: page, resolvingAgainstBaseURL: false), parts.user != nil || parts.password != nil
@@ -57,7 +56,7 @@ final class ScriptTab: NSObject {
     }
     /// That page's title. The tab's own is emptied as soon as a load starts;
     /// the page's stays until the next one has arrived, as the address does.
-    @objc var name: String {
+    @MainActor @objc var name: String {
         if tab.committed != nil, let page = tab.built { return page.title ?? "" }
         return tab.title
     }
@@ -130,7 +129,7 @@ final class ScriptProfile: NSObject {
         self.profiles = profiles
     }
 
-    @objc var uniqueID: String { profileID.uuidString }
+    @objc nonisolated var uniqueID: String { profileID.uuidString }
     @objc var name: String { profiles.profile(profileID).name }
 
     override var objectSpecifier: NSScriptObjectSpecifier? {

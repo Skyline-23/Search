@@ -9,26 +9,29 @@ import AppKit
 /// buttons went in one frame at the end. Full screen is macOS's own again: it
 /// animates a picture of the window, so nothing is laid out half way.
 /// FullScreenTransitionTests fails if a custom animation is answered again.
-@MainActor
-final class FullScreenTransition: NSObject, NSWindowDelegate {
+final class FullScreenTransition: NSObject {
     /// The window's delegate before this one, SwiftUI's for its Window scene,
     /// none for the others: told all this one does not answer itself.
     /// Held, not weak: NSWindow notes what its delegate answers when it is
     /// set, and a message on that list with the one behind gone would reach
     /// this one alone and crash. It lives as long as the window, as this does.
-    private var inner: NSWindowDelegate?
-    private weak var windows: Browsers?
+    private let inner: NSWindowDelegate?
+    @MainActor private weak var windows: Browsers?
+
+    private init(forwarding delegate: NSWindowDelegate?) {
+        inner = delegate
+        super.init()
+    }
 
     /// Puts a transition in as `window`'s delegate, the one there before
     /// kept behind it. Asked again it leaves the window as it is.
-    static func adopt(_ window: NSWindow, in windows: Browsers) {
+    @MainActor static func adopt(_ window: NSWindow, in windows: Browsers) {
         if let current = window.delegate as? FullScreenTransition {
             current.windows = windows
             return
         }
-        let transition = FullScreenTransition()
+        let transition = FullScreenTransition(forwarding: window.delegate)
         transition.windows = windows
-        transition.inner = window.delegate
         // The window holds its delegate weakly: the window keeps this alive.
         objc_setAssociatedObject(window, associatedObjectKey(FullScreenTransition.self), transition, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         window.delegate = transition
@@ -42,8 +45,10 @@ final class FullScreenTransition: NSObject, NSWindowDelegate {
         if let inner, inner.responds(to: selector) { return inner }
         return super.forwardingTarget(for: selector)
     }
+}
 
-    func windowShouldClose(_ window: NSWindow) -> Bool {
+extension FullScreenTransition: NSWindowDelegate {
+    @MainActor func windowShouldClose(_ window: NSWindow) -> Bool {
         guard inner?.windowShouldClose?(window) ?? true else { return false }
         guard let browser = windows?.browser(for: window) else { return true }
         return Tab.reviewMarkdownChanges(in: ([browser] + OneWindow.siblings(of: browser)).flatMap(\.tabsWithMarkdownDrafts))
