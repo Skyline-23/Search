@@ -35,6 +35,7 @@ extension PinnedMeeting {
 }
 
 /// Where the clock reads from: the Mac's Calendar, or a test's made-up events.
+@MainActor
 protocol MeetingSource: AnyObject {
     var allowed: Bool { get }
     func ask() async -> Bool
@@ -96,7 +97,7 @@ final class MeetingClock: ObservableObject {
             .sink { [weak self] in self?.run($0) }.store(in: &self.preferences)
     }
 
-    deinit { tick?.invalidate() }
+    isolated deinit { tick?.invalidate() }
 
     var allowed: Bool { reader.allowed }
     func ask() async -> Bool { await reader.ask() }

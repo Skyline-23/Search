@@ -40,7 +40,7 @@ final class MeetingsTests: XCTestCase {
         MeetingClock(reader: source, center: center, workspace: NotificationCenter(), preferences: prefs, grace: 0.05)
     }
 
-    private func made() -> Made {
+    @MainActor private func made() -> Made {
         let made = Made()
         made.events = [Meetings.Event(title: "Made up", start: Date() - 60, end: Date() + 3600, allDay: false, declined: false,
                                       cancelled: false, free: false, feed: false, calendar: "work")]
