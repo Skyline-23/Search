@@ -1167,12 +1167,13 @@ struct BookmarkCard: View {
             }
 
             HStack(spacing: 8) {
-                Quick("Remove", tint: .red.opacity(0.75)) {
+                Button("Remove") {
                     close()
                     bookmarks.remove(id)
                 }
+                .buttonStyle(QuickStyle(tint: .red.opacity(0.75)))
                 Spacer(minLength: 0)
-                Pill("Done", filled: true, action: close)
+                Button("Done", action: close).buttonStyle(PillStyle(filled: true))
             }
         }
         .padding(14)
@@ -1442,14 +1443,16 @@ struct BookmarksPanel: View {
                 Text("Bring in from")
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.muted)
-                Pill("Bring in…") { browser.lead(to: InternalPage(.importing)) }
-                Pill("File…") { browser.importFile() }
+                Button("Bring in…") { browser.lead(to: InternalPage(.importing)) }.buttonStyle(PillStyle())
+                Button("File…") { browser.importFile() }.buttonStyle(PillStyle())
                 Spacer()
-                Pill("New Bookmark…") {
+                Button("New Bookmark…") {
                     let commands = browser.bookmarkCommands(for: bookmarks)
                     commands.replies.observe(commands.newBookmark()) { $0.sink(receiveValue: show) }
                 }
-                Pill("New Folder…") { browser.bookmarkCommands(for: bookmarks).addFolder(in: nil) }
+                .buttonStyle(PillStyle())
+                Button("New Folder…") { browser.bookmarkCommands(for: bookmarks).addFolder(in: nil) }
+                    .buttonStyle(PillStyle())
                 Text(bookmarks.count == 1 ? "1 bookmark" : "\(bookmarks.count) bookmarks")
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.muted)
@@ -1538,7 +1541,7 @@ struct BookmarksPanel: View {
                 }
                 Spacer(minLength: 8)
                 if hovering {
-                    Quick("Show in Folder", act: show)
+                    Button("Show in Folder", action: show).buttonStyle(QuickStyle())
                 }
             }
             .padding(.horizontal, 14)

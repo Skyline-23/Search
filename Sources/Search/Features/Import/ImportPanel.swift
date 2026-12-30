@@ -107,8 +107,8 @@ struct ImportPanel: View {
             Card {
                 Line("Search settings", "Save or restore layout, tab, privacy and ad blocking choices") {
                     HStack(spacing: 8) {
-                        Pill("Export…") { browser.exportSettings() }
-                        Pill("Import…") { browser.importSettings() }
+                        Button("Export…") { browser.exportSettings() }.buttonStyle(PillStyle())
+                        Button("Import…") { browser.importSettings() }.buttonStyle(PillStyle())
                     }
                     .disabled(bringing)
                 }
@@ -156,30 +156,35 @@ struct ImportPanel: View {
                 }
                 HStack(spacing: 8) {
                     if brought != nil {
-                        Pill("Show bookmarks") { browser.lead(to: InternalPage(.bookmarks)) }
+                        Button("Show bookmarks") { browser.lead(to: InternalPage(.bookmarks)) }
+                            .buttonStyle(PillStyle())
                         // The bar is off until it is asked for, and nobody asks
                         // for a row that has nothing in it. Bookmarks having just
                         // arrived is the one moment it is worth offering; the
                         // bar comes in above this page, where it is seen.
                         if marksLanded, !browser.prefs.bookmarksBar {
-                            Pill("Show the bookmarks bar") {
+                            Button("Show the bookmarks bar") {
                                 withAnimation(uiMotion.glide) { browser.prefs.bookmarksBar = true }
                             }
+                            .buttonStyle(PillStyle())
                         }
-                        Pill("Show passwords") { browser.lead(to: InternalPage(.passwords)) }
+                        Button("Show passwords") { browser.lead(to: InternalPage(.passwords)) }
+                            .buttonStyle(PillStyle())
                     } else if let source = pick {
-                        Pill(bringing ? "Bringing…" : "Bring them in", filled: true) { bring(from: source) }
+                        Button(bringing ? "Bringing…" : "Bring them in") { bring(from: source) }
+                            .buttonStyle(PillStyle(filled: true))
                             .disabled(bringing || !(wantsPasswords || wantsBookmarks || wantsHistory || (wantsExtensions && !fresh(source).isEmpty)
                                                      || (wantsArc && arcCounts[key(source, profile(of: source))] != nil)
                                                      || (wantsTabs && bringsTabs(source))))
                         if bringing { Ring(size: 10) }
                     }
                     Spacer(minLength: 8)
-                    Pill("File…") { browser.importFile() }
+                    Button("File…") { browser.importFile() }.buttonStyle(PillStyle())
                         .disabled(bringing)
                     // A bookmarks file in place of the bookmarks here, not
                     // added to them (Browser.importFile).
-                    Pill("Replace Bookmarks…") { browser.importFile(replacing: true) }
+                    Button("Replace Bookmarks…") { browser.importFile(replacing: true) }
+                        .buttonStyle(PillStyle())
                         .disabled(bringing)
                 }
             }
@@ -266,7 +271,8 @@ struct ImportPanel: View {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("Safari — macOS keeps its files from other apps, so it comes over from a file it exports.")
                         Spacer(minLength: 4)
-                        Pill(safariSteps ? "Hide" : "How") { withAnimation(uiMotion.settle) { safariSteps.toggle() } }
+                        Button(safariSteps ? "Hide" : "How") { withAnimation(uiMotion.settle) { safariSteps.toggle() } }
+                            .buttonStyle(PillStyle())
                     }
                     if safariSteps {
                         Text("In Safari, choose File › Export Browsing Data to File…, keep Bookmarks, History and Passwords, and save. Then press File… below and choose the ZIP it made.")
@@ -279,7 +285,8 @@ struct ImportPanel: View {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(missing.message)
                         Spacer(minLength: 4)
-                        Pill("Choose folder…") { chooseFolder(for: missing.source) }
+                        Button("Choose folder…") { chooseFolder(for: missing.source) }
+                            .buttonStyle(PillStyle())
                     }
                 }
                 if let folderError {
@@ -399,9 +406,10 @@ struct ImportPanel: View {
                     Line("Keep them as pinned rows",
                          "As in \(source.name): each pinned page a row with its name, under your pins. Turned on, it stays in Settings › Spaces & Pins › Pinned rows"
                          + (browser.prefs.sidebar ? "" : "; rows show with the tabs down the side")) {
-                        Pill("Turn on pinned rows") {
+                        Button("Turn on pinned rows") {
                             withAnimation(uiMotion.glide) { browser.prefs.listsPins = true }
                         }
+                        .buttonStyle(PillStyle())
                     }
                 }
                 // Its folders, as folders of rows rather than tab groups:
@@ -410,9 +418,10 @@ struct ImportPanel: View {
                     Rule()
                     Line("Keep its folders as folders",
                          "As in \(source.name): each folder of pinned pages a folder of rows, nested as it was, rather than a tab group. Turned on, it stays in Settings › Spaces & Pins › Folders in pinned rows") {
-                        Pill("Turn on folders") {
+                        Button("Turn on folders") {
                             withAnimation(uiMotion.glide) { browser.prefs.pinFolders = true }
                         }
+                        .buttonStyle(PillStyle())
                     }
                 }
             }
@@ -663,14 +672,16 @@ struct ImportPanel: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             if arcSaid != nil, prefs.canUndoArc {
-                Pill("Undo") {
+                Button("Undo") {
                     withAnimation(uiMotion.glide) { prefs.undoArcSetup() }
                     arcSaid = nil
                 }
+                .buttonStyle(PillStyle())
             } else if arcSaid == nil {
-                Pill("Set Up Like Arc", filled: true) {
+                Button("Set Up Like Arc") {
                     arcSaid = Preferences.describeArcSetup(withAnimation(uiMotion.glide) { prefs.applyArcSetup() })
                 }
+                .buttonStyle(PillStyle(filled: true))
             }
         }
     }

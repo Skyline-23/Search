@@ -247,9 +247,9 @@ struct StylePanel: View {
             }
         } foot: {
             HStack(spacing: 8) {
-                Pill("Done", filled: true, action: close)
+                Button("Done", action: close).buttonStyle(PillStyle(filled: true))
                 if !edit.text.isEmpty {
-                    Pill("Clear") { edit.text = "" }
+                    Button("Clear") { edit.text = "" }.buttonStyle(PillStyle())
                 }
                 Spacer()
             }

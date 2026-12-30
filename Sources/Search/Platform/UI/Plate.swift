@@ -262,55 +262,41 @@ struct Nothing: View {
     }
 }
 
-/// Quick as an SF Symbol in place of its word, the word kept as its tooltip
-/// and as its name for VoiceOver. A wash behind it under the pointer.
+/// An icon label keeps the word for help and VoiceOver.
 struct QuickIcon: View {
     let symbol: String
     let title: String
     var tint: Color = Palette.ink
-    let act: () -> Void
     @State private var hovering = false
 
-    init(_ symbol: String, _ title: String, tint: Color = Palette.ink, act: @escaping () -> Void) {
+    init(_ symbol: String, _ title: String, tint: Color = Palette.ink) {
         self.symbol = symbol
         self.title = title
         self.tint = tint
-        self.act = act
     }
 
     var body: some View {
-        Button(action: act) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(tint)
-                .frame(width: 24, height: 22)
-                .background(hovering ? Palette.wash : .clear, in: Capsule())
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .help(title)
-        .accessibilityLabel(title)
-        .onHover { hovering = $0 }
+        Image(systemName: symbol)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(tint)
+            .frame(width: 24, height: 22)
+            .background(hovering ? Palette.wash : .clear, in: Capsule())
+            .contentShape(Capsule())
+            .help(title)
+            .accessibilityLabel(title)
+            .onHover { hovering = $0 }
     }
 }
 
 /// A small text action inside a row — Show, Copy, Remove.
-struct Quick: View {
-    let title: String
+struct QuickStyle: PrimitiveButtonStyle {
     var tint: Color = Palette.ink
-    let act: () -> Void
 
-    init(_ title: String, tint: Color = Palette.ink, act: @escaping () -> Void) {
-        self.title = title
-        self.tint = tint
-        self.act = act
-    }
-
-    var body: some View {
-        Button(action: act) {
+    func makeBody(configuration: Configuration) -> some View {
+        Button(role: configuration.role, action: configuration.trigger) {
             // On one line, whatever room is left: in the narrow downloads
             // card, Resume, Retry and Remove broke in the middle of a word.
-            Text(title)
+            configuration.label
                 .font(.system(size: 11.5))
                 .foregroundStyle(tint)
                 .lineLimit(1)

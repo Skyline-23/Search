@@ -18,7 +18,8 @@ struct PasswordsPanel: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 10) {
                     Hunt(text: $list.hunting, prompt: "Search sites and accounts", focus: $hunting)
-                    Pill(adding ? "Cancel" : "Add", filled: !adding) { adding.toggle() }
+                    Button(adding ? "Cancel" : "Add") { adding.toggle() }
+                        .buttonStyle(PillStyle(filled: !adding))
                 }
 
                 if adding {
@@ -62,16 +63,18 @@ struct PasswordsPanel: View {
                         .font(.system(size: 12))
                         .foregroundStyle(Palette.muted)
                     // Which browser, which profile and what of it: the sheet.
-                    Pill("Bring in…") { browser.lead(to: InternalPage(.importing)) }
-                    Pill("File…") { browser.importFile() }
+                    Button("Bring in…") { browser.lead(to: InternalPage(.importing)) }
+                        .buttonStyle(PillStyle())
+                    Button("File…") { browser.importFile() }.buttonStyle(PillStyle())
                     Spacer(minLength: 0)
                     // What the list shows, all of it or what the search
                     // leaves: never more than can be seen (Browser.forgetShown).
                     let shown = list.sites.reduce(0) { $0 + $1.logins.count }
                     if shown > 0 {
-                        Pill(list.hunting.trimmingCharacters(in: .whitespaces).isEmpty ? "Remove All…" : "Remove \(shown)…") {
+                        Button(list.hunting.trimmingCharacters(in: .whitespaces).isEmpty ? "Remove All…" : "Remove \(shown)…") {
                             browser.forgetShown()
                         }
+                        .buttonStyle(PillStyle())
                         .disabled(list.forgetting)
                     }
                     Text(list.count == 1 ? "1 password" : "\(list.count) passwords")
@@ -207,9 +210,9 @@ struct PasswordsPanel: View {
                 Spacer(minLength: 8)
 
                 if hovering || shown {
-                    Quick(shown ? "Hide" : "Show") { shown ? conceal() : reveal() }
-                    Quick("Copy", act: copy)
-                    Quick("Remove", tint: .red.opacity(0.75), act: forget)
+                    Button(shown ? "Hide" : "Show") { shown ? conceal() : reveal() }.buttonStyle(QuickStyle())
+                    Button("Copy", action: copy).buttonStyle(QuickStyle())
+                    Button("Remove", action: forget).buttonStyle(QuickStyle(tint: .red.opacity(0.75)))
                 }
             }
             .padding(.horizontal, 10)
@@ -263,7 +266,7 @@ struct PasswordsPanel: View {
                 }
                 HStack(spacing: 8) {
                     TypedPasswordBox(password: $password, focus: $focus, tag: 2, submit: keep)
-                    Pill("Save", filled: true, action: keep)
+                    Button("Save", action: keep).buttonStyle(PillStyle(filled: true))
                         .disabled(Vault.host(of: site).isEmpty || password.isEmpty)
                 }
             }

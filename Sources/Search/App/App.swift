@@ -1781,8 +1781,8 @@ struct ContentView: View {
                     .truncationMode(.middle)
                 // A file just saved: the line shows it in the Finder.
                 if let file = browser.announcedFile, symbol != nil {
-                    Quick("Open") { browser.routes.open(file) }
-                    Quick("Show in Finder") { browser.routes.reveal(file) }
+                    Button("Open") { browser.routes.open(file) }.buttonStyle(QuickStyle())
+                    Button("Show in Finder") { browser.routes.reveal(file) }.buttonStyle(QuickStyle())
                 } else if browser.announcedFile != nil {
                     Text("Show in Finder")
                         .foregroundStyle(Palette.muted)

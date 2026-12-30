@@ -115,10 +115,11 @@ struct ShortcutsPage: View {
             }
             if #available(macOS 15.4, *) { extensionCommands }
             if store.anyChanged || prefs.peekClick != .shift, hunt.isEmpty {
-                Pill("Reset All to Defaults") {
+                Button("Reset All to Defaults") {
                     store.resetAll()
                     prefs.peekClick = .shift
                 }
+                .buttonStyle(PillStyle())
             }
         }
     }

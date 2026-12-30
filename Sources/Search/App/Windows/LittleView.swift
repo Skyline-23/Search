@@ -265,7 +265,7 @@ struct OpenInPill: View {
             .animation(prefs.motion.quick, value: hovering)
             .animation(prefs.motion.quick, value: spaces.open)
         } else {
-            Pill("Open in Search", glass: LittleGlass.on(prefs)) { spaces.choose() }
+            Button("Open in Search") { spaces.choose() }.buttonStyle(PillStyle(glass: LittleGlass.on(prefs)))
                 .help("Open in Search   ⌘O")
         }
     }

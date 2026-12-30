@@ -228,7 +228,7 @@ struct ArchivePanel: View {
                     .foregroundStyle(Palette.faint)
                 Spacer()
                 if !archive.tabs.isEmpty {
-                    Pill("Clear") { archive.clear() }
+                    Button("Clear") { archive.clear() }.buttonStyle(PillStyle())
                 }
             }
         }
@@ -297,7 +297,7 @@ struct ArchivePanel: View {
                 }
                 Spacer(minLength: 8)
                 if hovering {
-                    Quick("Remove", tint: .red.opacity(0.75), act: remove)
+                    Button("Remove", action: remove).buttonStyle(QuickStyle(tint: .red.opacity(0.75)))
                 } else {
                     Text(When.clock(tab.closed))
                         .font(.system(size: 11.5))

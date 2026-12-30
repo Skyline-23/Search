@@ -256,11 +256,12 @@ struct ThemesPage: View {
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
             VStack(alignment: .leading, spacing: 8) {
-                Pill("Choose Image…") {
+                Button("Choose Image…") {
                     Task { await prefs.chooseHomeImage() }
                 }
+                .buttonStyle(PillStyle())
                 if prefs.homeThemeImage != nil {
-                    Pill("Remove") { prefs.removeHomeImage() }
+                    Button("Remove") { prefs.removeHomeImage() }.buttonStyle(PillStyle())
                 }
                 Text("A copy is kept inside Search.")
                     .font(.system(size: 11)).foregroundStyle(Palette.muted)

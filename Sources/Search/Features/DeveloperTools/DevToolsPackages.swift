@@ -1028,28 +1028,34 @@ struct DevToolsPackageList: View {
         let adds = offer.adds.isEmpty ? "" : "\nAdds: " + offer.adds.joined(separator: ", ")
         switch packages.states[offer.id] ?? .idle {
         case .downloading(let done):
-            Line(offer.name, "Downloading… \(Int(done * 100))%") { Pill("Cancel") { packages.cancel(offer.id) } }
+            Line(offer.name, "Downloading… \(Int(done * 100))%") {
+                Button("Cancel") { packages.cancel(offer.id) }.buttonStyle(PillStyle())
+            }
         case .failed(let why):
             Line(offer.name, why) {
                 HStack(spacing: 6) {
-                    if fresh != nil { Pill("Try Again") { packages.install(offer.id) } }
-                    if installed != nil { Pill("Remove") { packages.remove(offer.id) } }
+                    if fresh != nil { Button("Try Again") { packages.install(offer.id) }.buttonStyle(PillStyle()) }
+                    if installed != nil { Button("Remove") { packages.remove(offer.id) }.buttonStyle(PillStyle()) }
                 }
             }
         case .removedLoaded:
-            Line(offer.name, "Removed. Restart Search to unload it.") { Pill("Restart") { updater.relaunch() } }
+            Line(offer.name, "Removed. Restart Search to unload it.") {
+                Button("Restart") { updater.relaunch() }.buttonStyle(PillStyle())
+            }
         case .updatedLoaded:
-            Line(offer.name, "Updated. Restart Search to use the new version.") { Pill("Restart") { updater.relaunch() } }
+            Line(offer.name, "Updated. Restart Search to use the new version.") {
+                Button("Restart") { updater.relaunch() }.buttonStyle(PillStyle())
+            }
         case .idle:
             Line(offer.name + (installed.map { " \($0.offer.display)" } ?? ""), "\(offer.summary)\(adds)\n\(version)") {
                 HStack(spacing: 6) {
                     if let fresh, let installed, fresh.version > installed.offer.version {
-                        Pill("Update", filled: true) { packages.install(offer.id) }
+                        Button("Update") { packages.install(offer.id) }.buttonStyle(PillStyle(filled: true))
                     }
                     if installed != nil {
-                        Pill("Remove") { packages.remove(offer.id) }
+                        Button("Remove") { packages.remove(offer.id) }.buttonStyle(PillStyle())
                     } else if fresh != nil {
-                        Pill("Download", filled: true) { packages.install(offer.id) }
+                        Button("Download") { packages.install(offer.id) }.buttonStyle(PillStyle(filled: true))
                     }
                 }
             }

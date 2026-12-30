@@ -218,10 +218,11 @@ struct IPhoneAskCard: OptInCard {
         } foot: {
             HStack {
                 Spacer()
-                Quick(IPhoneAsk.notNow, tint: Palette.muted) {
+                Button(IPhoneAsk.notNow) {
                     IPhoneAsk.dismiss(enrollment.store)
                     actions.send(.close)
                 }
+                .buttonStyle(QuickStyle(tint: Palette.muted))
             }
         }
     }

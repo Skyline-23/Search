@@ -22,7 +22,7 @@ struct ShieldSettings: View {
                 TextField("Site", text: $site, prompt: Text(verbatim: "example.com"))
                     .frame(maxWidth: 145)
                     .onSubmit(addSite)
-                Pill("Add", action: addSite)
+                Button("Add", action: addSite).buttonStyle(PillStyle())
                     .fixedSize(horizontal: true, vertical: false)
                     .disabled(newSite == nil)
             }
@@ -30,7 +30,7 @@ struct ShieldSettings: View {
         ForEach(shield.paused.sorted(), id: \.self) { host in
             Rule()
             Line(host) {
-                Pill("Remove") { shield.pause(host, false) }
+                Button("Remove") { shield.pause(host, false) }.buttonStyle(PillStyle())
                     .accessibilityLabel("Remove \(host) from sites Shield is off for")
             }
         }
@@ -50,7 +50,7 @@ struct ShieldSettings: View {
                 HStack {
                     Text("My filters").font(.system(size: 13)).foregroundStyle(Palette.ink)
                     Spacer()
-                    Pill("Save") { custom.save(draft) }.disabled(draft == custom.myFilters)
+                    Button("Save") { custom.save(draft) }.buttonStyle(PillStyle()).disabled(draft == custom.myFilters)
                 }
                 TextEditor(text: $draft)
                     .font(.system(size: 12, design: .monospaced))
@@ -74,7 +74,7 @@ struct ShieldSettings: View {
                     TextField("Filter list URL", text: $listURL, prompt: Text(verbatim: "https://example.com/filters.txt"))
                         .frame(maxWidth: 160)
                         .onSubmit(addList)
-                    Pill("Add", action: addList)
+                    Button("Add", action: addList).buttonStyle(PillStyle())
                         .fixedSize(horizontal: true, vertical: false)
                         .disabled(newList == nil)
                 }
@@ -82,7 +82,7 @@ struct ShieldSettings: View {
             ForEach(custom.lists, id: \.self) { list in
                 Rule()
                 Line(list, listStatus(list)) {
-                    Pill("Remove") { custom.remove(list) }
+                    Button("Remove") { custom.remove(list) }.buttonStyle(PillStyle())
                         .accessibilityLabel("Remove subscription \(list)")
                 }
             }
@@ -90,7 +90,7 @@ struct ShieldSettings: View {
             Line("\(custom.ruleCount) rules, \(custom.skippedCount) skipped",
                  custom.trouble ?? (custom.refreshing ? "Updating subscriptions…"
                     : (custom.compiling ? "Preparing filters, this can take a few minutes…" : nil))) {
-                Pill("Update now") { custom.updateNow() }
+                Button("Update now") { custom.updateNow() }.buttonStyle(PillStyle())
                     .disabled(custom.lists.isEmpty || custom.refreshing)
             }
         }

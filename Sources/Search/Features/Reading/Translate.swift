@@ -920,7 +920,7 @@ struct TranslateLanguageList: View {
         ForEach(prefs.translateAlways.sorted(), id: \.self) { code in
             Rule()
             Line("Always translate \(TranslationLanguage.name(code))", "Pages in \(TranslationLanguage.name(code)) are translated as they open") {
-                Pill("Remove") { prefs.translateAlways.remove(code) }
+                Button("Remove") { prefs.translateAlways.remove(code) }.buttonStyle(PillStyle())
             }
         }
     }

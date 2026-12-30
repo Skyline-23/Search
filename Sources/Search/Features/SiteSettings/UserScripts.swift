@@ -552,9 +552,10 @@ struct UserScriptsControl: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Switch(on: $prefs.userScripts)
-                Pill("Open Folder") { Task { await scripts.openFolder(using: links) } }
+                Button("Open Folder") { Task { await scripts.openFolder(using: links) } }
+                    .buttonStyle(PillStyle())
                 if prefs.userScripts {
-                    Pill("Reload") { scripts.reload() }
+                    Button("Reload") { scripts.reload() }.buttonStyle(PillStyle())
                 }
                 Spacer(minLength: 0)
             }

@@ -1066,9 +1066,9 @@ struct NewSpaceCard: View {
                         .fixedSize()
                         .help(saying)
                         .modifier(CardPiece(shown: shown, step: 2))
-                    Pill("Cancel") { cancel() }
+                    Button("Cancel") { cancel() }.buttonStyle(PillStyle())
                         .modifier(CardPiece(shown: shown, step: 3))
-                    Pill("Create", filled: true) { create() }
+                    Button("Create") { create() }.buttonStyle(PillStyle(filled: true))
                         .modifier(CardPiece(shown: shown, step: 3))
                     if let folder = browser.spaceFromFolder {
                         from(folder, inline: true)
@@ -1104,8 +1104,8 @@ struct NewSpaceCard: View {
                     }
                     .modifier(CardPiece(shown: shown, step: 3))
                     HStack(spacing: 8) {
-                        Pill("Cancel") { cancel() }
-                        Pill("Create", filled: true) { create() }
+                        Button("Cancel") { cancel() }.buttonStyle(PillStyle())
+                        Button("Create") { create() }.buttonStyle(PillStyle(filled: true))
                     }
                     .modifier(CardPiece(shown: shown, step: 4))
                     if let folder = browser.spaceFromFolder {

@@ -242,7 +242,7 @@ struct PopupSiteList: View {
         ForEach(prefs.popupSites.sorted(), id: \.self) { site in
             Rule()
             Line(site, "Can open pop-ups without a click") {
-                Pill("Remove") { prefs.popupSites.remove(site) }
+                Button("Remove") { prefs.popupSites.remove(site) }.buttonStyle(PillStyle())
             }
         }
     }

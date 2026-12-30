@@ -49,10 +49,10 @@ struct HiddenPanel: View {
             }
         } foot: {
             HStack(spacing: 8) {
-                Pill("Hide something…", filled: true) { browser.toggleHiding() }
+                Button("Hide something…") { browser.toggleHiding() }.buttonStyle(PillStyle(filled: true))
                     .shortcutHelp(browser.shortcuts, "Hide Something", "view.hide")
                 if !browser.hereVeils.isEmpty {
-                    Pill("Restore all") { browser.restoreAll() }
+                    Button("Restore all") { browser.restoreAll() }.buttonStyle(PillStyle())
                 }
                 Spacer()
             }
@@ -88,7 +88,7 @@ struct HiddenPanel: View {
                 }
                 Spacer(minLength: 8)
 
-                Quick("Restore", act: restore)
+                Button("Restore", action: restore).buttonStyle(QuickStyle())
                     .opacity(hovering ? 1 : 0)
             }
             .padding(.horizontal, 14)

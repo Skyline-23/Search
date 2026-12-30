@@ -53,13 +53,13 @@ struct ApplePasswordsCard: View {
                     : Self.fillPrompt
                 Line(ApplePasswords.title(state: apple.state, trouble: apple.trouble, connecting: apple.connecting),
                      "Your Mac shows a code, and you type it here. \(timing). \(suggestions)") {
-                    Pill("Connect…") { Task { await apple.connect() } }
+                    Button("Connect…") { Task { await apple.connect() } }.buttonStyle(PillStyle())
                         .disabled(apple.state == .starting)
                 }
             }
         case .code, .checking:
             Line("Enter the code your Mac shows", apple.state == .checking ? "Checking…" : "Six digits, from the Passwords window") {
-                Pill("Cancel") { apple.disconnect() }
+                Button("Cancel") { apple.disconnect() }.buttonStyle(PillStyle())
             }
             PairingCodeField(code: $code, checking: apple.state == .checking, focus: $typing, send: send)
                 .padding(.horizontal, 14)
@@ -71,13 +71,13 @@ struct ApplePasswordsCard: View {
                 // one way to keep it (reported by email, 8 Dec).
                 Line("Connected", Self.connectedDetail(kept: false, fromNextConnect: true, fillsPasswords: prefs.fillsPasswords)) {
                     HStack(spacing: 6) {
-                        Pill("Connect again") { Task { await apple.reconnect() } }
-                        Pill("Disconnect") { apple.disconnect() }
+                        Button("Connect again") { Task { await apple.reconnect() } }.buttonStyle(PillStyle())
+                        Button("Disconnect") { apple.disconnect() }.buttonStyle(PillStyle())
                     }
                 }
             } else {
                 Line("Connected", Self.connectedDetail(kept: apple.kept && prefs.appleStaysConnected, fillsPasswords: prefs.fillsPasswords)) {
-                    Pill("Disconnect") { apple.disconnect() }
+                    Button("Disconnect") { apple.disconnect() }.buttonStyle(PillStyle())
                 }
             }
         }
@@ -144,9 +144,10 @@ struct ApplePairingCard: View {
             }
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
-                Pill("Cancel") { browser.endApplePairing(paired: false) }
+                Button("Cancel") { browser.endApplePairing(paired: false) }.buttonStyle(PillStyle())
                 if !apple.refused, apple.state == .idle {
-                    Pill("Try again", filled: true) { Task { await apple.connect() } }
+                    Button("Try again") { Task { await apple.connect() } }
+                        .buttonStyle(PillStyle(filled: true))
                 }
             }
         }

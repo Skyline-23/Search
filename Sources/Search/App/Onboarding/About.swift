@@ -91,7 +91,7 @@ struct AboutView: View {
             .help("Open searchbrowser.app in a tab")
             .padding(.top, 3)
             if WhatsNew.current != nil {
-                Pill("What's New") { actions.send(.whatsNew) }
+                Button("What's New") { actions.send(.whatsNew) }.buttonStyle(PillStyle())
                     .padding(.top, 12)
             }
             // For now: the iPhone beta's waitlist (IPhoneAsk.swift).

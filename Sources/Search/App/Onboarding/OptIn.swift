@@ -288,7 +288,8 @@ struct OptInForm: View {
             } else {
                 HStack(spacing: 8) {
                     field
-                    Pill(phase == .sending ? "Joining…" : (isFailed ? "Try again" : button), filled: true, action: send)
+                    Button(phase == .sending ? "Joining…" : (isFailed ? "Try again" : button), action: send)
+                        .buttonStyle(PillStyle(filled: true))
                         .disabled(phase == .sending || email.trimmingCharacters(in: .whitespaces).isEmpty)
                         .opacity(email.trimmingCharacters(in: .whitespaces).isEmpty ? 0.55 : 1)
                 }
@@ -533,7 +534,8 @@ struct OptInSettingsField: View {
                     Text(betaOnly ? "You've asked for the beta." : "You're on the list.")
                         .font(.system(size: 12.5))
                         .foregroundStyle(Palette.ink)
-                    Quick(betaOnly ? "Ask for another address" : "Add another address") { another = true }
+                    Button(betaOnly ? "Ask for another address" : "Add another address") { another = true }
+                        .buttonStyle(QuickStyle())
                 }
             } else {
                 OptInForm(source: .settings, betaOnly: betaOnly, button: betaOnly ? "Ask" : "Join",

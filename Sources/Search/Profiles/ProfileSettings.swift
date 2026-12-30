@@ -91,7 +91,7 @@ struct ProfilesSettings: View {
     var body: some View {
         Card {
             Line("Profiles", "Separate sets of spaces, each with its own sign-ins, history and bookmarks, in windows of their own. Passwords and settings are shared. Extensions can be kept separate.") {
-                Pill("New Profile…") { ProfileMenu.askNew(in: browser.windows) }
+                Button("New Profile…") { ProfileMenu.askNew(in: browser.windows) }.buttonStyle(PillStyle())
             }
             ProfileList(browser: browser)
         }
@@ -114,8 +114,8 @@ struct ProfilesSettings: View {
                             profiles.move(profile.id, by: step)
                         }
                     }
-                    if !current { Pill("Open") { windows.open(profile: profile.id) } }
-                    Pill("Rename…") {
+                    if !current { Button("Open") { windows.open(profile: profile.id) }.buttonStyle(PillStyle()) }
+                    Button("Rename…") {
                         let questions = windows.questions
                         let choice = questions.name("Rename Profile", placeholder: profile.name, initial: profile.name, confirm: "Rename")
                         questions.replies.observe(choice) { answer in
@@ -124,8 +124,9 @@ struct ProfilesSettings: View {
                             }
                         }
                     }
+                    .buttonStyle(PillStyle())
                     if !profile.isPersonal {
-                        Pill("Delete…", tint: .red) {
+                        Button("Delete…") {
                             let questions = windows.questions
                             let choice = questions.sure("Delete “\(profile.name)”?",
                                                         detail: "Its windows close, its spaces go with their tabs and pins, and its cookies, sign-ins, history and bookmarks are erased from this Mac.",
@@ -136,6 +137,7 @@ struct ProfilesSettings: View {
                                 }
                             }
                         }
+                        .buttonStyle(PillStyle(tint: .red))
                     }
                 }
             }

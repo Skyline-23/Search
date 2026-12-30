@@ -136,7 +136,8 @@ struct AppSiteList: View {
         ForEach(pairs) { pair in
             Rule()
             Line(pair.site, "Opens \(AppSites.name(of: pair.app, in: applications)) without asking") {
-                Pill("Remove") { prefs.appSites = AppSites.removing(pair.app, for: pair.site, from: prefs.appSites) }
+                Button("Remove") { prefs.appSites = AppSites.removing(pair.app, for: pair.site, from: prefs.appSites) }
+                    .buttonStyle(PillStyle())
             }
         }
     }

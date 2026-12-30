@@ -73,8 +73,8 @@ struct SavedCardsSettings: View {
                 Rule()
                 SettingRow(icon: "creditcard", title: card.title, detail: card.detail) {
                     HStack(spacing: 8) {
-                        Pill("Edit…") { edit(card) }
-                        Pill("Remove") { remove(card) }
+                        Button("Edit…") { edit(card) }.buttonStyle(PillStyle())
+                        Button("Remove") { remove(card) }.buttonStyle(PillStyle())
                     }
                 }
             }
@@ -83,8 +83,8 @@ struct SavedCardsSettings: View {
                 SettingRow(icon: "house", title: place.name.isEmpty ? place.oneLine : place.name,
                            detail: place.name.isEmpty ? "Saved address" : place.oneLine) {
                     HStack(spacing: 8) {
-                        Pill("Edit…") { edit(place) }
-                        Pill("Remove") { remove(place) }
+                        Button("Edit…") { edit(place) }.buttonStyle(PillStyle())
+                        Button("Remove") { remove(place) }.buttonStyle(PillStyle())
                     }
                 }
             }
@@ -93,18 +93,19 @@ struct SavedCardsSettings: View {
                        detail: "Kept in this Mac's keychain only. A card's security code is never kept",
                        more: "A card's number, name and expiry stay in this Mac's keychain, never synced. Filling one asks for Touch ID or your Mac's password (a yes holds a minute for that site), and only the card's own boxes get it: the page, a frame of the same site, or a known payment service's frame such as Stripe's. Never in private tabs, never by an agent or a script. After a payment, Search offers to save the card you typed; it never saves one by itself.") {
                 HStack(spacing: 8) {
-                    Pill("Add Card…") { addCard() }
-                    Pill("Add Address…") { addAddress() }
+                    Button("Add Card…") { addCard() }.buttonStyle(PillStyle())
+                    Button("Add Address…") { addAddress() }.buttonStyle(PillStyle())
                 }
             }
             if !browser.signIn.cards.never.isEmpty {
                 Rule()
                 SettingRow(icon: "hand.raised.slash", title: "Sites never asked to save a card",
                            detail: "\(browser.signIn.cards.never.count) sites") {
-                    Pill("Forget") {
+                    Button("Forget") {
                         browser.signIn.cards.never = []
                         reload()
                     }
+                    .buttonStyle(PillStyle())
                 }
             }
         }

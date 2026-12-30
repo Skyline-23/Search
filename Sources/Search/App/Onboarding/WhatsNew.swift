@@ -1537,7 +1537,7 @@ struct WhatsNewCard: OptInCard {
                         .foregroundStyle(Palette.muted)
                         .accessibilityLabel("See what changed, in Settings")
                     Spacer()
-                    Pill("Close", filled: true) { actions.send(.close) }
+                    Button("Close") { actions.send(.close) }.buttonStyle(PillStyle(filled: true))
                         .keyboardShortcut(.defaultAction)
                         .accessibilityLabel("Close")
                 }

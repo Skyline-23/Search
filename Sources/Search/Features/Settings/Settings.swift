@@ -655,7 +655,8 @@ struct SettingsPanel: View {
             }
             HStack {
                 Spacer()
-                Pill("Every version's notes…") { browser.show(InternalPage(.notes)) }
+                Button("Every version's notes…") { browser.show(InternalPage(.notes)) }
+                    .buttonStyle(PillStyle())
             }
         }
     }
@@ -968,13 +969,14 @@ struct SettingsPanel: View {
                     .foregroundStyle(Palette.ink)
                     .frame(width: 24)
             } else {
-                Pill("Make default", filled: true) {
+                Button("Make default") {
                     let defaults = browser.windows.defaultApps
                     webRequest = defaults.requestWeb().sink { worked in
                         isDefault = defaults.handlesWeb
                         browser.announce(worked && isDefault ? "Links now open here" : "macOS didn't change it")
                     }
                 }
+                .buttonStyle(PillStyle(filled: true))
             }
         case "mail.webmail":
             Picker("", selection: $prefs.webmail) {
@@ -994,7 +996,7 @@ struct SettingsPanel: View {
                     .frame(width: 24)
             } else {
                 // Only ever from this click: macOS asks to confirm.
-                Pill("Make default", filled: true) {
+                Button("Make default") {
                     let defaults = browser.windows.defaultApps
                     mailRequest = defaults.request(.mailto).sink { worked in
                         mailDefault = defaults.handlesMail
@@ -1002,20 +1004,22 @@ struct SettingsPanel: View {
                         browser.announce(worked && mailDefault ? "Email links now open here" : "macOS didn't change it")
                     }
                 }
+                .buttonStyle(PillStyle(filled: true))
             }
         case "general.import":
             // Coming from another browser, now or any time later: the same
             // page as File › Bring Things Over… and the Welcome's.
-            Pill("Bring Things Over…") { browser.lead(to: InternalPage(.importing)) }
+            Button("Bring Things Over…") { browser.lead(to: InternalPage(.importing)) }
+                .buttonStyle(PillStyle())
         case "general.settingsFile":
             HStack(spacing: 8) {
-                Pill("Export…") { browser.exportSettings() }
-                Pill("Import…") { browser.importSettings() }
+                Button("Export…") { browser.exportSettings() }.buttonStyle(PillStyle())
+                Button("Import…") { browser.importSettings() }.buttonStyle(PillStyle())
             }
         case "general.exportSpaces":
-            Pill("Export Spaces…") { browser.exportSpaces() }
+            Button("Export Spaces…") { browser.exportSpaces() }.buttonStyle(PillStyle())
         case "general.exportBookmarks":
-            Pill("Export Bookmarks…") { browser.exportBookmarks() }
+            Button("Export Bookmarks…") { browser.exportBookmarks() }.buttonStyle(PillStyle())
         case "sync":
             // On asks for the folder first; cancelled, it stays off. With
             // Sync with iCloud too, this Mac bridges the two (ICloudSync).
@@ -1023,7 +1027,7 @@ struct SettingsPanel: View {
         case "handoff": Switch(on: $prefs.handoff)
         case "icloud":
             if browser.profileID == Profile.personalID, !browser.windows.journals.backups.bookmarkCopies(of: "bookmarks.json").isEmpty {
-                Pill("Restore Bookmarks…") { restoreBookmarks() }
+                Button("Restore Bookmarks…") { restoreBookmarks() }.buttonStyle(PillStyle())
             }
             // Off limits in a build not signed for iCloud.
             let locked = !icloud.on && !icloud.available
@@ -1031,7 +1035,7 @@ struct SettingsPanel: View {
                 .disabled(locked)
                 .opacity(locked ? 0.4 : 1)
         case "icloud.erase":
-            Pill("Delete…") {
+            Button("Delete…") {
                 let alert = NSAlert()
                 alert.messageText = "Delete Search's data from iCloud?"
                 alert.informativeText = "Open tabs, pins, spaces, bookmarks and settings leave iCloud for every device. What is on each device stays. Sync with iCloud turns off here and on your other devices."
@@ -1039,12 +1043,14 @@ struct SettingsPanel: View {
                 alert.addButton(withTitle: "Cancel")
                 if alert.runModal() == .alertFirstButtonReturn { icloud.erase() }
             }
+            .buttonStyle(PillStyle())
         case "quit.confirm": Switch(on: $prefs.confirmsQuit)
         case "markdown.local": Switch(on: $prefs.localMarkdown)
         case "downloads.folder":
             // With several profiles, each has its own line under the row.
             if !profiles.several {
-                Pill("Change…") { chooseFolder(from: prefs.downloads).map { prefs.downloads = $0 } }
+                Button("Change…") { chooseFolder(from: prefs.downloads).map { prefs.downloads = $0 } }
+                    .buttonStyle(PillStyle())
             }
         case "downloads.ask": Switch(on: $prefs.asksWhereToSave)
         case "downloads.rememberFolder": Switch(on: $prefs.remembersDownloadFolder)
@@ -1337,11 +1343,11 @@ struct SettingsPanel: View {
         case "field.top": Switch(on: $prefs.returnTakesTop)
         case "search.keywords":
             if draft == nil {
-                Pill("Add") { draft = Keyword() }
+                Button("Add") { draft = Keyword() }.buttonStyle(PillStyle())
             } else {
                 HStack(spacing: 6) {
-                    Pill("Cancel") { draft = nil }
-                    Pill("Save", filled: true) { saveDraft() }
+                    Button("Cancel") { draft = nil }.buttonStyle(PillStyle())
+                    Button("Save") { saveDraft() }.buttonStyle(PillStyle(filled: true))
                         .disabled(draftProblem != nil)
                         .opacity(draftProblem == nil ? 1 : 0.4)
                 }
@@ -1395,23 +1401,25 @@ struct SettingsPanel: View {
         switch id {
         case "arc.setup":
             if prefs.canUndoArc {
-                Pill("Undo") {
+                Button("Undo") {
                     withAnimation(uiMotion.glide) { prefs.undoArcSetup() }
                     browser.announce("Put back as it was")
                 }
+                .buttonStyle(PillStyle())
             } else if prefs.looksLikeArc {
                 Always(text: "Set up")
             } else {
-                Pill("Set Up", filled: true) { setUpLikeArc() }
+                Button("Set Up") { setUpLikeArc() }.buttonStyle(PillStyle(filled: true))
             }
         case "arc.import":
-            Pill("Bring Over…") { browser.lead(to: InternalPage(.importing, "Arc")) }
+            Button("Bring Over…") { browser.lead(to: InternalPage(.importing, "Arc")) }
+                .buttonStyle(PillStyle())
                 .disabled(!arcHere)
                 .opacity(arcHere ? 1 : 0.4)
         case "spaces": Switch(on: $prefs.usesSpaces)
-        case "signins.manage": Pill("Choose…") { query = ""; page = .signIns }
+        case "signins.manage": Button("Choose…") { query = ""; page = .signIns }.buttonStyle(PillStyle())
         case "spaces.commandNumbers": Switch(on: $prefs.spacesOnCommand)
-        case "profiles": Pill("New Profile…") { ProfileMenu.askNew(in: browser.windows) }
+        case "profiles": Button("New Profile…") { ProfileMenu.askNew(in: browser.windows) }.buttonStyle(PillStyle())
         case "profiles.extensions": Switch(on: $prefs.profileExtensions)
         case "profiles.oneWindow": Switch(on: $prefs.profilesInOneWindow)
         case "spaces.links": Switch(on: $prefs.sendsLinksToSpaces)
@@ -1431,7 +1439,7 @@ struct SettingsPanel: View {
         case "pins.meetings":
             HStack(spacing: 10) {
                 // Every calendar counts until some are chosen off.
-                Pill("Choose…") { choosingCalendars = true }
+                Button("Choose…") { choosingCalendars = true }.buttonStyle(PillStyle())
                     .disabled(!prefs.showsMeetingCountdown || !browser.meetingClock.allowed)
                     .opacity(prefs.showsMeetingCountdown && browser.meetingClock.allowed ? 1 : 0.4)
                 Switch(on: Binding(get: { prefs.showsMeetingCountdown }, set: { on in
@@ -1476,7 +1484,7 @@ struct SettingsPanel: View {
     @ViewBuilder
     func keptControl(_ id: String) -> some View {
         switch id {
-        case "passwords.open": Pill("Open…") { browser.lead(to: InternalPage(.passwords)) }
+        case "passwords.open": Button("Open…") { browser.lead(to: InternalPage(.passwords)) }.buttonStyle(PillStyle())
         case "passwords.save": Switch(on: $prefs.savesPasswords)
         case "passwords.generate": Switch(on: $prefs.generatesPasswords)
         case "passwords.fill": Switch(on: $prefs.fillsPasswords)
@@ -1515,14 +1523,14 @@ struct SettingsPanel: View {
             }
         case "notifications.ask": Switch(on: $prefs.siteNotifications)
         case WebMIDI.key: Switch(on: $prefs.webMIDI)
-        case "privacy.forget": Pill("Forget choices") { browser.forgetCaptureChoices() }
+        case "privacy.forget": Button("Forget choices") { browser.forgetCaptureChoices() }.buttonStyle(PillStyle())
         case "clear.history":
             HStack(spacing: 8) {
-                Pill("Export…") { browser.exportHistory() }
-                Pill("Clear…") { browser.clearBrowsingData() }
+                Button("Export…") { browser.exportHistory() }.buttonStyle(PillStyle())
+                Button("Clear…") { browser.clearBrowsingData() }.buttonStyle(PillStyle())
             }
-        case "clear.cookies": Pill("Sign out of everything") { browser.clearSites() }
-        case "clear.cache": Pill("Clear") { browser.clearCache() }
+        case "clear.cookies": Button("Sign out of everything") { browser.clearSites() }.buttonStyle(PillStyle())
+        case "clear.cache": Button("Clear") { browser.clearCache() }.buttonStyle(PillStyle())
         default: EmptyView()
         }
     }
@@ -1568,8 +1576,8 @@ struct SettingsPanel: View {
         case "note.switcher": Always()
         case "updates.version": versionControl
         case "updates.auto": Switch(on: $prefs.installsUpdates)
-        case "about.feedback": Pill("Send Feedback") { Links.writeFeedback(in: browser.windows) }
-        case "about.notes": Pill("What's New…") { browser.lead(to: InternalPage(.notes)) }
+        case "about.feedback": Button("Send Feedback") { Links.writeFeedback(in: browser.windows) }.buttonStyle(PillStyle())
+        case "about.notes": Button("What's New…") { browser.lead(to: InternalPage(.notes)) }.buttonStyle(PillStyle())
         case "developer.local": Switch(on: $prefs.developerLocal)
         case "bench": Switch(on: $prefs.bench)
         case "scripting.setURL": Switch(on: $prefs.scriptsSetAddress)
@@ -1606,7 +1614,7 @@ struct SettingsPanel: View {
             if let trouble = shield.trouble {
                 Rule()
                 Line(trouble, "Nothing is being blocked until this clears. Try again, or restart Search") {
-                    Pill("Try again") { shield.compile() }
+                    Button("Try again") { shield.compile() }.buttonStyle(PillStyle())
                 }
                 .under()
             }
@@ -1630,7 +1638,7 @@ struct SettingsPanel: View {
                 Rule()
                 SettingRow(icon: "lock.open", title: "Let Search use this Mac's passkeys",
                            detail: "macOS asks once. Until then, sign-in fields offer no passkeys") {
-                    Pill("Allow…") {
+                    Button("Allow…") {
                         let permission = browser.signIn.passkeys.permission
                         permissionRequest = permission.ask().sink {
                             passkeyAccess = permission.access
@@ -1639,23 +1647,25 @@ struct SettingsPanel: View {
                             }
                         }
                     }
+                    .buttonStyle(PillStyle())
                 }
             }
             if !searched, !browser.windows.passwordProtection.never.isEmpty {
                 Rule()
                 SettingRow(icon: "hand.raised.slash", title: "Sites never asked",
                            detail: "\(browser.windows.passwordProtection.never.count) sites told to stop offering") {
-                    Pill("Forget") {
+                    Button("Forget") {
                         browser.windows.passwordProtection.never = []
                         browser.announce("Every site can ask again")
                     }
+                    .buttonStyle(PillStyle())
                 }
             }
         case "bench":
             if prefs.bench, !Store.testing {
                 Rule()
                 Line("Bench token", "Copy it after opening the bench or restarting Search") {
-                    Pill("Copy Token") { browser.copyBenchToken() }
+                    Button("Copy Token") { browser.copyBenchToken() }.buttonStyle(PillStyle())
                 }
                 .under()
             }
@@ -1925,21 +1935,23 @@ struct SettingsPanel: View {
     private var versionControl: some View {
         switch updater.stage {
         case .none:
-            Pill(updater.checking ? "Checking…" : "Check now") {
+            Button(updater.checking ? "Checking…" : "Check now") {
                 updateCheck = updater.check().sink { [weak destination = browser] found in
                     if found == nil { destination?.announce("This is the latest one") }
                 }
             }
+            .buttonStyle(PillStyle())
             .disabled(updater.checking)
         case .fetching:
             Ring(size: 12)
         case .ready:
-            Pill("Relaunch now", filled: true) { updater.relaunch() }
+            Button("Relaunch now") { updater.relaunch() }.buttonStyle(PillStyle(filled: true))
         case .offered:
-            Pill(updater.fetchingDisk ? "Downloading…" : "Download", filled: true) { updater.openDisk() }
+            Button(updater.fetchingDisk ? "Downloading…" : "Download") { updater.openDisk() }
+                .buttonStyle(PillStyle(filled: true))
                 .disabled(updater.fetchingDisk)
         case .waiting:
-            Pill("Install", filled: true) { updater.install() }
+            Button("Install") { updater.install() }.buttonStyle(PillStyle(filled: true))
         }
     }
 }
@@ -1975,13 +1987,15 @@ private struct ProfileDownloads: View {
                 Line(profile.name, place(of: profile, own: own)) {
                     HStack(spacing: 6) {
                         if own != nil {
-                            Pill("Reset") { profiles.setDownloads(profile.id, to: nil) }
+                            Button("Reset") { profiles.setDownloads(profile.id, to: nil) }
+                                .buttonStyle(PillStyle())
                                 .help("Save to \(personal.name)'s folder again")
                         }
-                        Pill("Change…") {
+                        Button("Change…") {
                             guard let picked = chooseFolder(from: own ?? prefs.downloads) else { return }
                             if profile.isPersonal { prefs.downloads = picked } else { profiles.setDownloads(profile.id, to: picked) }
                         }
+                        .buttonStyle(PillStyle())
                     }
                 }
             }
@@ -2503,49 +2517,51 @@ struct Steps: View {
 
 /// A small capsule that does one thing. Outlined by default; filled in ink
 /// when it is the thing you came here to press.
-struct Pill: View {
-    @Environment(\.searchMotion) private var uiMotion
-    let title: String
+struct PillStyle: PrimitiveButtonStyle {
     var filled = false
     var tint: Color = Palette.ink
     /// In Liquid Glass, for a line with no ground of its own (LittleGlass).
     var glass = false
-    let action: () -> Void
 
-    @State private var hovering = false
-
-    init(_ title: String, filled: Bool = false, tint: Color = Palette.ink, glass: Bool = false, action: @escaping () -> Void) {
-        self.title = title
-        self.filled = filled
-        self.tint = tint
-        self.glass = glass
-        self.action = action
-    }
-
-    var body: some View {
-        Button(action: action) {
-            if glass {
-                label
-                    .background(hovering ? Palette.hover : .clear, in: Capsule())
-                    .modifier(LittleGlass.Capsuled())
-            } else {
-                label
-                    .background(filled ? Palette.ink : (hovering ? Palette.hover : Palette.ground), in: Capsule())
-                    .overlay(Capsule().strokeBorder(filled ? .clear : Palette.hairline, lineWidth: 1))
-            }
+    func makeBody(configuration: Configuration) -> some View {
+        Button(role: configuration.role, action: configuration.trigger) {
+            Face(label: configuration.label, filled: filled, tint: tint, glass: glass)
         }
         .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .animation(uiMotion.quick, value: hovering)
     }
 
-    private var label: some View {
-        Text(title)
-            .font(.system(size: 11.5))
-            .foregroundStyle(filled ? Palette.ground : tint)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .contentShape(Capsule())
+    private struct Face: View {
+        @Environment(\.searchMotion) private var uiMotion
+        let label: Configuration.Label
+        let filled: Bool
+        let tint: Color
+        let glass: Bool
+        @State private var hovering = false
+
+        var body: some View {
+            Group {
+                if glass {
+                    title
+                        .background(hovering ? Palette.hover : .clear, in: Capsule())
+                        .modifier(LittleGlass.Capsuled())
+                } else {
+                    title
+                        .background(filled ? Palette.ink : (hovering ? Palette.hover : Palette.ground), in: Capsule())
+                        .overlay(Capsule().strokeBorder(filled ? .clear : Palette.hairline, lineWidth: 1))
+                }
+            }
+            .onHover { hovering = $0 }
+            .animation(uiMotion.quick, value: hovering)
+        }
+
+        private var title: some View {
+            label
+                .font(.system(size: 11.5))
+                .foregroundStyle(filled ? Palette.ground : tint)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .contentShape(Capsule())
+        }
     }
 }
 
@@ -2630,7 +2646,7 @@ private struct PermissionSiteRow: View {
             ForEach(entries) { entry in
                 let action = entry.alternativeSpelling ? "Remove record" : "Reset"
                 Line(entry.kind.title, detail(entry)) {
-                    Pill(action) { reset(entry) }
+                    Button(action) { reset(entry) }.buttonStyle(PillStyle())
                         .accessibilityLabel("\(action): \(entry.kind.title) for \(entry.origin)")
                 }
             }
@@ -2661,7 +2677,7 @@ private struct RememberedAgents: View {
                        detail: (entry.suspended == true ? "Asked again since you stopped it" : "Allowed without asking")
                            + " · signed by \(entry.signer) · last used \(Self.when(entry.used)) · until \(Self.day(entry.expires))",
                        more: entry.path.isEmpty ? nil : "Started by \((entry.path as NSString).lastPathComponent) (\(entry.identifier), team \(entry.team)), last seen at \(entry.path). Let in only while that program still passes its code signature and it calls itself “\(entry.client)”.") {
-                Pill("Forget") { trust.forget(entry.id) }
+                Button("Forget") { trust.forget(entry.id) }.buttonStyle(PillStyle())
             }
         }
     }
@@ -2790,7 +2806,7 @@ private struct MeetingCalendarsSheet: View {
             }
             HStack {
                 Spacer()
-                Pill("Done", filled: true) { dismiss() }
+                Button("Done") { dismiss() }.buttonStyle(PillStyle(filled: true))
                     .keyboardShortcut(.defaultAction)
             }
         }

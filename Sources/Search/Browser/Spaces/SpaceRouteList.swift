@@ -17,7 +17,7 @@ struct SpaceRouteList: View {
             Rule()
             Line(route.site, choices.first { $0.id == route.space }.map { "Opens in \($0.name)" }
                  ?? "Its space is gone, so links open as usual") {
-                Pill("Remove") { prefs.removeSpaceRoute(route.site) }
+                Button("Remove") { prefs.removeSpaceRoute(route.site) }.buttonStyle(PillStyle())
             }
         }
         Rule()
@@ -36,7 +36,7 @@ struct SpaceRouteList: View {
             .labelsHidden()
             .pickerStyle(.menu)
             .fixedSize()
-            Pill("Add", action: add)
+            Button("Add", action: add).buttonStyle(PillStyle())
                 .disabled(SpaceRoutes.site(typed) == nil)
                 .opacity(SpaceRoutes.site(typed) == nil ? 0.5 : 1)
         }

@@ -353,8 +353,8 @@ struct AssistantPanel: View {
                 .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
-                Pill("Continue", filled: true) { assistant.agree() }
-                Pill("Cancel") { browser.closeAssistant() }
+                Button("Continue") { assistant.agree() }.buttonStyle(PillStyle(filled: true))
+                Button("Cancel") { browser.closeAssistant() }.buttonStyle(PillStyle())
             }
         }
         .padding(12)
@@ -466,11 +466,12 @@ struct AISettings: View {
                 }
                 Card {
                     Line("Forget every key", "Deletes them from this Mac's keychain. A key made by signing in with OpenRouter still works until you delete it on openrouter.ai") {
-                        Pill("Forget") {
+                        Button("Forget") {
                             account.keys.forgetAll()
                             refresh()
                             browser.announce("Keys forgotten")
                         }
+                        .buttonStyle(PillStyle())
                     }
                 }
             }
@@ -487,21 +488,21 @@ struct AISettings: View {
             switch engine.state {
             case .absent:
                 Line("Model", "\(AIEngine.model.name), downloaded once (\(size)) and checked. Nothing leaves this Mac") {
-                    Pill("Download", filled: true) { engine.install() }
+                    Button("Download") { engine.install() }.buttonStyle(PillStyle(filled: true))
                 }
             case .downloading(let done):
                 Line("Model", "Downloading… \(Int(done * 100))%") {
-                    Pill("Cancel") { engine.cancelInstall() }
+                    Button("Cancel") { engine.cancelInstall() }.buttonStyle(PillStyle())
                 }
             case .preparing:
                 Line("Model", "Preparing it for this Mac — about twenty seconds, once") { EmptyView() }
             case .ready:
                 Line("Model", "\(AIEngine.model.name), on this Mac. Nothing leaves it") {
-                    Pill("Remove") { engine.remove() }
+                    Button("Remove") { engine.remove() }.buttonStyle(PillStyle())
                 }
             case .failed(let why):
                 Line("Model", why) {
-                    Pill("Try Again") { engine.install() }
+                    Button("Try Again") { engine.install() }.buttonStyle(PillStyle())
                 }
             }
         }
@@ -518,10 +519,11 @@ struct AISettings: View {
     private func key(_ provider: AIProvider) -> some View {
         if let hint {
             Line("Key", "\(hint), in this Mac's keychain") {
-                Pill("Forget") {
+                Button("Forget") {
                     account.keys.forget(provider)
                     refresh()
                 }
+                .buttonStyle(PillStyle())
             }
         } else if !account.keys.available {
             Line("Key", "This copy of Search can't keep keys safely — it isn't the signed release. An app on this Mac still works") { EmptyView() }
@@ -536,11 +538,12 @@ struct AISettings: View {
                         .padding(.vertical, 5)
                         .background(Palette.wash, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                         .onSubmit { save(provider) }
-                    Pill("Save") { save(provider) }
+                    Button("Save") { save(provider) }.buttonStyle(PillStyle())
                     if provider == .openRouter {
-                        Pill("Sign In…") {
+                        Button("Sign In…") {
                             account.signIn.start(in: browser)
                         }
+                        .buttonStyle(PillStyle())
                     }
                 }
             }
@@ -588,7 +591,7 @@ struct AISettings: View {
     private func localModel(_ provider: AIProvider) -> some View {
         if models.isEmpty {
             Line("Model", looking ? "Asking \(provider.name)…" : "\(provider.name) isn't running, or has no model yet") {
-                Pill("Look Again") { refresh() }
+                Button("Look Again") { refresh() }.buttonStyle(PillStyle())
             }
         } else {
             Line("Model", "From \(provider.name) on this Mac") {

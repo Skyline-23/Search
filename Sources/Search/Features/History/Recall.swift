@@ -147,10 +147,11 @@ struct HistoryPanel: View {
                         .foregroundStyle(Palette.muted)
                     Spacer()
                     if picked.count < traces.count {
-                        Pill("Select All") { picks.selection.selectAll(traces.map(\.key)) }
+                        Button("Select All") { picks.selection.selectAll(traces.map(\.key)) }
+                            .buttonStyle(PillStyle())
                     }
-                    Pill("Remove", tint: .red) { forgetPicked() }
-                    Pill("Clear Selection") { clearSelection() }
+                    Button("Remove") { forgetPicked() }.buttonStyle(PillStyle(tint: .red))
+                    Button("Clear Selection") { clearSelection() }.buttonStyle(PillStyle())
                 }
             } else {
                 HStack {
@@ -159,8 +160,9 @@ struct HistoryPanel: View {
                         .font(.system(size: 12))
                         .foregroundStyle(Palette.muted)
                     Spacer()
-                    Pill("Export…") { browser.exportHistory() }
-                    Pill("Clear…") { withAnimation(uiMotion.settle) { browser.recallMode = .clearing } }
+                    Button("Export…") { browser.exportHistory() }.buttonStyle(PillStyle())
+                    Button("Clear…") { withAnimation(uiMotion.settle) { browser.recallMode = .clearing } }
+                        .buttonStyle(PillStyle())
                 }
             }
         }
@@ -253,26 +255,28 @@ struct HistoryPanel: View {
                                 .fixedSize()
                         }
                     }
-                    Pill("Clear") {
+                    Button("Clear") {
                         browser.clearHistory(in: scopes.contains { $0.space == clearsIn } ? clearsIn : nil,
                                              span: clearsSpan, since: clearsSpan == .custom ? customStart : nil)
                         clearsIn = nil
                         refresh()
                         withAnimation(uiMotion.settle) { browser.recallMode = .history }
                     }
+                    .buttonStyle(PillStyle())
                 }
                 Rule()
                 Line("Cookies and sign-ins", "Signs you out of every site") {
-                    Pill("Sign out of everything") { browser.clearSites() }
+                    Button("Sign out of everything") { browser.clearSites() }.buttonStyle(PillStyle())
                 }
                 Rule()
                 Line("Cache", "Only what was fetched to draw pages") {
-                    Pill("Clear") { browser.clearCache() }
+                    Button("Clear") { browser.clearCache() }.buttonStyle(PillStyle())
                 }
             }
             HStack {
                 Spacer()
-                Pill("Back") { withAnimation(uiMotion.settle) { browser.recallMode = .history } }
+                Button("Back") { withAnimation(uiMotion.settle) { browser.recallMode = .history } }
+                    .buttonStyle(PillStyle())
             }
         }
         .transition(.opacity)
@@ -394,7 +398,7 @@ struct HistoryPanel: View {
                     }
                     Spacer(minLength: 8)
                     if hovering {
-                        Quick("Remove", tint: .red.opacity(0.75), act: forget)
+                        Button("Remove", action: forget).buttonStyle(QuickStyle(tint: .red.opacity(0.75)))
                     } else {
                         Text(When.clock(trace.last))
                             .font(.system(size: 11.5))
@@ -474,7 +478,7 @@ struct DownloadsPanel: View {
                 Rectangle().fill(Palette.hairline).frame(height: 1)
                 HStack {
                     Spacer()
-                    Pill("Clear list") { loot.forgetAll() }
+                    Button("Clear list") { loot.forgetAll() }.buttonStyle(PillStyle())
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
@@ -494,7 +498,7 @@ struct DownloadsPanel: View {
                     .foregroundStyle(Palette.muted)
                 Spacer()
                 if !loot.kept.isEmpty {
-                    Pill("Clear list") { loot.forgetAll() }
+                    Button("Clear list") { loot.forgetAll() }.buttonStyle(PillStyle())
                 }
             }
         }
@@ -716,8 +720,8 @@ struct DownloadsPanel: View {
                 // and status.
                 if iconsBeside {
                     HStack(spacing: 2) {
-                        if entry.canResume { QuickIcon("play", "Resume", act: resume) }
-                        QuickIcon("xmark", "Remove", tint: .red, act: cancel)
+                        if entry.canResume { Button(action: resume) { QuickIcon("play", "Resume") }.buttonStyle(.plain) }
+                        Button(action: cancel) { QuickIcon("xmark", "Remove", tint: .red) }.buttonStyle(.plain)
                     }
                     .padding(.top, 6)
                 }
@@ -758,29 +762,29 @@ struct DownloadsPanel: View {
             switch entry.state {
             case .downloading:
                 HStack(spacing: 4) {
-                    if entry.canPause { Quick("Pause", act: pause) }
-                    Quick("Cancel", act: cancel)
+                    if entry.canPause { Button("Pause", action: pause).buttonStyle(QuickStyle()) }
+                    Button("Cancel", action: cancel).buttonStyle(QuickStyle())
                 }
             case .pausing:
                 HStack(spacing: 4) {
-                    Quick(entry.stopping, act: {})
+                    Button(entry.stopping, action: {}).buttonStyle(QuickStyle())
                         .disabled(true)
-                    Quick("Cancel", act: cancel)
+                    Button("Cancel", action: cancel).buttonStyle(QuickStyle())
                 }
             case .paused, .failed:
                 HStack(spacing: 4) {
-                    if !iconsBeside, entry.canResume { Quick("Resume", act: resume) }
+                    if !iconsBeside, entry.canResume { Button("Resume", action: resume).buttonStyle(QuickStyle()) }
                     if retryShown {
-                        Quick("Retry", act: retry)
+                        Button("Retry", action: retry).buttonStyle(QuickStyle())
                             .help("Start the download again from the beginning")
                     }
-                    if !iconsBeside { Quick("Remove", act: cancel) }
+                    if !iconsBeside { Button("Remove", action: cancel).buttonStyle(QuickStyle()) }
                 }
             case .resuming:
                 HStack(spacing: 4) {
-                    Quick("Resuming…", act: {})
+                    Button("Resuming…", action: {}).buttonStyle(QuickStyle())
                         .disabled(true)
-                    Quick("Cancel", act: cancel)
+                    Button("Cancel", action: cancel).buttonStyle(QuickStyle())
                 }
             }
         }
@@ -821,14 +825,14 @@ struct DownloadsPanel: View {
                     // Three words leave the name no room in the narrow list.
                     if prefs.downloadIcons || compact {
                         HStack(spacing: 2) {
-                            if keep.stillThere { QuickIcon("arrow.up.forward.app", "Open", act: open) }
-                            if keep.stillThere { QuickIcon("folder", "Show in Finder", act: reveal) }
-                            QuickIcon("xmark", "Remove", tint: .red, act: forget)
+                            if keep.stillThere { Button(action: open) { QuickIcon("arrow.up.forward.app", "Open") }.buttonStyle(.plain) }
+                            if keep.stillThere { Button(action: reveal) { QuickIcon("folder", "Show in Finder") }.buttonStyle(.plain) }
+                            Button(action: forget) { QuickIcon("xmark", "Remove", tint: .red) }.buttonStyle(.plain)
                         }
                     } else {
-                        if keep.stillThere { Quick("Open", act: open) }
-                        if keep.stillThere { Quick("Show in Finder", act: reveal) }
-                        Quick("Remove", tint: .red.opacity(0.75), act: forget)
+                        if keep.stillThere { Button("Open", action: open).buttonStyle(QuickStyle()) }
+                        if keep.stillThere { Button("Show in Finder", action: reveal).buttonStyle(QuickStyle()) }
+                        Button("Remove", action: forget).buttonStyle(QuickStyle(tint: .red.opacity(0.75)))
                     }
                 }
             }

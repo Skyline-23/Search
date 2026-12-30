@@ -468,7 +468,7 @@ struct ProxySettings: View {
             }
             if let validation = draft.validation { small(validation) }
             HStack(spacing: 10) {
-                Pill("Apply", filled: true) {
+                Button("Apply") {
                     do {
                         try proxy.save(draft, password: password)
                         message = draft.mode == .system ? "Proxy turned off." : "Proxy applied. Reload a page to fetch it through the proxy."
@@ -476,6 +476,7 @@ struct ProxySettings: View {
                         message = error.localizedDescription
                     }
                 }
+                .buttonStyle(PillStyle(filled: true))
                 .disabled(draft.validation != nil)
                 if let message { small(message) }
             }

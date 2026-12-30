@@ -882,7 +882,8 @@ struct LauncherKeyBox: View {
                     .lineLimit(1)
             }
             if prefs.launcherKey == nil, !listening {
-                Pill("Use \(LauncherKey.suggested.combo.display)") { prefs.launcherKey = .suggested }
+                Button("Use \(LauncherKey.suggested.combo.display)") { prefs.launcherKey = .suggested }
+                    .buttonStyle(PillStyle())
             }
             Button(action: listen) {
                 Text(label)
