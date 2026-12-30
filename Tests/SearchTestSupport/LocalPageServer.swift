@@ -1,11 +1,12 @@
 import Darwin
 import Foundation
+import os
 
 /// A loopback-only HTTP origin serving a fixed table of pages, for tests that
 /// need a page and its neighbours on a real http address. Anything not in
 /// the table is a 404 page, as a real site's would be.
-final class LocalPageServer {
-    struct Page {
+final class LocalPageServer: Sendable {
+    struct Page: Sendable {
         var status = "200 OK"
         var type: String
         var body: String
@@ -16,15 +17,20 @@ final class LocalPageServer {
         var realm = "Test sign-in"
         var headers: [String: String] = [:]
         var beforeHeaders: DispatchSemaphore?
+        /// Draw the response on reload but keep its connection open until stop.
+        var holdOnReload = false
     }
 
+    private let heldResponses = DispatchGroup()
     private let socket: Int32
     private let source: DispatchSourceRead
-    private let lock = NSLock()
-    private var asked: [String] = []
-    private var heads: [String: String] = [:]
-    private var sentBodies: [String: Int] = [:]
-    private var stopped = false
+    private struct State: Sendable {
+        var asked: [String] = []
+        var heads: [String: String] = [:]
+        var sentBodies: [String: Int] = [:]
+        var stopped = false
+    }
+    private let state = OSAllocatedUnfairLock(initialState: State())
     private let pages: [String: Page]
     let port: UInt16
 
@@ -68,6 +74,8 @@ final class LocalPageServer {
 
         source = DispatchSource.makeReadSource(fileDescriptor: server, queue: acceptQueue)
         source.setEventHandler { [weak self] in self?.acceptOne() }
+        source.setCancelHandler { Darwin.close(server) }
+        heldResponses.enter()
         source.resume()
     }
 
@@ -78,36 +86,30 @@ final class LocalPageServer {
     }
 
     func header(_ name: String, of path: String) -> String? {
-        lock.lock()
-        defer { lock.unlock() }
         let prefix = name.lowercased() + ":"
-        return heads[path]?.components(separatedBy: "\r\n").dropFirst().first {
+        return state.withLock { $0.heads[path] }?.components(separatedBy: "\r\n").dropFirst().first {
             $0.lowercased().hasPrefix(prefix)
         }.map { String($0.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces) }
     }
 
     /// Every path asked for, in order.
     var requests: [String] {
-        lock.lock()
-        defer { lock.unlock() }
-        return asked
+        state.withLock { $0.asked }
     }
 
     func bytesSent(_ path: String) -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return sentBodies[path] ?? 0
+        state.withLock { $0.sentBodies[path] ?? 0 }
     }
 
     func stop() {
-        lock.lock()
-        let first = !stopped
-        stopped = true
-        lock.unlock()
+        let first = state.withLock { state in
+            defer { state.stopped = true }
+            return !state.stopped
+        }
         guard first else { return }
-        source.cancel()
+        heldResponses.leave()
         shutdown(socket, SHUT_RDWR)
-        Darwin.close(socket)
+        source.cancel()
     }
 
     private func acceptOne() {
@@ -121,7 +123,10 @@ final class LocalPageServer {
         _ = withUnsafePointer(to: &timeout) {
             setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, $0, socklen_t(MemoryLayout<timeval>.size))
         }
-        clientsQueue.async { [weak self] in self?.serve(client) }
+        clientsQueue.async { [weak self] in
+            guard let self else { Darwin.close(client); return }
+            self.serve(client)
+        }
     }
 
     private func serve(_ client: Int32) {
@@ -137,10 +142,12 @@ final class LocalPageServer {
               let target = header.components(separatedBy: "\r\n").first?.split(separator: " ").dropFirst().first
         else { return }
         let path = URLComponents(string: "http://fixture\(target)")?.path ?? String(target)
-        lock.lock()
-        asked.append(path)
-        heads[path] = header
-        lock.unlock()
+        let reloaded = state.withLock { state in
+            let seen = state.heads[path] != nil
+            state.asked.append(path)
+            state.heads[path] = header
+            return seen
+        }
 
         let page = pages[path] ?? Page(status: "404 Not Found", type: "text/html",
                                        body: "<!doctype html><title>Not found</title><p>Nothing here</p>")
@@ -154,25 +161,25 @@ final class LocalPageServer {
             return
         }
         _ = page.beforeHeaders?.wait(timeout: .now() + 15)
+        let hold = reloaded && page.holdOnReload
         let body = page.bytes ?? Data(page.body.utf8)
         let head = "HTTP/1.1 \(page.status)\r\n"
             + "Content-Type: \(page.type)\r\n"
             + page.headers.map { "\($0.key): \($0.value)\r\n" }.joined()
-            + (page.withoutLength ? "" : "Content-Length: \(body.count)\r\n")
+            + (page.withoutLength || hold ? "" : "Content-Length: \(body.count)\r\n")
             + "Connection: close\r\n\r\n"
         guard send(client, Data(head.utf8)) else { return }
         if !page.slowly {
-            _ = send(client, body)
+            if send(client, body), hold { heldResponses.wait() }
             return
         }
         for start in stride(from: 0, to: body.count, by: 16 * 1024) {
             let end = min(start + 16 * 1024, body.count)
             guard send(client, body.subdata(in: start..<end)) else { return }
-            lock.lock()
-            sentBodies[path] = end
-            lock.unlock()
+            state.withLock { $0.sentBodies[path] = end }
             usleep(1000)
         }
+        if hold { heldResponses.wait() }
     }
 
     private func send(_ client: Int32, _ data: Data) -> Bool {
