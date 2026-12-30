@@ -38,17 +38,28 @@ public struct BookmarkIndex: Sendable {
         var best: [(site: Page, score: Int)] = []
         for (offset, site) in pages.enumerated() {
             if offset.isMultiple(of: 128), cancelled() { return ([], []) }
-            // No later typo can displace a list full of exact matches.
-            let exactOnly = best.count == limit && best.last?.score != 0
-            guard let found = Fuzzy.match(query, in: site.findable, exactOnly: exactOnly) else { continue }
-            let score = found == 0 ? 0
-                : site.address.hasPrefix(bare) ? 3
-                : site.title.hasPrefix(needle) || site.title.split(separator: " ").contains(where: { $0.hasPrefix(first) }) ? 2
-                : 1
+            // At equal rank a shorter URL wins, then the earlier page.
+            // A long result may need an exact match even when the last
+            // slot contains a typo. Avoid computing a distance in that case.
+            var required = 0
+            if best.count == limit, let last = best.last {
+                required = last.score + (site.length < last.site.length ? 0 : 1)
+                if required > 3 { continue }
+            }
+            guard let found = Fuzzy.match(query, in: site.findable, exactOnly: required > 0) else { continue }
+            let score: Int
+            if found == 0 {
+                score = 0
+            } else if site.address.hasPrefix(bare) {
+                score = 3
+            } else {
+                guard required <= 2 else { continue }
+                score = site.title.hasPrefix(needle) || site.title.split(separator: " ").contains(where: { $0.hasPrefix(first) }) ? 2 : 1
+            }
+            guard score >= required else { continue }
             let at = best.firstIndex {
                 score > $0.score || (score == $0.score && site.length < $0.site.length)
             } ?? best.endIndex
-            guard at < limit else { continue }
             best.insert((site, score), at: at)
             if best.count > limit { best.removeLast() }
         }
