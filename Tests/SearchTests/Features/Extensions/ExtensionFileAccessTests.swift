@@ -35,16 +35,18 @@ final class ExtensionFileAccessTests: XCTestCase {
         XCTAssertTrue(context.hasAccess(to: site), "a named site was not given")
         XCTAssertFalse(context.grantedPermissionMatchPatterns.keys.contains { Extensions.reachesFiles($0) })
 
-        // A file pattern granted some other way is still outweighed by the fence.
-        // Since macOS 27, WebKit refuses a granted file pattern on its own
-        // (#617): with nothing granted, there is nothing for the fence to
-        // outweigh, and this half has nothing left to prove.
-        context.setPermissionStatus(.grantedExplicitly, for: try WKWebExtension.MatchPattern(string: "file:///*"))
-        guard context.hasAccess(to: file) else {
-            throw XCTSkip("WebKit refuses a granted file pattern itself (#617): nothing for the fence to outweigh")
-        }
+        // On macOS 27 WebKit can record an explicit grant while refusing
+        // file access (#617). Check the grant itself so a missing fence
+        // cannot pass merely because WebKit already blocked the URL.
+        let pattern = try WKWebExtension.MatchPattern(string: "file:///*")
+        context.setPermissionStatus(.grantedExplicitly, for: pattern)
+        try XCTSkipUnless(context.hasAccess(to: file) || context.grantedPermissionMatchPatterns[pattern] != nil,
+                          "WebKit accepted neither the file grant nor access to the URL")
         Extensions.fence(context)
         XCTAssertFalse(context.hasAccess(to: file), "the fence let a file through")
+        XCTAssertFalse(context.grantedPermissionMatchPatterns.keys.contains(where: Extensions.reachesFiles))
+        XCTAssertNotNil(context.deniedPermissionMatchPatterns[pattern])
+        XCTAssertTrue(context.hasAccess(to: site), "the fence revoked a named website")
     }
 
     func testOnlyFilePatternsReachFiles() throws {
