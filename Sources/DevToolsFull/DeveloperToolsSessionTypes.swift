@@ -392,6 +392,21 @@ enum ShownHighlight: Equatable {
     case hidden
     case node(Int, DeveloperHighlight)
     case selector(String, DeveloperHighlight)
+
+    /// Build only the highlight still wanted after the pointer settles.
+    func request(detailed: Bool) -> (method: String, parameters: [String: Any])? {
+        switch self {
+        case .unknown:
+            return nil
+        case .hidden:
+            return ("DOM.hideHighlight", [:])
+        case .node(let id, let config):
+            return ("DOM.highlightNode", ["nodeId": id, "highlightConfig": config.protocolValue(detailed: detailed)])
+        case .selector(let selector, let config):
+            return ("DOM.highlightSelector", ["selectorString": selector,
+                                              "highlightConfig": config.protocolValue(detailed: detailed)])
+        }
+    }
 }
 
 /// The highlight DevTools draws over a node on the page. As in Chrome

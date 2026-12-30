@@ -1441,12 +1441,7 @@ final class DeveloperToolsSession: ObservableObject {
     /// A node drawn with a highlight of the caller's: one box of the box
     /// model alone, say, as Chrome's Layout and Styles box model hover.
     func highlightNode(_ id: Int, config: DeveloperHighlight) {
-        showHighlight(.node(id, config)) { session, target in
-            _ = try await session.command("DOM.highlightNode", [
-                "nodeId": id, "highlightConfig": config.protocolValue(detailed: session.elementSettings.detailedInspectTooltip),
-            ], targetID: target)
-            await session.showRulers(true, target: target)
-        }
+        showHighlight(.node(id, config))
     }
 
     /// Every node a selector matches, highlighted as Chrome DevTools does
@@ -1459,19 +1454,11 @@ final class DeveloperToolsSession: ObservableObject {
             hideHighlight()
             return
         }
-        showHighlight(.selector(selector, config)) { session, target in
-            _ = try await session.command("DOM.highlightSelector", [
-                "selectorString": selector, "highlightConfig": config.protocolValue(detailed: session.elementSettings.detailedInspectTooltip),
-            ], targetID: target)
-            await session.showRulers(true, target: target)
-        }
+        showHighlight(.selector(selector, config))
     }
 
     func hideHighlight() {
-        showHighlight(.hidden) { session, target in
-            _ = try await session.command("DOM.hideHighlight", targetID: target)
-            await session.showRulers(false, target: target)
-        }
+        showHighlight(.hidden)
     }
 
     /// Whether WebKit's page rulers are on: Settings › Preferences ›
@@ -1511,8 +1498,7 @@ final class DeveloperToolsSession: ObservableObject {
     /// tree's rows sends only where the pointer stops, a hide between two
     /// rows is cancelled by the next row's highlight, and the highlight
     /// already on the page is not sent again.
-    private func showHighlight(_ wanted: ShownHighlight,
-                               _ send: @escaping @MainActor (DeveloperToolsSession, String?) async throws -> Void) {
+    private func showHighlight(_ wanted: ShownHighlight) {
         highlight?.cancel()
         highlight = nil
         guard ready, !picking, wanted != shownHighlight else { return }
@@ -1520,8 +1506,12 @@ final class DeveloperToolsSession: ObservableObject {
         highlight = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(55))
             guard let self, !Task.isCancelled, self.ready, !self.picking else { return }
+            guard let request = wanted.request(detailed: self.elementSettings.detailedInspectTooltip) else { return }
             let sends = self.highlightSends
-            try? await send(self, target)
+            do {
+                _ = try await self.command(request.method, request.parameters, targetID: target)
+                await self.showRulers(wanted != .hidden, target: target)
+            } catch { return }
             // Known only when no other highlight command (the Console's
             // hover, say) went out meanwhile and this one wasn't superseded.
             if !Task.isCancelled, self.highlightSends == sends + 1 { self.shownHighlight = wanted }
