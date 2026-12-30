@@ -135,7 +135,7 @@ extension Browser {
                     && (!result.nativeFallback || !spec.wholeWords || result.wholeWordsAvailable)
                 if showsIndicator, self.finding, !self.findBusy, self.prefs.findCenters,
                    let indicator = result.indicator {
-                    self.findSession.indicator.show(indicator, on: web)
+                    self.findSession.indicator.show(indicator, on: web, reducesMotion: self.prefs.motion.systemReducesMotion)
                 }
             }
             self.askFind()

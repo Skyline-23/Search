@@ -22,7 +22,7 @@ final class FindIndicator {
         input = nil
     }
 
-    func show(_ target: PageFind.Indicator, on web: WKWebView) {
+    func show(_ target: PageFind.Indicator, on web: WKWebView, reducesMotion: Bool) {
         dismiss()
         guard let window = web.window else { return }
         input = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .keyDown, .leftMouseDown, .magnify]) {
@@ -41,7 +41,6 @@ final class FindIndicator {
             return event
         }
 
-        let reducesMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         presentation = Task { [weak self, weak web, weak window] in
             defer { if !Task.isCancelled { self?.dismiss() } }
             // Give the last animation frame time to put the page in place.
