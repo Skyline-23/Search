@@ -50,6 +50,15 @@ final class FuzzyTests: XCTestCase {
         XCTAssertFalse(nearly("école", address + " xécloe"))
     }
 
+    func testAnAccentedInitialSurvivesASwapWithAnASCIILetter() {
+        XCTAssertTrue(nearly("école", "docs.test/guide ce\u{301}ole index"))
+        XCTAssertTrue(nearly("e\u{301}cole", "célon céole docs.test/footer"))
+        XCTAssertFalse(nearly("école", "docs.test/guide ecole"))
+        // The Kelvin sign has the same canonical spelling as K. Do not
+        // reject this ASCII candidate based on the first UTF-8 byte.
+        XCTAssertTrue(Fuzzy.nearly(Array("Kite".utf8), in: "example.test/Kitx"))
+    }
+
     func testASlipFindsTheWordItMeant() {
         XCTAssertTrue(nearly("githb", "GitHub"), "a letter left out")
         XCTAssertTrue(nearly("gihtub", "github.com"), "two letters swapped")

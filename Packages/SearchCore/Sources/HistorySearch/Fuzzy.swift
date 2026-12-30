@@ -13,12 +13,21 @@ public enum Fuzzy {
     public struct Word: Sendable {
         let bytes: [UInt8]
         let letters: [Character]?
+        let skipASCIIFields: Bool
 
         var allowsTypo: Bool { (letters?.count ?? bytes.count) >= 4 }
 
         public init(_ bytes: [UInt8]) {
             self.bytes = bytes
             letters = bytes.contains { $0 >= 0x80 } ? Array(String(decoding: bytes, as: UTF8.self)) : nil
+            // Even a transposition must include the first letter. A non-ASCII
+            // spelling can still equal an ASCII letter (e.g. K and K).
+            if let letters, letters.count >= 4, !letters[0].isASCII {
+                skipASCIIFields = !letters[1].isASCII
+                    || String(letters[0]).decomposedStringWithCanonicalMapping.utf8.contains { $0 >= 0x80 }
+            } else {
+                skipASCIIFields = false
+            }
         }
     }
 
@@ -80,11 +89,11 @@ public enum Fuzzy {
             return nearly(word.bytes, in: text, inWord: inWord)
         }
         guard letters.count >= 4 else { return false }
-        // Either of the first two letters can start the word. If both
-        // need non-ASCII text, skip whole ASCII fields (usually the URL).
-        // Keep the bordering spaces so combining marks stay attached.
+        // Skip whole ASCII fields (usually the URL) only when a match
+        // requires non-ASCII text. Keep the bordering spaces so combining
+        // marks stay attached.
         var range = text.indices
-        if !letters[0].isASCII, !letters[1].isASCII {
+        if word.skipASCIIFields {
             guard let first = text.firstIndex(where: { $0 >= 0x80 }),
                   let last = text.lastIndex(where: { $0 >= 0x80 }) else { return false }
             let start = text[..<first].lastIndex(of: 0x20) ?? 0
