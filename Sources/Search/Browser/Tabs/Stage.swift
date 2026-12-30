@@ -431,7 +431,7 @@ final class StageView: NSView {
     /// Chrome keep sending. Kept in the window, the page carries on as it
     /// did in front. Only pages on a call: any other tab still leaves the
     /// window, and is slowed and put to sleep as before.
-    private var calls: [ObjectIdentifier: CallWatch.Observation] = [:]
+    private var calls: [ObjectIdentifier: PageObservation<CallWatch>] = [:]
 
     /// Whether this page is using the camera, the microphone or the screen.
     /// Muted counts: a camera turned off from the call's own button is a
@@ -930,7 +930,7 @@ final class StageView: NSView {
         guard calls[key]?.watch.web !== view, let web = view as? WKWebView else { return }
         let captureWatch = CallWatch(web)
         let updates = captureWatch.changes.sink { [weak self] in self?.settle() }
-        calls[key] = CallWatch.Observation(watch: captureWatch, updates: updates)
+        calls[key] = PageObservation(watch: captureWatch, updates: updates)
     }
 
     /// A page come home from full screen, kept: unseen, and never the one
@@ -1018,13 +1018,6 @@ final class CallWatch: NSObject {
     private var watching: [String] = []
     private let events = PassthroughSubject<Void, Never>()
     var changes: AnyPublisher<Void, Never> { events.eraseToAnyPublisher() }
-
-    /// The owner drops its KVO registration and subscription together.
-    /// Neither keeps the page alive.
-    struct Observation {
-        let watch: CallWatch
-        let updates: AnyCancellable
-    }
 
     init(_ web: WKWebView) {
         self.web = web

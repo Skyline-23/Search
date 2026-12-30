@@ -1,3 +1,4 @@
+import Combine
 import WebKit
 
 /// Whether the page is making noise.
@@ -9,21 +10,17 @@ final class AudioWatch: NSObject {
     private static let key = "_isPlayingAudio"
 
     private weak var web: WKWebView?
-    private var tell: ((Bool) -> Void)?
+    private let events = PassthroughSubject<Bool, Never>()
+    var changes: AnyPublisher<Bool, Never> { events.eraseToAnyPublisher() }
 
-    func watch(_ web: WKWebView, _ tell: @escaping (Bool) -> Void) {
-        guard web.responds(to: NSSelectorFromString(AudioWatch.key)) else { return }
+    init?(_ web: WKWebView) {
+        guard web.responds(to: NSSelectorFromString(AudioWatch.key)) else { return nil }
         self.web = web
-        self.tell = tell
+        super.init()
         web.addObserver(self, forKeyPath: AudioWatch.key, options: [.new], context: nil)
     }
 
-    func stop() {
-        guard let web, tell != nil else { return }
-        web.removeObserver(self, forKeyPath: AudioWatch.key)
-        tell = nil
-        self.web = nil
-    }
+    deinit { web?.removeObserver(self, forKeyPath: AudioWatch.key) }
 
     override func observeValue(
         forKeyPath path: String?,
@@ -33,8 +30,8 @@ final class AudioWatch: NSObject {
     ) {
         guard path == AudioWatch.key else { return }
         let on = (change?[.newKey] as? Bool) ?? false
-        DispatchQueue.main.async { self.tell?(on) }
+        // A tab may already have replaced its web view by the next turn.
+        // Only the registration that observed the change can deliver it.
+        DispatchQueue.main.async { [weak self] in self?.events.send(on) }
     }
-
-    deinit { stop() }
 }

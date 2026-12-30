@@ -481,7 +481,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// not in use: what the tab's marks show (CaptureSign), kept current by
     /// `callWatch` with `onCall`.
     @Published private(set) var capture = Capture()
-    private var callWatch: CallWatch.Observation?
+    private var callWatch: PageObservation<CallWatch>?
 
     struct Capture: Equatable {
         var camera: WKMediaCaptureState = .none
@@ -748,7 +748,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     private let translateRelay = TranslateRelay()
     private lazy var passkeyRelay = PasskeyRelay(services.passkeys)
     private let hovered = HoveredLink()
-    private let ears = AudioWatch()
+    private var ears: PageObservation<AudioWatch>?
     /// Its hidden page's timers kept at full pace while it plays (fullPace).
     private(set) var pacing = false
 
@@ -1408,7 +1408,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
             if self.capture != held { self.capture = held }
             self.settleAwake()
         }
-        callWatch = CallWatch.Observation(watch: captureWatch, updates: updates)
+        callWatch = PageObservation(watch: captureWatch, updates: updates)
         if !shy { services.connections.notifications(web) }
 
         // Each name is cleared before being claimed — registering one twice is
@@ -1573,7 +1573,13 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         middles.tab = self
         dusk.tab = self
         translateRelay.tab = self
-        ears.watch(web) { [weak self] on in self?.heard(on) }
+        if let audio = AudioWatch(web) {
+            let updates = audio.changes.sink { [weak self, weak web] on in
+                guard let self, let web, self.built === web else { return }
+                self.heard(on)
+            }
+            ears = PageObservation(watch: audio, updates: updates)
+        }
         return web
     }
 
@@ -3004,7 +3010,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // put down mid-load spun on its row for good.
         if loading { loading = false }
         pacing = false
-        ears.stop()
+        ears = nil
         noisy = false
         quiet?.invalidate()
         quiet = nil
