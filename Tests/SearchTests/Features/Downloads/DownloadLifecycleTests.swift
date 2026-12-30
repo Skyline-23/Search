@@ -125,6 +125,7 @@ final class DownloadLifecycleTests: StoredPageTestCase {
 
         let originalID = entry.id
         let destination = try XCTUnwrap(entry.destination)
+        let previous = try XCTUnwrap(browser.fetches.going(try XCTUnwrap(entry.download), to: destination))
         browser.pauseDownload(entry)
         // The second request arrives while the first cancellation is pending.
         // It must not ask WebKit to stop twice.
@@ -139,6 +140,7 @@ final class DownloadLifecycleTests: StoredPageTestCase {
         browser.resumeDownload(entry)
         browser.resumeDownload(entry)
         try await waitUntil { entry.state == .downloading }
+        previous.cancel() // A late Finder action belongs to the old attempt.
         // The row, the ring and Finder's bar go on from what had come in,
         // not from nothing: the first measure after the resume already
         // counts the bytes on disk.
@@ -330,6 +332,25 @@ final class DownloadLifecycleTests: StoredPageTestCase {
         }
 
         XCTAssertNil(entry.store, "a forgotten store is still kept by its row")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+    }
+
+    func testFinderCancellationStopsOnlyThePublishedDownloadOnce() async throws {
+        let tab = try await openFixturePage()
+        let entry = try await startDownload("/cancel.bin", in: tab)
+        try await waitUntil { entry.completedBytes >= 64 * 1024 && entry.destination != nil }
+        let destination = try XCTUnwrap(entry.destination)
+        let download = try XCTUnwrap(entry.download)
+        let progress = try XCTUnwrap(browser.fetches.going(download, to: destination))
+        XCTAssertTrue(browser.fetches.going(download, to: destination) === progress)
+        await Task.detached {
+            progress.cancel()
+            progress.cancel()
+        }.value
+        try await waitUntil {
+            !browser.fetches.entries.contains { $0 === entry } && browser.transfers.active.isEmpty
+        }
+        XCTAssertNil(browser.fetches.going(download, to: destination))
         XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
     }
 

@@ -113,7 +113,7 @@ extension Browser: WKDownloadDelegate {
             completionHandler(nil)
             return
         }
-        fetches.going(download, to: file, cancel: finderCancellation(for: download))
+        fetches.going(download, to: file)
         // A retry is numbered afresh from the name asked for, or the one you
         // gave it: never from "report 2.pdf", whose own " 2" is not its name.
         if chosen == nil { fetches.entry(for: download)?.retryName = prefs.asksWhereToSave || askedInstead ? file.lastPathComponent : name }

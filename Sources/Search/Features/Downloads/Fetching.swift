@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import WebKit
 
@@ -491,7 +492,8 @@ final class Fetches: ObservableObject {
         let listed: Bool
         /// Whose button shows it: the profile of the window it was asked from.
         var profile: UUID { owner.profileID }
-        var watch: NSKeyValueObservation?
+        var watch: AnyCancellable?
+        var cancellation: AnyCancellable?
         var shown: Progress?
         var stopAction: FetchEntry.StopAction?
         var operationID = UUID()
@@ -575,9 +577,9 @@ final class Fetches: ObservableObject {
         gauge.leaving = nil
         gauge.done = false
         gauge.showing = true
-        item.watch = download.progress.observe(\.fractionCompleted) { [weak self] _, _ in
-            DispatchQueue.main.async { self?.measureSoon() }
-        }
+        item.watch = download.progress.publisher(for: \.fractionCompleted, options: [.new])
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.measureSoon() }
         measure()
         return true
     }
@@ -589,26 +591,37 @@ final class Fetches: ObservableObject {
 
     /// Where the file is going, known: its progress is put on it, for the
     /// Finder's bar under the file and the Dock's Downloads stack.
-    func going(_ download: WKDownload, to file: URL, cancel: @escaping @Sendable () -> Void) {
-        guard let item = running[ObjectIdentifier(download)] else { return }
+    @discardableResult
+    func going(_ download: WKDownload, to file: URL) -> Progress? {
+        guard let item = running[ObjectIdentifier(download)] else { return nil }
         if let shown = item.shown, shown.fileURL == file {
             shown.completedUnitCount = download.progress.completedUnitCount
             item.entry?.record(download.progress)
-            return
+            return shown
         }
+        item.cancellation = nil
+        item.shown?.unpublish()
         item.entry?.reached(file)
         let shown = Progress(totalUnitCount: max(1, download.progress.totalUnitCount))
         shown.kind = .file
         shown.fileOperationKind = .downloading
         shown.fileURL = file
         shown.isCancellable = true
-        // Finder cancellation can complete without a WKDownload delegate
-        // failure callback, so its handler owns the same cleanup path.
-        shown.cancellationHandler = cancel
         shown.completedUnitCount = download.progress.completedUnitCount
-        shown.publish()
         item.shown = shown
+        // Finder may cancel on another thread. Keep exactly one listener for
+        // this destination and let the original window finish the operation
+        // even when WebKit supplies no failure callback.
+        item.cancellation = shown.publisher(for: \.isCancelled, options: [.new])
+            .receive(on: DispatchQueue.main)
+            .first(where: { $0 })
+            .sink { [weak item, weak shown] _ in
+                guard let item, let shown, item.shown === shown else { return }
+                item.owner.finderCancelled(item.download)
+            }
+        shown.publish()
         item.entry?.record(download.progress)
+        return shown
     }
 
     func entry(for download: WKDownload) -> FetchEntry? {
@@ -812,7 +825,8 @@ final class Fetches: ObservableObject {
 
     private func take(_ download: WKDownload) -> Running? {
         guard let item = running.removeValue(forKey: ObjectIdentifier(download)) else { return nil }
-        item.watch?.invalidate()
+        item.watch = nil
+        item.cancellation = nil
         item.shown?.unpublish()
         item.entry?.download = nil
         return item

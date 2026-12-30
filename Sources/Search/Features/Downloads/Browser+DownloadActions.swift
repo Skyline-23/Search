@@ -101,7 +101,7 @@ extension Browser {
         // as the resumed WKDownload is attached; `going` coalesces a later
         // destination callback for the same URL.
         if entry != nil, let destination = entry?.destination {
-            fetches.going(download, to: destination, cancel: finderCancellation(for: download))
+            fetches.going(download, to: destination)
         }
     }
 
@@ -191,17 +191,8 @@ extension Browser {
         }
     }
 
-    private func finderCancelled(_ download: WKDownload) {
+    func finderCancelled(_ download: WKDownload) {
         guard let operation = fetches.beginFinderStop(download) else { return }
         stopDownload(operation)
-    }
-
-    func finderCancellation(for download: WKDownload) -> @Sendable () -> Void {
-        { [weak self, weak download] in
-            DispatchQueue.main.async {
-                guard let self, let download else { return }
-                self.finderCancelled(download)
-            }
-        }
     }
 }
