@@ -565,7 +565,7 @@ private final class DuskHarness: NSObject, NSApplicationDelegate, WKScriptMessag
         configuration.websiteDataStore = .nonPersistent()
         // A stylesheet from another origin, as a CDN's is: its rules can't be
         // read from the page, and it is never asked for again.
-        let schemes = OtherOrigin()
+        let schemes = OtherOrigin(page: fixture.html)
         configuration.setURLSchemeHandler(schemes, forURLScheme: "test-other")
         configuration.setURLSchemeHandler(schemes, forURLScheme: "test-page")
         // Only this one site's answers, as Dusk.config hands them over.
@@ -595,7 +595,6 @@ private final class DuskHarness: NSObject, NSApplicationDelegate, WKScriptMessag
         window.orderFrontRegardless()
         current = web
         if fixture.served, let page = URL(string: "test-page://\(fixture.name)/") {
-            OtherOrigin.page = fixture.html
             web.load(URLRequest(url: page))
         } else {
             web.loadHTMLString(fixture.html, baseURL: URL(string: "https://\(fixture.name).test/"))
@@ -677,11 +676,16 @@ private final class DuskHarness: NSObject, NSApplicationDelegate, WKScriptMessag
 /// another origin (test-other://), as a CDN's is to the page.
 private final class OtherOrigin: NSObject, WKURLSchemeHandler {
     static let css = ".cdn{background:#fff;color:#111;border:2px solid #ddd}.cdn-card{background:#f4f4f4}.cdn-page{background:#fff;color:#1d1e1c}.cdn-same{color:#1d1e1c}.cdn-pills>a{color:#000 !important;background:#fff !important}html.cdn-root{background:#fff;color:#222}"
-    static var page = ""
+    private let page: String
+
+    init(page: String) {
+        self.page = page
+    }
+
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url else { return }
         let css = url.scheme == "test-other"
-        let data = Data((css ? OtherOrigin.css : OtherOrigin.page).utf8)
+        let data = Data((css ? OtherOrigin.css : page).utf8)
         task.didReceive(URLResponse(url: url, mimeType: css ? "text/css" : "text/html", expectedContentLength: data.count, textEncodingName: "utf-8"))
         task.didReceive(data)
         task.didFinish()
