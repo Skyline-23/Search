@@ -66,6 +66,32 @@ final class FuzzyTests: XCTestCase {
         XCTAssertFalse(nearly("hello", "world wide web"))
     }
 
+    func testOneEditCanOnlyAffectTheFirstMismatchOrItsNeighbor() {
+        for length in 4...7 {
+            let query = String("abcdefg".prefix(length))
+            let letters = Array(query)
+            for index in 1..<length {
+                var missing = letters
+                missing.remove(at: index)
+                var extra = letters
+                extra.insert("x", at: index)
+                var wrong = letters
+                wrong[index] = "x"
+                var swapped = letters
+                swapped.swapAt(index - 1, index)
+                for candidate in [missing, extra, wrong, swapped] {
+                    XCTAssertTrue(nearly(query, "page/" + String(candidate)), "\(query) → \(candidate)")
+                }
+            }
+            XCTAssertTrue(nearly(query, query + "more"))
+            XCTAssertFalse(nearly(query, "x" + query))
+            XCTAssertFalse(nearly(query, String(query.dropLast(2)) + "xx"))
+        }
+        XCTAssertTrue(nearly("belle", "the/belge"))
+        XCTAssertTrue(nearly("bananaa", "fruit/banana"))
+        XCTAssertFalse(nearly("한글입력", "한글타자"))
+    }
+
     func testSlipsAtTheEdgesOfTheDistanceBand() {
         XCTAssertTrue(nearly("abcdefgh", "abefgh"), "two letters left out")
         XCTAssertTrue(nearly("abcdefgh", "a12bcdefgh"), "two extra letters")

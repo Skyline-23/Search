@@ -101,6 +101,28 @@ public enum Fuzzy {
         }
     }
 
+    /// At most one edit can change the first mismatch. Try dropping
+    /// either letter, replacing it or swapping adjacent letters. We match
+    /// a prefix, so the rest of the candidate word can always follow.
+    private static func withinOneEdit<Letter: Equatable>(_ typed: [Letter], _ word: UnsafeBufferPointer<Letter>) -> Bool {
+        var i = 0
+        while i < typed.count, i < word.count, typed[i] == word[i] { i += 1 }
+        // The caller already requires at least typed.count - 1 letters.
+        if i == typed.count || i == word.count { return true }
+
+        func matches(_ from: Int, _ start: Int) -> Bool {
+            guard word.count - start >= typed.count - from else { return false }
+            for offset in 0..<(typed.count - from) where typed[from + offset] != word[start + offset] {
+                return false
+            }
+            return true
+        }
+
+        if matches(i + 1, i + 1) || matches(i + 1, i) || matches(i, i + 1) { return true }
+        return i + 1 < typed.count && i + 1 < word.count
+            && typed[i] == word[i + 1] && typed[i + 1] == word[i] && matches(i + 2, i + 2)
+    }
+
     private static func nearly<Letter: Equatable>(_ typed: [Letter], in text: UnsafeBufferPointer<Letter>,
                                                    inWord: (Letter) -> Bool) -> Bool {
         let allowed = typed.count < 4 ? 0 : typed.count < 8 ? 1 : 2
@@ -125,6 +147,10 @@ public enum Fuzzy {
             guard word.count >= 2, word.count >= typed.count - allowed,
                   word[0] == typed[0] || (word[0] == typed[1] && word[1] == typed[0])
             else { continue }
+            if allowed == 1 {
+                if withinOneEdit(typed, word) { return true }
+                continue
+            }
             if row.isEmpty {
                 before = [Int](repeating: 0, count: width)
                 above = before
