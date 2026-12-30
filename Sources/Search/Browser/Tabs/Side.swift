@@ -2292,16 +2292,14 @@ struct SideBar: View {
             guard case .group(let group, _, _, _) = unit.kind else { return nil }
             return (group.id, unit.y + unit.height / 2)
         }
-        _ = provider.loadObject(ofClass: String.self) { [browser] text, _ in
-            DispatchQueue.main.async {
-                guard let id = text.flatMap(GroupHeadingShared.carried) else {
-                    _ = browser.take(providers)
-                    return
-                }
-                // Its place: after every other group whose middle is above the hand.
-                let index = middles.filter { $0.id != id && $0.y <= y }.count
-                withAnimation(uiMotion.settle) { browser.moveTabGroup(id, to: index) }
+        let result = provider.droppedText()
+        Task { @MainActor in
+            guard let id = await result.presentedValue.flatMap(GroupHeadingShared.carried) else {
+                _ = browser.take(providers)
+                return
             }
+            let index = middles.filter { $0.id != id && $0.y <= y }.count
+            withAnimation(uiMotion.settle) { browser.moveTabGroup(id, to: index) }
         }
         return true
     }

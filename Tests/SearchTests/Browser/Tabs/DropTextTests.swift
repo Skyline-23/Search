@@ -11,6 +11,21 @@ final class DropTextTests: WindowTestCase {
         super.setUp()
     }
 
+    func testReadsRemainIndependentWhenAwaitedInReverseOrder() async throws {
+        let address = try XCTUnwrap(URL(string: "https://example.test/path"))
+        let text = NSItemProvider(object: "hello" as NSString).droppedText()
+        let url = NSItemProvider(object: address as NSURL).droppedURL()
+        let receivedURL = await url.presentedValue
+        let receivedText = await text.presentedValue
+        XCTAssertEqual(receivedURL, address)
+        XCTAssertEqual(receivedText, "hello")
+    }
+
+    func testAnEmptyProviderCompletesWithoutAnItem() async {
+        let missing = await NSItemProvider().droppedText().presentedValue
+        XCTAssertNil(missing)
+    }
+
     func testWordsAreSearchedWithTheDefaultEngine() throws {
         let browser = testWindows.makeWindow(record: WindowRecord())
         defer { browser.closeAll() }

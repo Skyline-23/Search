@@ -546,6 +546,7 @@ struct BookmarkOutline: View {
     /// A closed folder held over opens after a moment, so a bookmark can go
     /// deep without being dropped on the way.
     @State private var spring: DispatchWorkItem?
+    @State private var releaseWatch: AnyCancellable?
 
     /// One line of the list as it shows: a bookmark or folder, with where
     /// it sits, or the "Empty" under an open folder holding nothing.
@@ -600,7 +601,7 @@ struct BookmarkOutline: View {
                         isFolder: false,
                         allowed: { true },
                         aim: { aim($0.map { _ in Aim(id: nil, zone: .after) }) },
-                        land: { _, providers in drop(providers) { bookmarks.move($0, into: nil) } }
+                        land: { _, providers in drop(providers, into: nil) }
                     ))
             }
         }
@@ -658,15 +659,12 @@ struct BookmarkOutline: View {
             allowed: { allows(node.id) },
             aim: { aim($0.map { Aim(id: node.id, zone: $0) }) },
             land: { zone, providers in
-                drop(providers) { id in
-                    switch zone {
-                    case .before: bookmarks.move(id, into: parent, at: index)
-                    // Below an open folder's row is above its first
-                    // child, so that is where it goes.
-                    case .after where isOpen: bookmarks.move(id, into: node.id, at: 0)
-                    case .after: bookmarks.move(id, into: parent, at: index + 1)
-                    case .into: bookmarks.move(id, into: node.id)
-                    }
+                switch zone {
+                case .before: return drop(providers, into: parent, at: index)
+                // Below an open folder's row is above its first child.
+                case .after where isOpen: return drop(providers, into: node.id, at: 0)
+                case .after: return drop(providers, into: parent, at: index + 1)
+                case .into: return drop(providers, into: node.id)
                 }
             }
         ))
@@ -687,7 +685,7 @@ struct BookmarkOutline: View {
                 isFolder: false,
                 allowed: { allows(node.id) },
                 aim: { aim($0.map { _ in Aim(id: node.id, zone: .after) }) },
-                land: { _, providers in drop(providers) { bookmarks.move($0, into: node.id) } }
+                land: { _, providers in drop(providers, into: node.id) }
             ))
     }
 
@@ -719,28 +717,25 @@ struct BookmarkOutline: View {
     /// it: looked at a few times a second, which a drag's own loop holds
     /// back until it is over.
     private func settleWhenLetGo() {
-        let aimed = $aimed, dragging = $dragging, spring = $spring
-        Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { timer in
-            guard NSEvent.pressedMouseButtons & 1 == 0 else { return }
-            timer.invalidate()
-            MainActor.assumeIsolated {
+        releaseWatch = Timer.publish(every: 0.2, on: .main, in: .default)
+            .autoconnect()
+            .first { _ in NSEvent.pressedMouseButtons & 1 == 0 }
+            .sink { [spring = $spring, aimed = $aimed, dragging = $dragging] _ in
                 spring.wrappedValue?.cancel()
                 spring.wrappedValue = nil
                 aimed.wrappedValue = nil
                 dragging.wrappedValue = nil
             }
-        }
     }
 
-    private func drop(_ providers: [NSItemProvider], then move: @escaping (Bookmark.ID) -> Void) -> Bool {
+    private func drop(_ providers: [NSItemProvider], into folder: Bookmark.ID?, at index: Int? = nil) -> Bool {
         aim(nil)
         guard let provider = providers.first(where: { $0.canLoadObject(ofClass: String.self) }) else { return false }
-        _ = provider.loadObject(ofClass: String.self) { text, _ in
-            guard let text, let id = UUID(uuidString: text) else { return }
-            DispatchQueue.main.async {
-                withAnimation(uiMotion.settle) { move(id) }
-                self.dragging = nil
-            }
+        let result = provider.droppedText()
+        Task { @MainActor in
+            guard let text = await result.presentedValue, let id = UUID(uuidString: text) else { return }
+            withAnimation(uiMotion.settle) { bookmarks.move(id, into: folder, at: index) }
+            dragging = nil
         }
         return true
     }

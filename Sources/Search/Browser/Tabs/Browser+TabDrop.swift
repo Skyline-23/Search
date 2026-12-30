@@ -72,20 +72,17 @@ extension Browser {
         for provider in providers {
             if provider.canLoadObject(ofClass: URL.self) {
                 took = true
-                _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                    // A string loads as a URL too: a group's heading let go
-                    // here opened "search-group:…" as a tab (see opens).
-                    guard let url, Self.opens(url) else { return }
-                    DispatchQueue.main.async { self.open(url, foreground: true) }
+                let result = provider.droppedURL()
+                Task { @MainActor in
+                    guard let url = await result.presentedValue, Self.opens(url) else { return }
+                    open(url, foreground: true)
                 }
             } else if provider.canLoadObject(ofClass: String.self) {
                 took = true
-                _ = provider.loadObject(ofClass: String.self) { text, _ in
-                    guard let text else { return }
-                    DispatchQueue.main.async {
-                        guard let url = self.dropped(text) else { return }
-                        self.open(url, foreground: true)
-                    }
+                let result = provider.droppedText()
+                Task { @MainActor in
+                    guard let text = await result.presentedValue, let url = dropped(text) else { return }
+                    open(url, foreground: true)
                 }
             }
         }

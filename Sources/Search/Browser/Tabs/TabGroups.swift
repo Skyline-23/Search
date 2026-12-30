@@ -271,14 +271,12 @@ struct GroupHeadingShared: ViewModifier {
             }
             .onDrop(of: [.text], isTargeted: $dropping) { providers in
                 guard let provider = providers.first(where: { $0.canLoadObject(ofClass: String.self) }) else { return false }
-                _ = provider.loadObject(ofClass: String.self) { value, _ in
-                    guard let value else { return }
-                    DispatchQueue.main.async {
-                        if let id = Self.carried(value),
-                           let index = browser.tabGroups.firstIndex(where: { $0.id == group.id }) {
-                            browser.moveTabGroup(id, to: index)
-                        }
-                    }
+                let result = provider.droppedText()
+                Task { @MainActor in
+                    guard let value = await result.presentedValue,
+                          let id = Self.carried(value),
+                          let index = browser.tabGroups.firstIndex(where: { $0.id == group.id }) else { return }
+                    browser.moveTabGroup(id, to: index)
                 }
                 return true
             }
