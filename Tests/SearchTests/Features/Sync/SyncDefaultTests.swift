@@ -1,10 +1,11 @@
+import TransientPreferences
 import XCTest
 @testable import Search
 
 /// Sync with iCloud and Handoff on for a new install, left as they were for
 /// one from before (SyncDefault.swift), and nothing started before the
-/// welcome is left. Each case in a settings suite of its own, removed
-/// afterwards; CloudKit never runs (ICloudSyncTests' stand-ins).
+/// welcome is left. Each case uses fresh preferences in memory
+/// and ICloudSyncTests' stand-ins for CloudKit.
 @MainActor
 final class SyncDefaultTests: XCTestCase {
     override class func setUp() {
@@ -12,20 +13,7 @@ final class SyncDefaultTests: XCTestCase {
         super.setUp()
     }
 
-    private var suite = ""
-    private var store: UserDefaults!
-
-    override func setUp() async throws {
-        try await super.setUp()
-        suite = "com.officecommun.search.test.sync-default-\(getpid())-\(UUID().uuidString)"
-        store = UserDefaults(suiteName: suite)
-    }
-
-    override func tearDown() async throws {
-        store.removePersistentDomain(forName: suite)
-        store = nil
-        try await super.tearDown()
-    }
+    private var store: UserDefaults = MemoryDefaults()
 
     private func sync(available: Bool = true, engine given: ICloudSyncTests.FakeEngine? = nil) -> ICloudSync {
         let engine = given ?? ICloudSyncTests.FakeEngine()
@@ -69,7 +57,7 @@ final class SyncDefaultTests: XCTestCase {
 
     func testAnInstallFromBeforeIsExistingByAnyTrace() {
         for trace in SyncDefault.traces {
-            store.removePersistentDomain(forName: suite)
+            store = MemoryDefaults()
             store.set(trace == "glyph" ? "letters" as Any : true as Any, forKey: trace)
             SyncDefault.settle(store, ranBefore: false)
             XCTAssertEqual(store.string(forKey: SyncDefault.key), SyncDefault.existing, trace)

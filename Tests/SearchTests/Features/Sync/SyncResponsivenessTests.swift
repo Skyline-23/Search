@@ -1,5 +1,6 @@
 import BookmarkFormat
 import Foundation
+import TransientPreferences
 import XCTest
 @testable import Search
 
@@ -45,9 +46,7 @@ final class SyncResponsivenessTests: XCTestCase {
     }
 
     private func run(_ mode: Mode, round: Int, tree: [Bookmark]) async throws -> [Sample] {
-        let suite = "sync-pulse-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         let mac = ICloudSyncTests.FakeMac()
         let engine = ICloudSyncTests.FakeEngine()
         let preparation: any BookmarkPreparing = mode == .injectedMain ? MainPreparation() : BookmarkWorker()

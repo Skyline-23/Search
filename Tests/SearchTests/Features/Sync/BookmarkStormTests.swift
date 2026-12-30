@@ -3,6 +3,7 @@ import SyncModels
 import BookmarkFormat
 import Foundation
 import XCTest
+import TransientPreferences
 @testable import Search
 
 /// Bookmarks between several devices through one stand-in for iCloud, in
@@ -182,17 +183,9 @@ final class BookmarkStormTests: XCTestCase {
         }
     }
 
-    private var suites: [String] = []
-    override func tearDown() async throws {
-        for suite in suites { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
-        try await super.tearDown()
-    }
-
     private func device(_ cloud: Cloud) async -> MacDevice {
         let device = MacDevice(cloud)
-        let suite = "storm-\(UUID().uuidString)"
-        suites.append(suite)
-        device.sync = ICloudSync(local: device.mac, defaults: UserDefaults(suiteName: suite)!, file: nil, available: true, mac: "fixture",
+        device.sync = ICloudSync(local: device.mac, defaults: MemoryDefaults(), file: nil, available: true, mac: "fixture",
                                 activity: device.activity, engines: MacDevice.Engines(device: device))
         device.sync.turnOn()
         for _ in 0..<200 where !device.sync.joined { await device.sync.join(); await Task.yield() }
@@ -388,9 +381,7 @@ final class BookmarkStormTests: XCTestCase {
             updated.mac.marks = old.roots
             updated.saves = old.saves
             updated.token = old.token
-            let suite = "storm-\(UUID().uuidString)"
-            suites.append(suite)
-            let defaults = UserDefaults(suiteName: suite)!
+            let defaults = MemoryDefaults()
             defaults.set(true, forKey: ICloudSync.onKey)
             updated.sync = ICloudSync(local: updated.mac, defaults: defaults, file: file, available: true, mac: "fixture",
                                     activity: updated.activity, engines: MacDevice.Engines(device: updated))

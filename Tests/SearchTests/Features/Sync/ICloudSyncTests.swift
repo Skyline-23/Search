@@ -5,6 +5,7 @@ import Foundation
 import XCTest
 import AppKit
 import CloudKit
+import TransientPreferences
 @testable import Search
 
 /// Sync with iCloud (ICloudSync.swift), against SYNC.md in Search-iOS: the
@@ -138,19 +139,7 @@ final class ICloudSyncTests: XCTestCase {
         }
     }
 
-    private var defaults: UserDefaults!
-    private var suite: String!
-
-    override func setUp() async throws {
-        try await super.setUp()
-        suite = "icloud-tests-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suite)
-    }
-
-    override func tearDown() async throws {
-        defaults.removePersistentDomain(forName: suite)
-        try await super.tearDown()
-    }
+    private let defaults: UserDefaults = MemoryDefaults()
 
     private func make(_ mac: FakeMac, _ engine: FakeEngine, available: Bool = true, defaults: UserDefaults? = nil) -> ICloudSync {
         let sync = ICloudSync(local: mac, defaults: defaults ?? self.defaults, file: nil, available: available, mac: "fixture",
@@ -524,9 +513,7 @@ final class ICloudSyncTests: XCTestCase {
 
         // The other Mac fetches it.
         let b = FakeMac(), cloudB = FakeEngine()
-        let otherSuite = "icloud-tests-\(UUID().uuidString)"
-        let otherDefaults = try XCTUnwrap(UserDefaults(suiteName: otherSuite))
-        defer { otherDefaults.removePersistentDomain(forName: otherSuite) }
+        let otherDefaults = MemoryDefaults()
         let syncB = make(b, cloudB, defaults: otherDefaults)
         syncB.turnOn()
         await syncB.join()
@@ -1063,9 +1050,7 @@ final class ICloudSyncTests: XCTestCase {
 
         // Another device that took the empty list gets ours back.
         let other = FakeMac(), otherEngine = FakeEngine()
-        let otherSuite = "icloud-tests-\(UUID().uuidString)"
-        let otherDefaults = try XCTUnwrap(UserDefaults(suiteName: otherSuite))
-        defer { otherDefaults.removePersistentDomain(forName: otherSuite) }
+        let otherDefaults = MemoryDefaults()
         let otherSync = make(other, otherEngine, defaults: otherDefaults)
         otherSync.turnOn()
         await otherSync.join()
@@ -1584,9 +1569,7 @@ final class ICloudSyncTests: XCTestCase {
 
     /// The second Mac joins from what the first sent.
     private func join(_ b: FakeMac, _ eb: FakeEngine, from sa: ICloudSync, _ ea: FakeEngine) async -> ICloudSync {
-        let other = "\(suite!)-b"
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: other) }
-        let sb = make(b, eb, defaults: UserDefaults(suiteName: other))
+        let sb = make(b, eb, defaults: MemoryDefaults())
         sb.turnOn()
         for key in Array(NSOrderedSet(array: ea.saved)) as! [String] {
             if let out = sa.outgoing(key) { eb.cloud.append((key, out.data, out.at)) }
@@ -1849,9 +1832,7 @@ final class ICloudSyncTests: XCTestCase {
         a.pinList[first] = [row("w", in: work), row("l", in: nil)]
         let sa = await joined(a, ea)
         // The other Mac's own settings.
-        let other = "\(suite!)-b"
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: other) }
-        let sb = make(b, eb, defaults: UserDefaults(suiteName: other))
+        let sb = make(b, eb, defaults: MemoryDefaults())
         sb.turnOn()
         for key in Array(NSOrderedSet(array: ea.saved)) as! [String] {
             if let out = sa.outgoing(key) { eb.cloud.append((key, out.data, out.at)) }
@@ -1961,9 +1942,7 @@ final class ICloudSyncTests: XCTestCase {
         for key in Array(NSOrderedSet(array: em.saved)) as! [String] {
             if let out = sm.outgoing(key) { eb.cloud.append((key, out.data, out.at)) }
         }
-        let other = "\(suite!)-book"
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: other) }
-        let sb = make(book, eb, defaults: UserDefaults(suiteName: other))
+        let sb = make(book, eb, defaults: MemoryDefaults())
         sb.turnOn()
         await sb.join()
         XCTAssertEqual(names(book), names(mini), "every folder came")
@@ -2421,7 +2400,7 @@ final class ICloudSyncTests: XCTestCase {
         sync.start()
         XCTAssertNotNil(sync.engine, "started")
         XCTAssertEqual(sync.summary(otherwise: "off"), "Checking iCloud…")
-        let fresh = make(FakeMac(), FakeEngine(), defaults: UserDefaults(suiteName: "bridge-\(UUID().uuidString)")!)
+        let fresh = make(FakeMac(), FakeEngine(), defaults: MemoryDefaults())
         fresh.turnOn()
         XCTAssertTrue(fresh.on)
         XCTAssertNotNil(fresh.engine)
@@ -2562,9 +2541,7 @@ final class ICloudSyncTests: XCTestCase {
         // The other Mac, new to iCloud.
         let other = FakeMac(), otherEngine = FakeEngine()
         otherEngine.cloud = cloud
-        let otherSuite = "icloud-tests-\(UUID().uuidString)"
-        let otherDefaults = try XCTUnwrap(UserDefaults(suiteName: otherSuite))
-        defer { otherDefaults.removePersistentDomain(forName: otherSuite) }
+        let otherDefaults = MemoryDefaults()
         let theirs = make(other, otherEngine, defaults: otherDefaults)
         theirs.turnOn()
         await theirs.join()
