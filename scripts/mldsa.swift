@@ -1,13 +1,13 @@
 // ML-DSA-65 for Search's update feed (idea 1722), on top of its Developer ID
 // signature, never instead of it. Needs macOS 26 (CryptoKit's ML-DSA).
 //
-//   swift scripts/mldsa.swift keygen <private key file>
+//   swift -swift-version 6 -strict-concurrency=complete scripts/mldsa.swift keygen <private key file>
 //       once: writes a new private key to that file (never the repo, never
 //       overwritten) and prints the public key for Updater.postQuantumKey
-//   swift scripts/mldsa.swift sign <appcast.json> <signature out> <public key>
+//   swift -swift-version 6 -strict-concurrency=complete scripts/mldsa.swift sign <appcast.json> <signature out> <public key>
 //       the private key on stdin (build.sh pipes it in); refuses a key that
 //       isn't the one whose public half is given, and checks what it signed
-//   swift scripts/mldsa.swift verify <appcast.json> <signature> <public key>
+//   swift -swift-version 6 -strict-concurrency=complete scripts/mldsa.swift verify <appcast.json> <signature> <public key>
 //       exit 0 only for a signature that holds up (publish.sh)
 import CryptoKit
 import Foundation

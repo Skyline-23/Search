@@ -230,7 +230,7 @@ fi
 ICONSET="build/AppIcon.iconset"
 ICONDOC="build/AppIcon.icon"
 rm -rf "$ICONSET" "$ICONDOC"
-SEARCH_DEV="$DEV" swift Icon/icon.swift "$ICONSET" "$ICONDOC" > /dev/null
+SEARCH_DEV="$DEV" swift -swift-version 6 -strict-concurrency=complete Icon/icon.swift "$ICONSET" "$ICONDOC" > /dev/null
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 rm -rf "$ICONSET"
 # macOS 26's Dark, Clear and Tinted Dock styles read the icon from an asset
@@ -481,7 +481,7 @@ if [ ! -x "$DMGBUILD" ]; then
   { python3 -m venv .build/dmgbuild && .build/dmgbuild/bin/pip install --quiet "dmgbuild==1.6.7"; } >/dev/null 2>&1 || true
 fi
 if [ -x "$DMGBUILD" ] \
-  && swift Installer/background.swift "$ART" >/dev/null \
+  && swift -swift-version 6 -strict-concurrency=complete Installer/background.swift "$ART" >/dev/null \
   && tiffutil -cathidpicheck "$ART/background.png" "$ART/background@2x.png" -out "$ART/background.tiff" >/dev/null 2>&1
 then
   "$DMGBUILD" -s Installer/dmg.py \
@@ -590,10 +590,10 @@ sign_postquantum() {
     [ -n "$PUBLIC" ] || { echo "asked to sign the feed with ML-DSA, but Updater.postQuantumKey is empty — paste the key scripts/mldsa-keygen printed" >&2; exit 1; }
     if [ -n "${SEARCH_MLDSA_KEY_FILE:-}" ]; then
       [ -r "$SEARCH_MLDSA_KEY_FILE" ] || { echo "SEARCH_MLDSA_KEY_FILE: can't read $SEARCH_MLDSA_KEY_FILE" >&2; exit 1; }
-      swift scripts/mldsa.swift sign "$1/appcast.json" "$1/appcast.json.mldsa65" "$PUBLIC" < "$SEARCH_MLDSA_KEY_FILE"
+      swift -swift-version 6 -strict-concurrency=complete scripts/mldsa.swift sign "$1/appcast.json" "$1/appcast.json.mldsa65" "$PUBLIC" < "$SEARCH_MLDSA_KEY_FILE"
     else
       security find-generic-password -s "$SEARCH_MLDSA_KEYCHAIN" -w \
-        | swift scripts/mldsa.swift sign "$1/appcast.json" "$1/appcast.json.mldsa65" "$PUBLIC"
+        | swift -swift-version 6 -strict-concurrency=complete scripts/mldsa.swift sign "$1/appcast.json" "$1/appcast.json.mldsa65" "$PUBLIC"
     fi
     [ -s "$1/appcast.json.mldsa65" ] || { echo "no ML-DSA signature came out — not packing the feed" >&2; exit 1; }
     echo "signed (ML-DSA-65): $1/appcast.json.mldsa65"

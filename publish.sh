@@ -57,8 +57,8 @@ if [ -e "$SIG" ] || [ -L "$SIG" ]; then
   # As the app takes it: a plain file, not a link, at most 16 KB.
   { [ -f "$SIG" ] && [ ! -L "$SIG" ] && [ "$(stat -f%z "$SIG")" -le 16384 ]; } \
     || { rm -rf "$CHECK"; echo "$FROM/appcast.json.zip: its ML-DSA signature isn't a small plain file — not publishing" >&2; exit 1; }
-  { [ -n "$PUBLIC" ] && swift scripts/mldsa.swift verify "$CHECK/appcast.json" "$CHECK/appcast.json.mldsa65" "$PUBLIC"; } \
-    || { [ -n "$BACKUP" ] && swift scripts/mldsa.swift verify "$CHECK/appcast.json" "$CHECK/appcast.json.mldsa65" "$BACKUP"; } \
+  { [ -n "$PUBLIC" ] && swift -swift-version 6 -strict-concurrency=complete scripts/mldsa.swift verify "$CHECK/appcast.json" "$CHECK/appcast.json.mldsa65" "$PUBLIC"; } \
+    || { [ -n "$BACKUP" ] && swift -swift-version 6 -strict-concurrency=complete scripts/mldsa.swift verify "$CHECK/appcast.json" "$CHECK/appcast.json.mldsa65" "$BACKUP"; } \
     || { rm -rf "$CHECK"; echo "$FROM/appcast.json.zip: ML-DSA signature not for either key in Updater.swift — not publishing" >&2; exit 1; }
 elif [ -n "$PUBLIC" ]; then
   [ "${SEARCH_MLDSA_UNSIGNED:-}" = 1 ] \
