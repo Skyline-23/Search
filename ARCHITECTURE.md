@@ -1,10 +1,10 @@
 # Keeping Search responsive with PureDI
 
 > [!IMPORTANT]
-> **In progress · downstream prototype for [#2917](https://github.com/driceroland/Search/issues/2917)**
-> [Why PureDI](#why-puredi) · [Target architecture](#target-architecture) · [Current implementation](#current-implementation) · [Remaining work](#remaining-work) · [Pilot measurements](#pilot-measurements)
+> **Downstream prototype for [#2917](https://github.com/driceroland/Search/issues/2917)**
+> [Why PureDI](#why-puredi) · [Target architecture](#target-architecture) · [Current implementation](#current-implementation) · [Validation](Benchmarks/2917/validation.md) · [Pilot measurements](#pilot-measurements)
 >
-> The target describes the proposed end state for this fork. Implementation and validation are ongoing. The performance tables cover the initial pilot.
+> The [validation report](Benchmarks/2917/validation.md) compares upstream with the Swift 6 implementation at `e1aa9c98`. The tables on this page describe the earlier pilot.
 
 ## Why PureDI
 
@@ -79,18 +79,27 @@ The app builds its dependencies in [App/Composition](Sources/Search/App/Composit
 
 [History panels](Sources/Search/Features/History/HistoryListWorker.swift) reuse an index until the store, revision or calendar changes. [Scheduled bookmark publication](Sources/Search/Features/Sync/BookmarkPublication.swift) prepares records on a worker and checks the engine, account state and inputs before writing. Cancellation can prevent a stale update even when computation finishes.
 
-## Remaining work
+### Service lifetimes and tests
 
-### Completion criteria
+[How the fork compares with upstream](Benchmarks/2917/validation.md) covers the Swift 6 build, test coverage, scheduling, Release timings and object lifetimes. The [pilot](#pilot-measurements) below is an earlier experiment.
 
-- **Feature boundaries.** Review [window inputs](Sources/Search/App/Composition/WindowDependencies.swift), [application wiring](Sources/Search/App/Composition/AppDependencies.swift) and direct `Shared.windows` calls and document any remaining app-wide access.
-- **Test isolation.** Run isolated fixtures in different orders and check for writes to production stores.
-- **Modular tests.** Use the [feature suites](Tests/README.md) to compare build, setup and execution times for affected targets and the full suite. Check for missing tests and order dependence.
-- **Responsiveness.** Check late replies after navigation and profile changes. Run the full app and package suites, report failures and skips, and repeat Release measurements at 118 and 418 tabs. Include main-loop delays, operation time, memory and the scroll and space-switch regressions.
+- [Application startup](Sources/Search/App/Links.swift) creates [LiveApplication](Sources/Search/App/Composition/LiveApplication.swift). The [window registry](Sources/Search/App/Windows.swift) retains that source and builds its services on demand. Opening a menu that needs sync does not require a web view. Windows share the services of their registry. Two applications can use the same profile ID with different stores.
+- [Window creation](Sources/Search/App/Composition/WindowDependencies.swift) selects a profile and constructs the window inputs. [Page configuration](Sources/Search/Web/PageConfiguration.swift) takes store, preference, connection, process and extension inputs. It reads the selected space and settings when WebKit needs a configuration.
+- [Tests](Tests/SearchTestSupport/TestApplication.swift) assemble their own services, data roots and notification channels. [Application isolation](Tests/SearchTests/App/IndependentApplicationTests.swift), [window ownership](Tests/SearchTests/App/WindowScopeTests.swift) and [sign-in](Tests/SearchTests/Features/Autofill/SignInServicesTests.swift) cover independent owners in a single process. Separate test processes also prevent an installed event monitor or loaded developer package from changing another product's environment.
+- [SearchCore](Packages/SearchCore/Package.swift) has 11 libraries. Its tests run without an application. The [app test products](Tests/README.md) still need the app code they exercise. A selected product avoids building the other test bundles. Views, platform integrations and browser coordination still share one Search module.
+
+### Limits of the separation
+
+`Browser` remains the observable window coordinator. A Swift extension can still reach the rest of its type. Look for a separate input, store or worker and its tests when reviewing a particular boundary. The main file went from 14,786 to 707 lines. That describes a change in organization. The [timings](Benchmarks/2917/validation.md) measure how long work occupied the main actor.
+
+The [application graph](Sources/Search/App/Composition/AppDependencies.swift) groups services for construction. For example, [page loading](Sources/Search/App/Composition/PageLoading.swift) receives the rule lists and sign-in prerequisite. [Window tools](Sources/Search/App/Composition/WindowTools.swift) and [file transfers](Sources/Search/App/Composition/TransferServices.swift) have their own inputs. [Test providers](Tests/SearchTestSupport/TestApplication.swift) supply the same contracts.
+
+Combine carries recurring updates. [OneShotSubscriptions](Sources/Search/App/Composition/OneShotSubscriptions.swift) manages completion and cancellation for individual requests. WebKit delegate methods, plug-in interfaces and some view actions still accept escaping closures. One diagnostic subscription can keep a closed window's model alive in test mode. The [lifetime checks](Benchmarks/2917/validation.md#window-lifetimes) cover that exception.
 
 ## Current directory layout
 
 ```text
+Sources/SearchLauncher/  executable entry point
 Sources/Search/
   App/Composition/       startup, window creation, service lifetimes
   Browser/               observable window state and browser actions
@@ -103,15 +112,16 @@ Sources/Search/
   Web/                   page construction and navigation delegates
     Interaction/         page menus, scrolling and smart zoom
   Features/              address, autofill, bookmarks, history, import, sync, …
+Tests/SearchTestSupport/ isolated fixtures shared by app test targets
 Tests/SearchTests/       app and feature behavior
 Packages/SearchCore/     independent Foundation targets and tests
 ```
 
-The executable still contains views, WebKit adapters, feature orchestration and platform integrations. SwiftPM enforces the boundaries between the app and the portable products. File layout within the executable follows a convention.
+SwiftPM enforces the boundaries between the [launcher](Sources/SearchLauncher/main.swift), the Search library, the developer tools and the portable libraries. Within Search, the directory layout follows a convention. [Composition checks](Tests/test_composition.py) cover access to the production graph, static service ownership and explicit concurrency opt-outs.
 
 ## A small package that both apps could use
 
-The Mac imports six products from the [local package](Packages/SearchCore/Package.swift). URLRules owns origin, address and domain rules. AutofillRules consumes account metadata. HistorySearch owns visit indexing, fuzzy matching and the visit ledger. SyncModels describes the portable portions of device tabs, settings and pins. BookmarkFormat contains the stored tree and the merge and record rules. MarkdownRendering converts article Markdown to HTML while preview policy stays with the caller. Each has an independent test target. The iPhone app can adopt one at a time, keeping WebKit, authentication and cloud account lifetimes in its own app.
+The Mac imports 11 products from the [local package](Packages/SearchCore/Package.swift). URLRules owns origin, address and domain rules. AutofillRules consumes account metadata. HistorySearch owns visit indexing, fuzzy matching and the visit ledger. SyncModels describes the portable portions of device tabs, settings and pins. BookmarkFormat contains the stored tree and the merge and record rules. MarkdownRendering converts article Markdown to HTML while preview policy stays with the caller. TabPolicy covers tab placement and suspension. WebFeeds parses feeds. WebGeometry handles snapping and scroll motion. ContentRules contains filtering and display rules. TranslationRules handles languages, queues and segments. Each has an independent test target. The iPhone app can adopt one at a time, keeping WebKit, authentication and cloud account lifetimes in its own app.
 
 [BookmarkFormat](Packages/SearchCore/Sources/BookmarkFormat/BookmarkFormat.swift) implements record names, part ordering, splitting and reassembly using Foundation. The Mac app imports this local SwiftPM product. Its [fixtures](Packages/SearchCore/Tests/BookmarkFormatTests/BookmarkFormatTests.swift) exercise exact bytes for small records, continued folders, unknown fields and invalid parts.
 
@@ -126,6 +136,8 @@ I compared the package with the [iPhone split and join functions at d5d62714](ht
 A local package lets the Mac app and its tests use the same rules today. If both projects adopt it, a versioned first-party package would let each app pin a supported release and update on its own schedule. Cross-version fixtures should run in both projects before replacing either implementation. This leaves the decisions in [#2756](https://github.com/driceroland/Search/pull/2756) and the work in [Search-iOS #48](https://github.com/driceroland/Search-iOS/pull/48) intact.
 
 ## Pilot measurements
+
+> These tables use `55546947`. See the [repeat measurements](Benchmarks/2917/validation.md) for results after the Swift 6 migration, including the two cases that looked slower here.
 
 The [initial pilot](https://github.com/Skyline-23/Search/tree/55546947) started from [92ae8dfb](https://github.com/driceroland/Search/commit/92ae8dfb). PureDI lets the tests vary the scheduling policy. Moving computation to a worker can free the main actor even when the operation takes longer overall.
 
@@ -191,19 +203,19 @@ In a separate six-second sample of the 418-tab branch process during History ope
 | 118 tabs | 69.00 → 60.50 | 60.75 → 52.75 | 112.90 → 109.75 | 12.50 → 18.20 | 8.30 → 8.30 | 450.60 → 465.50 |
 | 418 tabs | 71.65 → 64.20 | 66.45 → 66.20 | 161.25 → 167.55 | 26.40 → 25.35 | 11.85 → 8.30 | 599.90 → 603.95 |
 
-The smaller session’s scroll pass and the larger session’s space pass increased. Scroll CPU rose in both. These controls have too few independent launches to attribute the differences to this change. This branch makes no change to tab animation or scroll scheduling.
+The smaller session’s scroll pass and the larger session’s space pass increased. Scroll CPU rose in both. These controls have too few independent launches to attribute the differences to this change. The pilot kept the original tab animation and scroll scheduling.
 
 ## Pilot validation and limitations
 
-- Both revisions built as Release apps, packaged locally with ad hoc signatures. The compiler reported the same 105 source warnings in each build after normalizing the moved paths. This prototype leaves existing concurrency warnings outside its scope.
-- The original branch ran 542 selected XCTest cases in a single process. 541 passed and the real Claude installation check skipped because its executable was unavailable. The full repository suite was not run.
+- Both revisions built as Release apps, packaged locally with ad hoc signatures. The compiler reported the same 105 source warnings in each build after normalizing the moved paths. The subsequent Swift 6 conversion addressed the concurrency diagnostics.
+- The original branch ran 542 selected XCTest cases in a single process. 541 passed and the real Claude installation check skipped because its executable was unavailable. That run covered a subset. The [full regression runs](Benchmarks/2917/validation.md#regression-coverage) include the split suites.
 - Earlier runs exposed fixture setup problems. The original window restoration test also failed on the base revision when other windows had loaded pins first. The new test supplies the space's pin definitions and checks the original pin, its identity and the ordinary tab. History click tests use a fresh profile, wait for the actual list and exercise the original clicks. File loading tests use the temporary test store. Two local download timeouts in a busy early run passed on repeat without a change to the downloader.
 - After adding the publication probe, 139 selected XCTest cases passed with both opt-in probes enabled. Both probes and 124 sync tests also passed in the optimized bundle.
 - Three standalone package tests passed. The package compiled for an arm64 iOS 17 simulator target. The Mac history URL regression script passed. No Search-iOS app build, live iCloud account, real credential prompt or device sync was exercised.
 
-## How to repeat this
+## How to repeat the pilot
 
-Use a clean checkout of each revision on the same Mac. The branch supplies the two probes. Save output outside the checkout. Keep other builds idle and alternate the order of the two apps.
+Use a clean checkout of each pilot revision on the same Mac. Use `55546947` for the pilot probes. For the current test products, follow the [test guide](Tests/README.md). Save output outside the checkout. Keep other builds idle and alternate the order of the two apps.
 
 ```sh
 swift test --package-path Packages/SearchCore -c release
@@ -227,4 +239,4 @@ python3 Tests/perf_responsiveness.py 400 --controls
 
 ## Follow-up experiments
 
-Keep the service boundary independently reviewable. Run the compatibility fixtures inside Search-iOS before making a shared package a release dependency. The unchanged case still spends about 64 ms on a worker. A future test could examine whether an unchanged local revision and identical remote parts allow skipping preparation safely. For UI work, profile the expensive main-loop passes in a visible window with Instruments, including rapid queries, profile switches and a real account syncing. The worker experiment alone cannot establish a frame rate or explain every hitch in Search.
+Keep the service boundary independently reviewable. Run the compatibility fixtures inside Search-iOS before making a shared package a release dependency. The unchanged case in the pilot still spent about 64 ms on a worker. A future test could examine whether an unchanged local revision and identical remote parts allow skipping preparation safely. For UI work, profile the expensive main-loop passes in a visible window with Instruments, including rapid queries, profile switches and a real account syncing. The worker experiment alone cannot establish a frame rate or explain every hitch in Search.

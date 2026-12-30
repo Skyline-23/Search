@@ -1,0 +1,4 @@
+mode,build,discovery,elapsed,total,planned,observed,passed,failed,skipped,missing,extra,duplicated,peak,uniqueProcesses
+serial,226.474,34.201,1845.508,2106.183,4446,4446,4415,0,31,0,0,0,1,74
+parallel-1,164.111,29.247,1247.098,1440.456,4446,4446,4414,1,31,0,0,0,3,74
+parallel-2,161.575,28.823,1244.431,1434.829,4446,4446,4415,0,31,0,0,0,3,74

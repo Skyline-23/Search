@@ -1,0 +1,3 @@
+build,revision,arch,opt,signature,jobs,version,binaryBytes,sourceWarnings,deprecated,wallSec,mainBinaryHash
+base,92ae8dfb771c00b4b7eb3764d0001888b1a53f38,arm64,-Osize,adhoc,5,1.0.31,21464864,105,26,330.81,afd156f215d282a66e0c7c4645fd20c84aed69d5d3a20027e0475288c625f392
+head,e1aa9c988c4e51b1560be5d32aae7351a1b01d66,arm64,-Osize,adhoc,5,1.0.31,23642496,29,29,297.69,0ef4b7d354e4374a05f5aecec064fea60c982cce2ba2107c94edc05aadb3dbb2

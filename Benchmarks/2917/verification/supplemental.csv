@@ -1,0 +1,32 @@
+test,full,supplement,condition,seconds
+SearchAddressTests.AddressTimingTests/testFieldTiming,skipped,passed,optimized test bundle and sampling enabled,1.272
+SearchAgentTests.AgentTrustTests/testTheRealClaudePassesIt,skipped,unavailable,Claude binary absent,
+SearchApplePasswordsTests.PairingTimingTests/testAvailabilityUntilHandshake,skipped,passed,optimized test bundle and sampling enabled,0.118
+SearchDocumentTests.ReaderTimingTests/testRenderingAnArticle,skipped,passed,optimized test bundle and sampling enabled,0.585
+SearchDownloadTests.DownloadLifecycleTests/testAFailedDownloadOnAnExFATVolumeResumes,skipped,passed,temporary exFAT disk image,3.674
+SearchExtensionTests.ExtensionFileAccessTests/testFilesAreNeverGrantedButSitesAre,skipped,unavailable,WebKit rejects the requested file permission first,
+SearchLibraryTests.HistoryTransferTimingTests/testTransferTiming,skipped,passed,optimized test bundle and sampling enabled,0.657
+SearchSyncTests.SyncResponsivenessTests/testPublicationGaps,skipped,passed,optimized test bundle and sampling enabled,12.504
+SearchTabTests.BackgroundTimingTests/testVisibility,skipped,passed,optimized test bundle and sampling enabled,0.297
+SearchTabTests.IconTimingTests/testDelivery,skipped,passed,optimized test bundle and sampling enabled,0.543
+SearchTabTests.MoveTimingTests/testMoveTiming,skipped,passed,optimized test bundle and sampling enabled,1.595
+SearchTabTests.PreparationTimingTests/testPreparingTabs,skipped,passed,optimized test bundle and sampling enabled,0.177
+SearchTabTests.RowTimingTests/testRowTiming,skipped,passed,optimized test bundle and sampling enabled,1.316
+SearchTabTests.TabTimingTests/testTabTiming,skipped,passed,optimized test bundle and sampling enabled,3.171
+SearchWindowTests.BenchDrainTimingTests/testSlowReader,skipped,passed,optimized test bundle and sampling enabled,2.53
+SearchWindowTests.PopoverSideTests/testAPopoverFromTheFirstButtonInTheCornerComesUp,skipped,passed,position test with transparent AppKit windows,0.152
+SearchWindowTests.ResponsivenessTests/testBackgroundWork,skipped,passed,optimized test bundle and sampling enabled,1.785
+SearchWindowTests.SpaceLayoutTimingTests/testColdSpaceListAndAllProfileRow,skipped,passed,optimized test bundle and sampling enabled,0.023
+SearchWindowTests.SpeedBenchTests/testArming,skipped,passed,speed benchmark output enabled,0.801
+SearchWindowTests.SpeedBenchTests/testBackSwipe,skipped,passed,speed benchmark output enabled,1.026
+SearchWindowTests.SpeedBenchTests/testBackgroundTitles,skipped,passed,speed benchmark output enabled,1.871
+SearchWindowTests.SpeedBenchTests/testColumnEdge,skipped,passed,speed benchmark output enabled,3.307
+SearchWindowTests.SpeedBenchTests/testFinding,skipped,passed,speed benchmark output enabled,1.451
+SearchWindowTests.SpeedBenchTests/testOpeningWithSpaces,skipped,passed,speed benchmark output enabled,0.847
+SearchWindowTests.SpeedBenchTests/testPicking,skipped,passed,speed benchmark output enabled,1.802
+SearchWindowTests.SpeedBenchTests/testRanking,skipped,passed,speed benchmark output enabled,1.333
+SearchWindowTests.SpeedBenchTests/testRowOrder,skipped,passed,speed benchmark output enabled,1.201
+SearchWindowTests.SpeedBenchTests/testSpaceSwipe,skipped,passed,speed benchmark output enabled,1.277
+SearchWindowTests.SpeedBenchTests/testTyping,skipped,passed,speed benchmark output enabled,1.991
+SearchWindowTests.SpeedBenchTests/testUnrelatedChange,skipped,passed,speed benchmark output enabled,1.875
+SearchWindowTests.SpeedBenchTests/testWriteBehindBackground,skipped,passed,speed benchmark output enabled,0.74
