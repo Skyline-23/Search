@@ -170,6 +170,43 @@ final class FolderPassTests: XCTestCase {
         }
     }
 
+    func testReplacingAScopeFollowsSubsequentChangesAtTheSamePathWithoutPolling() async throws {
+        let app = isolatedWindows()
+        let sync = app.synchronization.folder
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let folder = root.appendingPathComponent(Sync.inside + "/app", isDirectory: true)
+        let retired = root.appendingPathComponent("retired", isDirectory: true)
+        try files.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: root) }
+        sync.turnOn(root)
+        defer { if sync.folder != nil { sync.turnOff() } }
+        let initial = try XCTUnwrap(sync.pass())
+        await initial.value
+        XCTAssertNil(sync.problem)
+        let own = folder.appendingPathComponent(sync.device + ".json")
+        let peer = folder.appendingPathComponent("peer.json")
+        try files.moveItem(at: folder, to: retired)
+        try files.createDirectory(at: folder, withIntermediateDirectories: false)
+        // Preserve this Mac's file, so neither pass has to write it again.
+        // There are no polling ticks in the isolated environment.
+        try files.copyItem(at: retired.appendingPathComponent(own.lastPathComponent), to: own)
+        for name in ["First", "Renamed"] {
+            let remote = SyncFile(format: SyncMerge.format, device: "peer", name: name,
+                                  scope: "app", written: 1, items: [:])
+            try XCTUnwrap(SyncMerge.encode(remote)).write(to: peer, options: .atomic)
+            let end = ContinuousClock.now + .seconds(6)
+            while sync.others != [name], ContinuousClock.now < end {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            XCTAssertEqual(sync.others, [name])
+        }
+        sync.turnOff()
+        XCTAssertFalse(files.fileExists(atPath: own.path))
+        XCTAssertTrue(files.fileExists(atPath: peer.path))
+        XCTAssertTrue(files.fileExists(atPath: retired.appendingPathComponent(own.lastPathComponent).path))
+    }
+
     func testAnUnavailableDriveDoesNotBecomeAnEmptyReplica() async throws {
         let app = isolatedWindows()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

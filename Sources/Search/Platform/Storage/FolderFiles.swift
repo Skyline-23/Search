@@ -1,3 +1,4 @@
+import EventDelivery
 import FolderSync
 import Foundation
 
@@ -20,9 +21,10 @@ struct FolderFiles: Sendable {
     struct Read: Sendable {
         var records = FolderRecords()
         var names: [String] = []
+        var events: DirectoryEvents?
     }
 
-    func read() -> Result<Read, Failure> {
+    func read(observe: Bool) -> Result<Read, Failure> {
         let files = FileManager.default
         // A disconnected drive is never an empty profile. Do this check
         // on the same worker as the read, including for a mounted share.
@@ -37,6 +39,7 @@ struct FolderFiles: Sendable {
         } catch {
             return .failure(.unavailable)
         }
+        if observe { out.events = DirectoryEvents(at: folder) }
         out.records.state = (try? Data(contentsOf: stateURL)).flatMap { try? JSONDecoder().decode([String: SyncEntry].self, from: $0) }
         for url in (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
             let name = url.lastPathComponent

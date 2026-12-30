@@ -98,7 +98,7 @@ final class Sync: ObservableObject {
     private let worker: any FolderPreparing
     private var pending: AnyCancellable?
     private var repeatRequested = false
-    private var watchers: [String: DispatchSourceFileSystemObject] = [:]
+    private var watchers: [String: AnyCancellable] = [:]
     private var running = false
     /// Turned on, off or to another folder: a pass still under way when it
     /// changes writes nothing and changes nothing here.
@@ -182,8 +182,7 @@ final class Sync: ObservableObject {
         bag.removeAll()
         pending?.cancel()
         pending = nil
-        for watcher in watchers.values { watcher.cancel() }
-        watchers = [:]
+        watchers.removeAll()
     }
 
     /// Coalesce changes. A pass awaiting a worker must not swallow the
@@ -222,6 +221,8 @@ final class Sync: ObservableObject {
         running = true
         let started = generation
         let profiles = registry.directory.profiles.list.map(\.id)
+        let current = Set(profiles.map(Self.scope))
+        watchers = watchers.filter { $0.key == "app" || current.contains($0.key) }
         return Task { @MainActor [weak self] in
             guard let self else { return }
             defer {
@@ -278,19 +279,30 @@ final class Sync: ObservableObject {
     private func run(profile id: UUID?, in root: URL, started: Int) async -> [String]? {
         let scope = id.map(Self.scope) ?? "app"
         let files = FolderFiles(root: root, stateURL: stateFile(scope), scope: scope, device: device)
-        let read = await Task.detached(priority: .utility) { files.read() }.value
+        let observe = watchers[scope] == nil
+        let read = await Task.detached(priority: .utility) { files.read(observe: observe) }.value
         guard active(started, profile: id) else { return [] }
         let got: FolderFiles.Read
         switch read {
         case .success(let value): got = value
         case .failure(.detached):
+            watchers.removeAll()
             problem = "The folder isn\u{2019}t there"
             return nil
         case .failure(.unavailable):
+            watchers[scope] = nil
             problem = "Search can\u{2019}t write in that folder"
             return nil
         }
-        watch(files.folder, scope: scope)
+        if let events = got.events {
+            watchers[scope] = events.changes.sink { [weak self] change in
+                guard let self, generation == started else { return }
+                // A moved folder keeps its old descriptor. The next pass
+                // needs a new watch at the original path.
+                if change == .relocated { watchers[scope] = nil }
+                schedule()
+            }
+        }
         let local = snapshot(profile: id, records: got.records)
         let request = FolderPass(local: local, records: got.records, scope: scope, device: device,
                                  name: computer.name, now: Date().timeIntervalSince1970)
@@ -329,19 +341,6 @@ final class Sync: ObservableObject {
     }
 
     /// A file of another Mac arriving or changing: a pass soon.
-    private func watch(_ folder: URL, scope: String) {
-        guard watchers[scope] == nil else { return }
-        let descriptor = open(folder.path, O_EVTONLY)
-        guard descriptor >= 0 else { return }
-        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor, eventMask: [.write, .rename, .delete], queue: .main)
-        source.setEventHandler { [weak self] in
-            Task { @MainActor [weak self] in self?.schedule() }
-        }
-        source.setCancelHandler { close(descriptor) }
-        source.resume()
-        watchers[scope] = source
-    }
-
     // MARK: - status in Settings
 
     var summary: String {
