@@ -33,6 +33,18 @@ final class ExtensionFetchTests: XCTestCase {
 
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
+    func testNativeFetchExposesAllSessionDelegateEntryPoints() {
+        for selector in [
+            "URLSession:task:willPerformHTTPRedirection:newRequest:completionHandler:",
+            "URLSession:task:didReceiveChallenge:completionHandler:",
+            "URLSession:dataTask:didReceiveResponse:completionHandler:",
+            "URLSession:dataTask:didReceiveData:",
+            "URLSession:task:didCompleteWithError:"
+        ] {
+            XCTAssertTrue(ExtensionFetch.Exchange.instancesRespond(to: NSSelectorFromString(selector)), selector)
+        }
+    }
+
     func testEmbeddedXHRSchemesAndDowngrades() {
         let tls = URL(string: "https://api.example.test/account")!
         let local = URL(string: "http://127.0.0.1:8080/account")!

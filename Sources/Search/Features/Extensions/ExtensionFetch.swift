@@ -1,4 +1,5 @@
 import Combine
+import ExtensionRelay
 import Foundation
 import WebKit
 
@@ -577,6 +578,8 @@ final class ExtensionFetch {
         private let origin: String
         private var session: URLSession?
         private var task: URLSessionDataTask?
+        private nonisolated let body = ExtensionBody()
+        private var subscription: AnyCancellable?
         private var store: WKWebsiteDataStore?
         private var id: String?
         private var mode = "follow"
@@ -667,7 +670,7 @@ final class ExtensionFetch {
                 self.tell = tell
             }
             let unsigned = request
-            Task { @MainActor in
+            Task { @MainActor [self] in
                 var request = unsigned
                 await self.applyHeaderRules(to: &request)
                 await self.sign(&request)
@@ -686,7 +689,11 @@ final class ExtensionFetch {
                 configuration.timeoutIntervalForRequest = 24 * 3600
                 guard let owner = Extensions.owner(of: context) else { return self.fail() }
                 owner.proxy.stamp(configuration, for: owner.profile)
-                let session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
+                // The default private serial queue orders body callbacks.
+                // WebKit sees the response before .allow, then chunks in
+                // order and the terminal message on the same subscription.
+                self.subscription = self.body.parts.sink { [weak self] in self?.deliver($0) }
+                let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
                 self.session = session
                 let task = session.dataTask(with: request)
                 self.task = task
@@ -747,91 +754,95 @@ final class ExtensionFetch {
                                  "popup": popup])
         }
 
-        nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
-            let handler = completionHandler
-            Task { @MainActor in
-                if let store = self.store { await self.fetch.keep(response, in: store, for: self.context) }
-                // "manual" and "error" stop here: the redirect itself is the
-                // answer (an opaque one, as Chrome gives), or a failure.
-                guard self.mode == "follow" else {
-                    self.stopped = true
-                    if self.mode == "manual" {
-                        self.post(["head": ["opaqueRedirect": true, "url": response.url?.absoluteString ?? ""]])
-                        self.end(tellingPort: false)
-                    } else {
-                        self.fail()
-                    }
-                    return handler(nil)
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest) async -> URLRequest? {
+            if let store { await fetch.keep(response, in: store, for: context) }
+            guard !ended else { return nil }
+            // "manual" and "error" stop here: the redirect itself is the
+            // answer (an opaque one, as Chrome gives), or a failure.
+            guard mode == "follow" else {
+                stopped = true
+                if mode == "manual" {
+                    post(["head": ["opaqueRedirect": true, "url": response.url?.absoluteString ?? ""]])
+                    end(tellingPort: false)
+                } else {
+                    fail()
                 }
-                // Only on to an address the extension is granted too:
-                // anything else fails the fetch, nothing of it read.
-                guard let next = request.url, let context = self.context, self.permits(next, in: context),
-                      !self.xhr || ExtensionFetch.allowsEmbeddedXHR(next, from: response.url) else {
-                    self.fetch.note(["redirectRefused": request.url?.absoluteString ?? ""])
-                    self.stopped = true
-                    self.fail()
-                    return handler(nil)
-                }
-                var hop = ExtensionFetch.hop(request, from: response.url)
-                // CFNetwork removes Authorization even on a same-origin
-                // redirect. Restore only what we sent to that same origin.
-                if self.xhr && ExtensionFetch.sameOrigin(response.url, next) {
-                    hop.setValue(self.xhrAuthorization, forHTTPHeaderField: "Authorization")
-                }
-                await self.applyHeaderRules(to: &hop)
-                await self.sign(&hop)
-                guard !self.ended else { return handler(nil) }
-                guard self.permits(next, in: context) else { self.fail(); return handler(nil) }
-                if self.xhr { self.xhrAuthorization = hop.value(forHTTPHeaderField: "Authorization") }
-                self.tellSent(hop)
-                self.redirected = true
-                handler(hop)
+                return nil
             }
+            // Only on to an address the extension is granted too:
+            // anything else fails the fetch, nothing of it read.
+            guard let next = request.url, let context, permits(next, in: context),
+                  !xhr || ExtensionFetch.allowsEmbeddedXHR(next, from: response.url) else {
+                fetch.note(["redirectRefused": request.url?.absoluteString ?? ""])
+                stopped = true
+                fail()
+                return nil
+            }
+            var hop = ExtensionFetch.hop(request, from: response.url)
+            // CFNetwork removes Authorization even on a same-origin
+            // redirect. Restore only what we sent to that same origin.
+            if xhr && ExtensionFetch.sameOrigin(response.url, next) {
+                hop.setValue(xhrAuthorization, forHTTPHeaderField: "Authorization")
+            }
+            await applyHeaderRules(to: &hop)
+            await sign(&hop)
+            guard !ended else { return nil }
+            guard permits(next, in: context) else { fail(); return nil }
+            if xhr { xhrAuthorization = hop.value(forHTTPHeaderField: "Authorization") }
+            tellSent(hop)
+            redirected = true
+            return hop
         }
 
-        nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
-                                     completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
-            MainActor.assumeIsolated {
-                let method = challenge.protectionSpace.authenticationMethod
-                let browserCredential = method != NSURLAuthenticationMethodServerTrust
-                // Rejecting just this protection space can replay the
-                // request while the session tries another authentication
-                // method. Cancel instead; the caller supplied its only
-                // credentials explicitly.
-                completionHandler(self.xhr && browserCredential ? .cancelAuthenticationChallenge : .performDefaultHandling, nil)
-            }
+        func urlSession(_ session: URLSession, task: URLSessionTask,
+                        didReceive challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+            let method = challenge.protectionSpace.authenticationMethod
+            let browserCredential = method != NSURLAuthenticationMethodServerTrust
+            // Rejecting just this protection space can replay the
+            // request while the session tries another authentication
+            // method. Cancel instead; the caller supplied its only
+            // credentials explicitly.
+            return (xhr && browserCredential ? .cancelAuthenticationChallenge : .performDefaultHandling, nil)
         }
 
-        nonisolated func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
-                                    completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void) {
-            let handler = completionHandler
-            Task { @MainActor in
-                guard !self.stopped else { return handler(.cancel) }
-                guard let http = response as? HTTPURLResponse else { self.fail(); return handler(.cancel) }
-                if let store = self.store { await self.fetch.keep(http, in: store, for: self.context) }
-                self.fetch.note(["answered": http.url?.absoluteString ?? "", "status": http.statusCode])
-                var headers: [[String]] = []
-                for (k, v) in http.allHeaderFields {
-                    guard let k = k as? String, let v = v as? String else { continue }
-                    // Set-Cookie is the browser's; the body arrives decoded.
-                    if ["set-cookie", "set-cookie2", "content-encoding", "content-length"].contains(k.lowercased()) { continue }
-                    headers.append([k, v])
-                }
-                self.post(["head": ["status": http.statusCode, "statusText": HTTPURLResponse.localizedString(forStatusCode: http.statusCode),
-                                    "headers": headers, "url": http.url?.absoluteString ?? "", "redirected": self.redirected]])
-                handler(.allow)
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
+                        didReceive response: URLResponse) async -> URLSession.ResponseDisposition {
+            guard !ended, !stopped else { return .cancel }
+            guard let http = response as? HTTPURLResponse else { fail(); return .cancel }
+            if let store { await fetch.keep(http, in: store, for: context) }
+            guard !ended else { return .cancel }
+            fetch.note(["answered": http.url?.absoluteString ?? "", "status": http.statusCode])
+            var headers: [[String]] = []
+            for (k, v) in http.allHeaderFields {
+                guard let k = k as? String, let v = v as? String else { continue }
+                // Set-Cookie is the browser's; the body arrives decoded.
+                if ["set-cookie", "set-cookie2", "content-encoding", "content-length"].contains(k.lowercased()) { continue }
+                headers.append([k, v])
             }
+            post(["head": ["status": http.statusCode, "statusText": HTTPURLResponse.localizedString(forStatusCode: http.statusCode),
+                           "headers": headers, "url": http.url?.absoluteString ?? "", "redirected": redirected]])
+            return .allow
         }
 
         nonisolated func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-            MainActor.assumeIsolated { self.post(["chunk": data.base64EncodedString()]) }
+            body.receive(data)
         }
 
         nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-            MainActor.assumeIsolated {
-                guard !self.ended else { return }
-                if error == nil { self.post(["end": true]); self.end(tellingPort: false) } else { self.fail() }
+            body.finish(success: error == nil)
+        }
+
+        private func deliver(_ part: ExtensionBody.Part) {
+            guard !ended else { return }
+            switch part {
+            case .chunk(let encoded):
+                post(["chunk": encoded])
+            case .finished:
+                post(["end": true])
+                end(tellingPort: false)
+            case .failed:
+                fail()
             }
         }
 
@@ -853,6 +864,7 @@ final class ExtensionFetch {
         private func end(tellingPort: Bool) {
             guard !ended else { return }
             ended = true
+            subscription = nil
             task?.cancel()
             session?.invalidateAndCancel()
             session = nil
