@@ -4,7 +4,7 @@ import AppKit
 // hands back a URL or hands back nothing — and nothing is worth saying out
 // loud, because the alternative is a browser that silently does something else
 // with your keystrokes.
-enum Address {
+enum Address: Sendable {
     /// Schemes the window can show itself. Anything else typed with a scheme —
     /// mailto:, a custom app link — is somebody else's job and gets refused
     /// here rather than opening a blank tab.

@@ -1,4 +1,5 @@
 import AppKit
+import BookmarkFormat
 import SwiftUI
 
 // Site tiles on a new tab, as Chrome and Google have them: under the field,
