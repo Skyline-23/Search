@@ -3,14 +3,18 @@
 // come back intact (Translate.swift falls back to part-by-part otherwise).
 // Needs macOS 26 and both languages downloaded (System Settings › General ›
 // Language & Region › Translation Languages). Nothing goes to the network.
-//   swiftc -parse-as-library -O Prototype/translate-bench.swift -o /tmp/trbench
+//   swiftc -swift-version 6 -strict-concurrency=complete -parse-as-library -O Prototype/translate-bench.swift -o /tmp/trbench
 //   /tmp/trbench strings.json fr en
 // strings.json is a JSON array of strings; those holding marks are counted
 // for the marks, the rest for speed.
 import Foundation
 import Translation
 
-@main struct Bench { static func main() async throws {
+@main struct Bench {
+    static func main() async throws { try await run() }
+}
+
+@concurrent private func run() async throws {
     let args = CommandLine.arguments
     guard args.count == 4 else { print("usage: trbench strings.json SOURCE TARGET"); exit(2) }
     let strings = try JSONDecoder().decode([String].self, from: Data(contentsOf: URL(fileURLWithPath: args[1])))
@@ -48,4 +52,4 @@ import Translation
         print("marks intact, in order: \(intact) of \(marked)")
         for (a, b) in lost.prefix(8) { print("  lost:", a, "→", b) }
     }
-}}
+}
