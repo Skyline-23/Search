@@ -1488,13 +1488,9 @@ enum WhatsNew {
 /// New): that Search was updated, one line, and the email box, in plain
 /// view, for whoever hasn't left an email yet. Close, and a quiet way to
 /// Settings › What's New.
-struct WhatsNewCard: View {
+struct WhatsNewCard: OptInCard {
     let release: WhatsNew.Release
-    let close: () -> Void
-    /// Settings › What's New.
-    let settings: () -> Void
-    /// A link from the card (the privacy page), opened in a tab.
-    var open: (URL) -> Void = { NSWorkspace.shared.open($0) }
+    let actions = OptIn.Actions()
     /// For pictures: the email block's state, and whether it is offered
     /// whatever this Mac remembers.
     var optInStart: OptInForm.Phase = .idle
@@ -1518,7 +1514,7 @@ struct WhatsNewCard: View {
     private var showsOptIn: Bool { (optInForced ?? offering ?? OptIn.cardOffers(enrollment.store)) && (optInForced != nil || enrollment.online) }
 
     var body: some View {
-        Plate(Self.title, width: 420, close: close) {
+        Plate(Self.title, width: 420, close: { actions.send(.close) }) {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Self.lines, id: \.self) { line in
@@ -1529,19 +1525,19 @@ struct WhatsNewCard: View {
                     }
                 }
                 if showsOptIn {
-                    OptInBlock(enrollment: enrollment, source: .whatsNew, open: open, start: optInStart, startEmail: optInEmail)
+                    OptInBlock(enrollment: enrollment, source: .whatsNew, actions: actions, start: optInStart, startEmail: optInEmail)
                 }
             }
         } foot: {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
-                    Button("See what changed", action: settings)
+                    Button("See what changed") { actions.send(.settings) }
                         .buttonStyle(.plain)
                         .font(.system(size: 12))
                         .foregroundStyle(Palette.muted)
                         .accessibilityLabel("See what changed, in Settings")
                     Spacer()
-                    Pill("Close", filled: true, action: close)
+                    Pill("Close", filled: true) { actions.send(.close) }
                         .keyboardShortcut(.defaultAction)
                         .accessibilityLabel("Close")
                 }
@@ -1561,7 +1557,7 @@ struct WhatsNewCard: View {
                 .accessibilityAddTraits(.isButton)
             }
         }
-        .onExitCommand(perform: close)
+        .onExitCommand { actions.send(.close) }
         .onAppear {
             if offering == nil { offering = OptIn.cardOffers(enrollment.store) }
             // Seen once is enough: the next version's card leaves it out.

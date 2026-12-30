@@ -495,9 +495,11 @@ struct WelcomePanel: View {
     /// Light, and skippable like every page: Start browsing goes on
     /// without it (OptIn.swift).
     private var early: some View {
-        OptInWelcomePage(start: optInStart, startEmail: optInEmail, enrollment: browser.windows.enrollment) { url in
+        let page = OptInWelcomePage(start: optInStart, startEmail: optInEmail, enrollment: browser.windows.enrollment)
+        return page.onReceive(page.actions) { action in
+            guard action == .privacy else { return }
             finish()
-            _ = browser.open(url, foreground: true)
+            _ = browser.open(OptIn.privacy, foreground: true)
         }
     }
 

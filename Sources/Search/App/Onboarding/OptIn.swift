@@ -21,7 +21,16 @@ import SwiftUI
 // "asked for the iPhone beta". The address itself is never written to
 // disk; it lives in the field while the view does.
 
+/// One presentation, one event stream. The settings panel and welcome
+/// page handle the privacy request in their own window as well.
+protocol OptInCard: View {
+    var actions: OptIn.Actions { get }
+}
+
 enum OptIn {
+    enum Action { case close, settings, privacy }
+    typealias Actions = PassthroughSubject<Action, Never>
+
     /// Where the sign-up was pressed: the site keeps this word with the row.
     enum Source: String, CaseIterable {
         case whatsNew = "app-whats-new"
@@ -419,11 +428,11 @@ struct OptInForm: View {
 
 /// The quiet line under every form: how to stop, and the privacy page.
 struct OptInFinePrint: View {
-    var open: (URL) -> Void
+    let actions: OptIn.Actions
     var body: some View {
         HStack(spacing: 4) {
             Text("Unsubscribe anytime. Your email is used for nothing else.")
-            Button { open(OptIn.privacy) } label: {
+            Button { actions.send(.privacy) } label: {
                 Text("Privacy").underline()
             }
             .buttonStyle(.plain)
@@ -439,7 +448,7 @@ struct OptInFinePrint: View {
 struct OptInBlock: View {
     let enrollment: OptIn.Enrollment
     let source: OptIn.Source
-    var open: (URL) -> Void
+    let actions: OptIn.Actions
     var start: OptInForm.Phase = .idle
     var startEmail = ""
 
@@ -455,7 +464,7 @@ struct OptInBlock: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             OptInForm(source: source, enrollment: enrollment, start: start, email: startEmail)
-            OptInFinePrint(open: open)
+            OptInFinePrint(actions: actions)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -471,7 +480,7 @@ struct OptInWelcomePage: View {
     /// For pictures: drawn as online whatever the Mac is.
     var forceOnline = false
     @ObservedObject var enrollment: OptIn.Enrollment
-    var open: (URL) -> Void
+    let actions = OptIn.Actions()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
@@ -489,7 +498,7 @@ struct OptInWelcomePage: View {
                 VStack(alignment: .leading, spacing: 10) {
                     OptInForm(source: .welcome, enrollment: enrollment, start: start, email: startEmail)
                         .frame(maxWidth: 420, alignment: .leading)
-                    OptInFinePrint(open: open)
+                    OptInFinePrint(actions: actions)
                 }
             } else {
                 Text("You're offline. Settings › About has the same field for later.")
@@ -509,7 +518,7 @@ struct OptInSettingsField: View {
     let enrollment: OptIn.Enrollment
     @State private var another = false
     @State private var given = false
-    var open: (URL) -> Void = { NSWorkspace.shared.open($0) }
+    let actions = OptIn.Actions()
 
     var body: some View {
         let remembered = betaOnly ? OptIn.askedBeta(enrollment.store) : OptIn.joined(enrollment.store)
@@ -527,7 +536,7 @@ struct OptInSettingsField: View {
             } else {
                 OptInForm(source: .settings, betaOnly: betaOnly, button: betaOnly ? "Ask" : "Join",
                           offersBeta: false, enrollment: enrollment, compact: true, joined: $given)
-                if !betaOnly { OptInFinePrint(open: open) }
+                if !betaOnly { OptInFinePrint(actions: actions) }
             }
         }
     }

@@ -86,11 +86,24 @@ final class WhatsNewTests: XCTestCase {
     }
 
     /// Inspect the actual mounted control before any interaction.
+    func testNoticeActionsEndWithTheirPresentation() {
+        let app = isolatedWindows()
+        let first = WhatsNewCard(release: WhatsNew.releases[0], prefs: app.preferences, enrollment: app.enrollment)
+        let next = IPhoneAskCard(enrollment: app.enrollment)
+        var events: [OptIn.Action] = []
+        let token = first.actions.sink { events.append($0) }
+        next.actions.send(.close)
+        first.actions.send(.privacy)
+        token.cancel()
+        first.actions.send(.settings)
+        XCTAssertEqual(events, [.privacy])
+    }
+
     func testCardShowsTheEmailForm() throws {
         _ = NSApplication.shared
         let app = isolatedWindows()
         let host = NSHostingView(rootView: WhatsNewCard(
-            release: WhatsNew.releases[0], close: {}, settings: {}, optInForced: true,
+            release: WhatsNew.releases[0], optInForced: true,
             prefs: app.preferences, enrollment: app.enrollment
         ))
         host.frame = NSRect(origin: .zero, size: host.fittingSize)

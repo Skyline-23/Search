@@ -1434,24 +1434,11 @@ struct ContentView: View {
         // What's new, once after an update (see WhatsNew.swift). Every
         // version's notes are a tab.
         if browser.newsShowing, let release = WhatsNew.current {
-            sheet {
-                WhatsNewCard(release: release, close: { browser.newsShowing = false }, settings: {
-                    browser.newsShowing = false
-                    browser.show(InternalPage(.settings, SettingsPanel.Page.whatsNew.rawValue))
-                }, open: { url in
-                    browser.newsShowing = false
-                    _ = browser.open(url, foreground: true)
-                }, prefs: browser.prefs, enrollment: browser.windows.enrollment)
-            } close: { browser.newsShowing = false }
+            sheet(WhatsNewCard(release: release, prefs: browser.prefs, enrollment: browser.windows.enrollment),
+                  showing: $browser.newsShowing)
         }
-        // Help › Search for iPhone… (see IPhoneAsk.swift).
         if browser.iphoneAsking {
-            sheet {
-                IPhoneAskCard(enrollment: browser.windows.enrollment, close: { browser.iphoneAsking = false }, open: { url in
-                    browser.iphoneAsking = false
-                    _ = browser.open(url, foreground: true)
-                })
-            } close: { browser.iphoneAsking = false }
+            sheet(IPhoneAskCard(enrollment: browser.windows.enrollment), showing: $browser.iphoneAsking)
         }
         if browser.reviewing {
             // No dimming for this one: the whole point is to keep looking at
@@ -1838,10 +1825,7 @@ struct ContentView: View {
     /// The same dimmed ground and spring for every panel that floats over a
     /// page, so they read as one kind of thing.
     @ViewBuilder
-    private func sheet<Panel: View>(
-        @ViewBuilder _ panel: () -> Panel,
-        close: @escaping () -> Void
-    ) -> some View {
+    private func sheet<Panel: OptInCard>(_ panel: Panel, showing: Binding<Bool>) -> some View {
         ZStack {
             // The floor owns the cursor; see CursorGround.
             CursorGround()
@@ -1849,9 +1833,17 @@ struct ContentView: View {
                 .ignoresSafeArea()
             Color.black.opacity(0.10)
                 .ignoresSafeArea()
-                .onTapGesture(perform: close)
-            panel()
+                .onTapGesture { showing.wrappedValue = false }
+            panel
                 .transition(.scale(scale: 0.97).combined(with: .opacity))
+        }
+        .onReceive(panel.actions) { action in
+            showing.wrappedValue = false
+            switch action {
+            case .close: break
+            case .settings: browser.show(InternalPage(.settings, SettingsPanel.Page.whatsNew.rawValue))
+            case .privacy: _ = browser.open(OptIn.privacy, foreground: true)
+            }
         }
         .transition(.opacity)
     }

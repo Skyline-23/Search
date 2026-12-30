@@ -80,18 +80,18 @@ final class OptInTests: XCTestCase {
         let release = try XCTUnwrap(WhatsNew.releases.first)
         XCTAssertTrue(OptIn.cardOffers(card.preferences.store))
         XCTAssertTrue(OptIn.cardOffers(welcome.preferences.store))
-        await appear(WhatsNewCard(release: release, close: {}, settings: {},
+        await appear(WhatsNewCard(release: release,
                                   prefs: card.preferences, enrollment: card.enrollment))
         XCTAssertFalse(OptIn.cardOffers(card.preferences.store))
         XCTAssertTrue(OptIn.cardOffers(welcome.preferences.store))
-        await appear(OptInWelcomePage(enrollment: welcome.enrollment, open: { _ in }))
+        await appear(OptInWelcomePage(enrollment: welcome.enrollment))
         XCTAssertFalse(OptIn.cardOffers(welcome.preferences.store))
         XCTAssertTrue(OptIn.cardOffers(untouched.preferences.store))
 
         // Rendering the probe's forced states is never a real impression.
-        await appear(WhatsNewCard(release: release, close: {}, settings: {}, optInForced: true,
+        await appear(WhatsNewCard(release: release, optInForced: true,
                                   prefs: untouched.preferences, enrollment: untouched.enrollment))
-        await appear(OptInWelcomePage(forceOnline: true, enrollment: untouched.enrollment, open: { _ in }))
+        await appear(OptInWelcomePage(forceOnline: true, enrollment: untouched.enrollment))
         XCTAssertTrue(OptIn.cardOffers(untouched.preferences.store))
     }
 

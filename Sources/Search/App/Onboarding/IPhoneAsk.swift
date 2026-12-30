@@ -205,23 +205,22 @@ struct IPhoneAskNewTab: View {
 }
 
 /// Help › Search for iPhone…: the line, opened, on a small card.
-struct IPhoneAskCard: View {
+struct IPhoneAskCard: OptInCard {
     let enrollment: OptIn.Enrollment
-    let close: () -> Void
-    var open: (URL) -> Void = { NSWorkspace.shared.open($0) }
+    let actions = OptIn.Actions()
 
     var body: some View {
-        Plate(IPhoneAsk.cardTitle, width: 400, close: close) {
+        Plate(IPhoneAsk.cardTitle, width: 400, close: { actions.send(.close) }) {
             VStack(alignment: .leading, spacing: 10) {
                 IPhoneAskLine(spot: .help, enrollment: enrollment, opened: true)
-                OptInFinePrint(open: open)
+                OptInFinePrint(actions: actions)
             }
         } foot: {
             HStack {
                 Spacer()
                 Quick(IPhoneAsk.notNow, tint: Palette.muted) {
                     IPhoneAsk.dismiss(enrollment.store)
-                    close()
+                    actions.send(.close)
                 }
             }
         }

@@ -1163,7 +1163,7 @@ final class Bench {
                 let root: AnyView
                 switch spot {
                 case .about: root = AnyView(AboutView(enrollment: browser.windows.enrollment))
-                case .help: root = AnyView(IPhoneAskCard(enrollment: browser.windows.enrollment, close: {}).padding(40).background(Palette.ground))
+                case .help: root = AnyView(IPhoneAskCard(enrollment: browser.windows.enrollment).padding(40).background(Palette.ground))
                 case .newTab: root = AnyView(IPhoneAskLine(spot: .newTab, enrollment: browser.windows.enrollment, centred: true, opened: opened)
                     .frame(width: Metrics.fieldWidth).padding(30).background(Palette.ground))
                 }
@@ -1226,7 +1226,7 @@ final class Bench {
                 ? AnyView(AboutView(enrollment: browser.windows.enrollment))
                 : request["notes"] as? Bool == true
                 ? AnyView(ReleaseNotesPanel {}.padding(40).background(Palette.ground))
-                : AnyView(WhatsNewCard(release: release, close: {}, settings: {}, prefs: browser.prefs, enrollment: browser.windows.enrollment).padding(40).background(Palette.ground))
+                : AnyView(WhatsNewCard(release: release, prefs: browser.prefs, enrollment: browser.windows.enrollment).padding(40).background(Palette.ground))
             let host = NSHostingView(rootView: root)
             host.frame = NSRect(origin: .zero, size: host.fittingSize)
             let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
