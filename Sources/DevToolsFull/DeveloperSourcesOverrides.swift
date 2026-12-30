@@ -509,6 +509,7 @@ final class DeveloperLocalOverrides: ObservableObject {
 /// Sources ▸ Overrides: the folder, Enable Local Overrides, and the files
 /// in it, each with a checkbox.
 struct DeveloperOverridesNavigator: View {
+    @EnvironmentObject private var finder: InspectorFinder
     @EnvironmentObject private var clipboard: DeveloperClipboard
     @ObservedObject var session: DeveloperToolsSession
     @ObservedObject var overrides: DeveloperLocalOverrides
@@ -530,7 +531,7 @@ struct DeveloperOverridesNavigator: View {
                     .padding(.horizontal, DeveloperToolsStyle.gutter).frame(height: DeveloperToolsStyle.rowHeight)
                     .help(folder.path)
                     .contextMenu {
-                        Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder]) }
+                        Button("Reveal in Finder") { finder.reveal(folder) }
                         Button("Select another folder…") { overrides.chooseFolder() }
                     }
                 let shown = overrides.files.filter { filter.isEmpty || $0.path.localizedCaseInsensitiveContains(filter) }
@@ -593,7 +594,7 @@ struct DeveloperOverridesNavigator: View {
         .contextMenu {
             Button("Open") { openFile(file) }
             Button("Reveal in Finder") {
-                if let url = overrides.fileURL(file) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                if let url = overrides.fileURL(file) { finder.reveal(url) }
             }
             Button("Copy path") {
                 clipboard.copy(overrides.fileURL(file)?.path ?? file.path)
@@ -611,7 +612,7 @@ struct DeveloperOverridesNavigator: View {
         } else if let resource = resource(for: file) {
             session.openSource(resource)
         } else if let url = overrides.fileURL(file) {
-            NSWorkspace.shared.activateFileViewerSelecting([url])
+            finder.reveal(url)
         }
     }
 }

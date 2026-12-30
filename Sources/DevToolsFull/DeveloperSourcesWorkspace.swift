@@ -588,6 +588,7 @@ final class DeveloperWorkspace: ObservableObject {
 /// Sources ▸ Workspace: the folders mapped to the page's origin, and the
 /// page's files each one serves.
 struct DeveloperWorkspaceNavigator: View {
+    @EnvironmentObject private var finder: InspectorFinder
     @ObservedObject var session: DeveloperToolsSession
     @ObservedObject var workspace: DeveloperWorkspace
     let filter: String
@@ -724,7 +725,7 @@ struct DeveloperWorkspaceNavigator: View {
             .help(folder.path)
             .contextMenu {
                 Button("New file") { newFile(in: "", of: folder) }
-                Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder.url]) }
+                Button("Reveal in Finder") { finder.reveal(folder.url) }
                 Divider()
                 Button("Remove folder from workspace") { workspace.remove(folder) }
             }
@@ -793,7 +794,7 @@ struct DeveloperWorkspaceNavigator: View {
             Button("Rename…") { startRenaming(folder, row.path) }
             Button("Delete") { deleting = PendingDelete(folder: folder, path: row.path, isFolder: row.isFolder) }
             Divider()
-            Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+            Button("Reveal in Finder") { finder.reveal(file) }
         }
     }
 }

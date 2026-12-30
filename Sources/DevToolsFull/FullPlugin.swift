@@ -39,6 +39,7 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner, De
         defaults: host?.defaults ?? DevMemoryDefaults(), owner: self,
         clipboard: DeveloperClipboard(source: host as? SearchDevToolsPasteboard ?? LegacyPasteboard()))
 
+    private lazy var finder = InspectorFinder()
     private(set) var host: SearchDevToolsHost?
     private(set) var previewFolder: URL?
     /// Lighthouse, the Recorder and the device toolbar, each tab its own.
@@ -176,7 +177,9 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner, De
     public func dockView(webView: WKWebView) -> NSView? {
         guard let session = tools.session, session.web === webView else { return nil }
         let context = DeveloperToolsContext(session: session, tools: tools, shell: tools.shell)
-        let root = AnyView(DeveloperToolsRoot(session: session, tools: tools).id(ObjectIdentifier(session)))
+        let root = AnyView(DeveloperToolsRoot(session: session, tools: tools)
+            .environmentObject(finder)
+            .id(ObjectIdentifier(session)))
         if tools.dockPosition == .window {
             // Keep a host-owned extension view in only one view tree.
             removeDock()
