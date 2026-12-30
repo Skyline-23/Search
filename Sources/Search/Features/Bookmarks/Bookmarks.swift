@@ -38,7 +38,7 @@ final class Bookmarks {
     private let backups: Backups
     private var fileName: String { file.lastPathComponent }
     private let settings: UserDefaults
-    private let changes: NotificationCenter
+    private let changes: PassthroughSubject<Bookmarks, Never>
     private let prepare: any BookmarkMerging
     /// Its profile deleted: nothing more is written.
     private(set) var retired = false
@@ -49,7 +49,7 @@ final class Bookmarks {
     private var sideOpenKey: String { "bookmarks.sideOpen." + fileName }
 
     init(file: URL, writer: FileWriter, backups: Backups, settings: UserDefaults,
-         changes: NotificationCenter, prepare: any BookmarkMerging = BookmarkMergeWorker()) {
+         changes: PassthroughSubject<Bookmarks, Never>, prepare: any BookmarkMerging = BookmarkMergeWorker()) {
         self.file = file
         self.writer = writer
         self.backups = backups
@@ -497,11 +497,8 @@ final class Bookmarks {
     private func save() {
         guard !retired else { return }
         writer.writeJSON(roots, to: file)
-        changes.post(name: Bookmarks.saved, object: self)
+        changes.send(self)
     }
-
-    /// The list was saved: Sync takes it to the other Macs.
-    static let saved = Notification.Name("SearchBookmarksSaved")
 
     /// The list as another Mac left it (see Sync.swift).
     func adopt(_ nodes: [Bookmark]) {

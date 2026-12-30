@@ -117,9 +117,6 @@ enum Spaces {
         "Music", "Film", "Art", "Photos", "Home", "Reading",
         "Studies", "Shopping", "Travel", "Sport", "Nature", "Personal",
     ]
-
-    /// The list of spaces changed, in one window or another.
-    static let changed = Notification.Name("SearchSpacesChanged")
 }
 
 /// A space's row of tabs while another space is on screen.

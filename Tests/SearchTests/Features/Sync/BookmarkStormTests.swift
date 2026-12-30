@@ -104,7 +104,7 @@ final class BookmarkStormTests: XCTestCase {
 
     final class MacDevice: Device, ICloudEngine {
         let activity = ICloudActivity(notifications: NotificationCenter(),
-                                     preferences: Empty().eraseToAnyPublisher(),
+                                     edits: Empty().eraseToAnyPublisher(),
                                      ticks: Empty().eraseToAnyPublisher())
 
         // The simulated Mac owns its sync session even when switched off.

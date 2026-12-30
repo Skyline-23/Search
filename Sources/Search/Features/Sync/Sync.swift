@@ -257,13 +257,9 @@ final class Sync: ObservableObject {
     }
 
     private func begin() {
-        let poke: (Notification) -> Void = { [weak self] _ in self?.schedule() }
-        registry.directory.changes.sink { [weak self] _ in self?.schedule() }.store(in: &bag)
-        for name in [Pins.changed, Bookmarks.saved, NSApplication.didBecomeActiveNotification] {
-            let center = name == Pins.changed ? registry.pins.changes : notifications
-            center.publisher(for: name).sink(receiveValue: poke).store(in: &bag)
-        }
-        registry.preferences.objectWillChange.sink { [weak self] in self?.schedule() }.store(in: &bag)
+        registry.edits.sink { [weak self] in self?.schedule() }.store(in: &bag)
+        notifications.publisher(for: NSApplication.didBecomeActiveNotification)
+            .sink { [weak self] _ in self?.schedule() }.store(in: &bag)
         ticks.sink { [weak self] in self?.pass() }.store(in: &bag)
         schedule(after: 1)
     }

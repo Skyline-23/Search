@@ -23,7 +23,7 @@ enum LibraryOwner: Hashable {
 @MainActor
 protocol LibraryFiles {
     func openHistory(_ file: String, removedPages: PassthroughSubject<URL, Never>) -> History
-    func openBookmarks(_ file: String) -> Bookmarks
+    func openBookmarks(_ file: String, changes: PassthroughSubject<Bookmarks, Never>) -> Bookmarks
     func remove(_ file: String)
 }
 
@@ -31,6 +31,9 @@ protocol LibraryFiles {
 /// bookmarks. Removing a space must never retire the profile's files.
 @MainActor
 final class ProfileLibraries {
+    private let saves = PassthroughSubject<Bookmarks, Never>()
+    var bookmarkSaves: AnyPublisher<Bookmarks, Never> { saves.eraseToAnyPublisher() }
+
     private let removals = PassthroughSubject<URL, Never>()
     var removedPages: AnyPublisher<URL, Never> { removals.eraseToAnyPublisher() }
 
@@ -49,7 +52,7 @@ final class ProfileLibraries {
 
     func bookmarks(_ profile: UUID) -> Bookmarks {
         if let found = collections[profile] { return found }
-        let list = files.openBookmarks(LibraryOwner.bookmarks(profile))
+        let list = files.openBookmarks(LibraryOwner.bookmarks(profile), changes: saves)
         collections[profile] = list
         return list
     }

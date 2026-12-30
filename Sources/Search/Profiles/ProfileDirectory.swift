@@ -13,7 +13,6 @@ final class ProfileDirectory {
     private let deletion: any ProfileDeleting
     private let updates = PassthroughSubject<[Space], Never>()
     private var catalogue: AnyCancellable?
-    var changeForwarding: AnyCancellable?
 
     var changes: AnyPublisher<[Space], Never> { updates.eraseToAnyPublisher() }
     var current = Space.firstID

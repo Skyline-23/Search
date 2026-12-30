@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Search
 
@@ -7,6 +8,36 @@ final class SyncLibraryTests: XCTestCase {
     override class func setUp() {
         TestWorld.enter()
         super.setUp()
+    }
+
+    func testBothSyncEnginesHearOnlyEditsFromTheirOwnRegistry() {
+        let first = isolatedWindows()
+        let second = isolatedWindows()
+        let left = SyncLibrary(windows: first, preferences: first.preferences, directory: first.directory)
+        var folder = 0, cloud = 0, unrelated = 0
+        let local = left.edits.sink { folder += 1 }
+        let one = first.synchronization.activity.events.sink { if case .edit = $0 { cloud += 1 } }
+        let two = second.synchronization.activity.events.sink { if case .edit = $0 { unrelated += 1 } }
+        defer { local.cancel(); one.cancel(); two.cancel() }
+        first.directory.save([.first()], profile: Profile.personalID)
+        XCTAssertEqual(folder, 1)
+        let pin = PinDef(id: UUID(), letter: "A", home: "https://example.test", title: "A")
+        first.pins.adopt([Space.firstID: [pin]], in: [Space.firstID], shared: [], profile: Profile.personalID)
+        XCTAssertEqual(folder, 2)
+        let bookmarks = first.directory.libraries.bookmarks(Profile.personalID)
+        _ = bookmarks.add(address: "https://example.test/", title: "A")
+        XCTAssertEqual(folder, 3)
+        first.preferences.objectWillChange.send()
+        XCTAssertEqual(folder, 4)
+        XCTAssertEqual(cloud, folder)
+        XCTAssertEqual(unrelated, 0)
+        one.cancel()
+        second.directory.save([.first()], profile: Profile.personalID)
+        XCTAssertEqual(unrelated, 1)
+        first.directory.save([.first()], profile: Profile.personalID)
+        XCTAssertEqual(folder, 5)
+        XCTAssertEqual(cloud, 4)
+        XCTAssertEqual(unrelated, 1)
     }
 
     func testICloudAdoptsOnlyPersonalInsideItsOwnApplication() throws {

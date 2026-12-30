@@ -85,13 +85,12 @@ struct DiskLibraries: LibraryFiles {
     let backups: Backups
     let writer: FileWriter
     let settings: UserDefaults
-    let changes: NotificationCenter
 
     func openHistory(_ file: String, removedPages: PassthroughSubject<URL, Never>) -> History {
         History(file: backups.root.appendingPathComponent(file), writer: writer, reader: HistoryFile(),
                 removedPages: removedPages)
     }
-    func openBookmarks(_ file: String) -> Bookmarks {
+    func openBookmarks(_ file: String, changes: PassthroughSubject<Bookmarks, Never>) -> Bookmarks {
         Bookmarks(file: backups.root.appendingPathComponent(file), writer: writer, backups: backups,
                   settings: settings, changes: changes)
     }
@@ -103,16 +102,11 @@ extension ProfileDirectory {
     static func production(settings: UserDefaults, backups: Backups, writer: FileWriter,
                            deletion: any ProfileDeleting, proxy: BrowserProxy) -> ProfileDirectory {
         let files = ProfileFiles(folder: backups.root, backups: backups)
-        let libraries = DiskLibraries(backups: backups, writer: writer, settings: settings, changes: .default)
-        let directory = ProfileDirectory(websites: WebsiteStores(data: WebKitData(settings: settings, proxy: proxy)),
-                                         libraries: ProfileLibraries(files: libraries),
-                                         storage: DiskProfiles(files: files, settings: settings),
-                                         deletion: deletion)
-        // Only the running application's sync adapters use process notifications.
-        directory.changeForwarding = directory.changes.sink { spaces in
-            NotificationCenter.default.post(name: Spaces.changed, object: spaces)
-        }
-        return directory
+        let libraries = DiskLibraries(backups: backups, writer: writer, settings: settings)
+        return ProfileDirectory(websites: WebsiteStores(data: WebKitData(settings: settings, proxy: proxy)),
+                                libraries: ProfileLibraries(files: libraries),
+                                storage: DiskProfiles(files: files, settings: settings),
+                                deletion: deletion)
     }
 
     func dependencies(for space: UUID) -> ProfileDependencies {

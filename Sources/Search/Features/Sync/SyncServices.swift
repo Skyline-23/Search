@@ -49,7 +49,7 @@ final class SyncServices: DeviceSuggestions {
 
     var activity: ICloudActivity {
         ICloudActivity(notifications: environment.notifications,
-                       preferences: library.preferences.objectWillChange.eraseToAnyPublisher(),
+                       edits: library.edits,
                        ticks: environment.ticks)
     }
 

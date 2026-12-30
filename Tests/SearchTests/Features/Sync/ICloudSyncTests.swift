@@ -34,7 +34,7 @@ final class ICloudSyncTests: XCTestCase {
         let edits = PassthroughSubject<Void, Never>()
         let ticks = PassthroughSubject<Void, Never>()
         var activity: ICloudActivity {
-            ICloudActivity(notifications: center, preferences: edits.eraseToAnyPublisher(),
+            ICloudActivity(notifications: center, edits: edits.eraseToAnyPublisher(),
                            ticks: ticks.eraseToAnyPublisher())
         }
 
@@ -2601,7 +2601,7 @@ final class ICloudSyncTests: XCTestCase {
     /// The import itself, through the real code: Zen's bookmarks taken
     /// into a Personal list post the saved notification, and what that
     /// leaves goes up as a record.
-    func testAnImportIntoPersonalPostsTheSavedNotificationAndGoesUp() async throws {
+    func testAnImportIntoPersonalPublishesTheSaveAndGoesUp() async throws {
         let library = isolatedLibrary()
         let store = library.bookmarks()
         defer { store.retire() }
@@ -2609,10 +2609,11 @@ final class ICloudSyncTests: XCTestCase {
         let sync = await joined(mac, engine)
         engine.saved = []
         var posted = 0
-        let token = library.changes.addObserver(forName: Bookmarks.saved, object: store, queue: nil) { _ in
-            MainActor.assumeIsolated { posted += 1; mac.marks = store.roots }
+        let token = library.changes.filter { $0 === store }.sink { saved in
+            posted += 1
+            mac.marks = saved.roots
         }
-        defer { library.changes.removeObserver(token) }
+        defer { token.cancel() }
 
         let zen = bigImport(6000)[0].children ?? []
         let imported = try await store.takeNoting(zen, from: "Zen")

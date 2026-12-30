@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// Shared by folder sync and the local iCloud adapter. A sync pass can
@@ -18,6 +19,17 @@ struct SyncLibrary {
         pins = windows.pins
         sessions = windows.sessions
         twins = windows.twins
+    }
+
+    /// Both sync engines observe the same registry. Subscribe to saves from
+    /// every profile, including a library opened after synchronization starts.
+    var edits: AnyPublisher<Void, Never> {
+        Publishers.Merge4(
+            directory.changes.map { _ in () },
+            directory.libraries.bookmarkSaves.map { _ in () },
+            pins.changes.publisher(for: Pins.changed).map { _ in () },
+            preferences.objectWillChange
+        ).eraseToAnyPublisher()
     }
 
     var all: [Browser] { windows?.all ?? [] }

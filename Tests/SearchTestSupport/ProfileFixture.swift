@@ -36,7 +36,7 @@ enum TestProfiles {
             let fixture = ProfileFixture([.first()], library: library)
             let files = ProfileFiles(folder: library.folder, backups: library.backups)
             let libraries = DiskLibraries(backups: library.backups, writer: library.writer,
-                                          settings: library.settings, changes: library.changes)
+                                          settings: library.settings)
             return ProfileDirectory(websites: WebsiteStores(data: fixture),
                                     libraries: ProfileLibraries(files: libraries),
                                     storage: DiskProfiles(files: files, settings: library.settings),
@@ -84,8 +84,8 @@ final class ProfileFixture: WebsiteDataAccess, LibraryFiles, ProfileStorage, Spa
         History(file: library.folder.appendingPathComponent(file), writer: library.writer,
                 reader: TestHistoryInput.bytes(nil), removedPages: removedPages)
     }
-    func openBookmarks(_ file: String) -> Bookmarks {
-        library.bookmarks(file)
+    func openBookmarks(_ file: String, changes: PassthroughSubject<Bookmarks, Never>) -> Bookmarks {
+        library.bookmarks(file, changes: changes)
     }
     func remove(_ file: String) { removed.append(file) }
 

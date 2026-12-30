@@ -99,7 +99,7 @@ final class LiveApplication: ApplicationSource {
         precondition(registry == nil)
         let rows = DiskSessionRows(backups: backups, writer: writer)
         let files = DiskPinFiles(folder: folder, writer: writer, sessions: rows, spaces: directory.spaceFiles)
-        let pins = PinLibrary(files: files, changes: .default)
+        let pins = PinLibrary(files: files, changes: NotificationCenter())
         let records = DiskWindowRecords(file: folder.appendingPathComponent("windows.json"), writer: writer)
         let performance = PerfLog(enabled: Store.testing && ProcessInfo.processInfo.environment["SEARCH_PERF"] != nil)
         let windows = Browsers(pins: pins, feeds: FeedSession(), records: records, sessions: rows,

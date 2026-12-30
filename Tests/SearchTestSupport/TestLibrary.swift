@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import XCTest
 @testable import Search
 
@@ -29,7 +30,7 @@ struct TestLibrary {
     let writer: FileWriter
     let backups: Backups
     let settings: UserDefaults
-    let changes = NotificationCenter()
+    let changes = PassthroughSubject<Bookmarks, Never>()
 
     init(in folder: URL, settings: UserDefaults) {
         let backups = Backups(root: folder)
@@ -38,9 +39,10 @@ struct TestLibrary {
         self.settings = settings
     }
 
-    func bookmarks(_ file: String = "bookmarks.json", prepare: any BookmarkMerging = BookmarkMergeWorker()) -> Bookmarks {
+    func bookmarks(_ file: String = "bookmarks.json", changes: PassthroughSubject<Bookmarks, Never>? = nil,
+                   prepare: any BookmarkMerging = BookmarkMergeWorker()) -> Bookmarks {
         Bookmarks(file: folder.appendingPathComponent(file), writer: writer, backups: backups, settings: settings,
-                  changes: changes, prepare: prepare)
+                  changes: changes ?? self.changes, prepare: prepare)
     }
 
     var historyFile: URL { folder.appendingPathComponent("history.json") }
