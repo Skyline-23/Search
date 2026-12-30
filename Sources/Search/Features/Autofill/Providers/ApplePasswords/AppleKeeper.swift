@@ -1,6 +1,7 @@
 import Combine
 import CryptoKit
 import Foundation
+import os
 import OSLog
 import Security
 
@@ -744,11 +745,10 @@ enum Signature {
 /// own but leaves it in Search's session, within reach of whatever is sent to
 /// that session as Search goes. It gets Search's environment, nothing on its
 /// standard input and outputs, and none of Search's open files.
-final class KeeperProcess: @unchecked Sendable {
+final class KeeperProcess: Sendable {
     let pid: pid_t
-    private let lock = NSLock()
-    private var gone = false
-    private var exit: DispatchSourceProcess?
+    private let gone = OSAllocatedUnfairLock(initialState: false)
+    private let exit: DispatchSourceProcess
 
     init(_ program: URL, _ arguments: [String]) throws {
         var actions: posix_spawn_file_actions_t?
@@ -780,12 +780,11 @@ final class KeeperProcess: @unchecked Sendable {
         }
         pid = child
         // Reaped as it ends, so none is left a zombie while Search runs on.
-        let source = DispatchSource.makeProcessSource(identifier: child, eventMask: .exit, queue: .global())
+        exit = DispatchSource.makeProcessSource(identifier: child, eventMask: .exit, queue: .global())
         // Told once, and a moment before the child can be collected: waited
         // for there, or it could stay uncollected.
-        source.setEventHandler { [self] in collect(0) }
-        lock.withLock { exit = source }
-        source.resume()
+        exit.setEventHandler { [self] in collect(0) }
+        exit.resume()
         // Gone before it was watched.
         _ = isRunning
     }
@@ -797,17 +796,16 @@ final class KeeperProcess: @unchecked Sendable {
     /// it has: its number may be another process's by then.
     @discardableResult
     private func collect(_ how: Int32) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !gone else { return true }
-        var status: Int32 = 0
-        var got: pid_t
-        repeat { got = waitpid(pid, &status, how) } while got < 0 && errno == EINTR
-        if got == 0 { return false }
-        gone = true
-        exit?.cancel()
-        exit = nil
-        return true
+        gone.withLock { collected in
+            guard !collected else { return true }
+            var status: Int32 = 0
+            var got: pid_t
+            repeat { got = waitpid(pid, &status, how) } while got < 0 && errno == EINTR
+            if got == 0 { return false }
+            collected = true
+            exit.cancel()
+            return true
+        }
     }
 }
 
