@@ -19,7 +19,7 @@ final class PinFolderColumnTests: WindowTestCase {
     override var testPins: PinLibrary {
         let files = DiskPinFiles(folder: testFolder, writer: writer, sessions: TestSessionRows(),
                                  spaces: ProfileFixture([.first()]))
-        return PinLibrary(files: files, changes: NotificationCenter())
+        return PinLibrary(files: files)
     }
 
     private var browsers: [Browser] = []

@@ -134,7 +134,7 @@ final class TestPinFiles: PinFiles {
 extension PinLibrary {
     /// Each registry owns its pins, folder order and delivery of changes.
     static var isolated: PinLibrary {
-        PinLibrary(files: TestPinFiles(), changes: NotificationCenter())
+        PinLibrary(files: TestPinFiles())
     }
 }
 

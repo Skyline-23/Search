@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// One application's pins and folder anchors. The two files are loaded
@@ -5,16 +6,27 @@ import Foundation
 @MainActor
 final class PinLibrary {
     private let files: any PinFiles
-    let changes: NotificationCenter
+    struct Change: Sendable {
+        enum Scope: Sendable { case space(UUID), shared(profile: UUID) }
+        let scope: Scope
+        let source: ObjectIdentifier?
+    }
+
+    private let edits = PassthroughSubject<Change, Never>()
+    var changes: AnyPublisher<Change, Never> { edits.eraseToAnyPublisher() }
+
     private var bySpace: [UUID: [PinDef]] = [:]
     private var sharedBy: [UUID: [PinDef]] = [:]
     private var loaded = false
     private var foldersBySpace: [UUID: [PinFolder]] = [:]
     private var foldersLoaded = false
 
-    init(files: any PinFiles, changes: NotificationCenter) {
+    init(files: any PinFiles) {
         self.files = files
-        self.changes = changes
+    }
+
+    private func publish(_ scope: Change.Scope, from browser: Browser? = nil) {
+        edits.send(Change(scope: scope, source: browser.map(ObjectIdentifier.init)))
     }
 
     func defs(_ space: UUID) -> [PinDef] {
@@ -58,7 +70,7 @@ final class PinLibrary {
             }
         }
         save()
-        changes.post(name: Pins.changed, object: browser, userInfo: ["space": space])
+        publish(.space(space), from: browser)
     }
 
     /// The shared pins as they now are, passed to the other windows, which
@@ -70,7 +82,7 @@ final class PinLibrary {
         guard (sharedBy[profile] ?? []) != defs else { return false }
         sharedBy[profile] = defs.isEmpty ? nil : defs
         save()
-        changes.post(name: Pins.changed, object: browser, userInfo: ["shared": true, "profile": profile])
+        publish(.shared(profile: profile), from: browser)
         return true
     }
 
@@ -89,10 +101,10 @@ final class PinLibrary {
         guard !changed.isEmpty || sharedChanged else { return }
         save()
         for space in changed {
-            changes.post(name: Pins.changed, object: nil, userInfo: ["space": space])
+            publish(.space(space))
         }
         if sharedChanged {
-            changes.post(name: Pins.changed, object: nil, userInfo: ["shared": true, "profile": profile])
+            publish(.shared(profile: profile))
         }
     }
 
@@ -143,7 +155,7 @@ final class PinLibrary {
         } else if !always {
             return
         }
-        changes.post(name: Pins.changed, object: browser, userInfo: ["space": space])
+        publish(.space(space), from: browser)
     }
 
     /// A space deleted: its folders go with it.

@@ -27,7 +27,7 @@ struct SyncLibrary {
         Publishers.Merge4(
             directory.changes.map { _ in () },
             directory.libraries.bookmarkSaves.map { _ in () },
-            pins.changes.publisher(for: Pins.changed).map { _ in () },
+            pins.changes.map { _ in () },
             preferences.objectWillChange
         ).eraseToAnyPublisher()
     }

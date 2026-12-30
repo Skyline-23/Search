@@ -522,7 +522,7 @@ enum PinTree {
 }
 
 /// pin-folders.json: each space's folders, shared by every window as the
-/// pins are (see Pins.swift), and passed on with Pins.changed.
+/// pins are (see Pins.swift), and passed on with the pin library’s changes.
 @MainActor
 enum PinFolders {
     /// The folders a file holds, by space. One that isn't even an object at

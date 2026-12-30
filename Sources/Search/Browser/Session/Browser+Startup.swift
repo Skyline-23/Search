@@ -113,16 +113,14 @@ extension Browser {
             .store(in: &bag)
 
         // So are the pins.
-        windows.pins.changes.publisher(for: Pins.changed)
-            .sink { [weak self] note in
-                guard let self, !isPopup, (note.object as? Browser) !== self else { return }
-                if note.userInfo?["shared"] as? Bool == true {
-                    // Another profile's are nothing to this window.
-                    guard (note.userInfo?["profile"] as? UUID) == profileID else { return }
-                    return sharedPinsChanged()
+        windows.pins.changes
+            .sink { [weak self] change in
+                guard let self, !isPopup, change.source != ObjectIdentifier(self) else { return }
+                switch change.scope {
+                case .space(let space): pinsChanged(in: space)
+                case .shared(let profile) where profile == profileID: sharedPinsChanged()
+                case .shared: break
                 }
-                guard let space = note.userInfo?["space"] as? UUID else { return }
-                pinsChanged(in: space)
             }
             .store(in: &bag)
 

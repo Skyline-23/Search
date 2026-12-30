@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import XCTest
 @testable import Search
 
@@ -386,11 +387,10 @@ final class SharedPinSplitTests: XCTestCase {
         browser.parked.removeValue(forKey: other.id)?.tabs.forEach { $0.close() }
         let before = registry.pins.shared(browser.profileID)
         var heard = 0
-        let listening = registry.pins.changes.addObserver(forName: Pins.changed, object: nil, queue: nil) { note in
-            let shared = note.userInfo?["shared"] as? Bool == true
-            MainActor.assumeIsolated { if shared { heard += 1 } }
+        let listening = registry.pins.changes.sink { change in
+            if case .shared = change.scope { heard += 1 }
         }
-        defer { registry.pins.changes.removeObserver(listening) }
+        defer { listening.cancel() }
         browser.switchSpace(to: other.id)
         XCTAssertEqual(sharedSplit(browser.splits, in: browser.tabs)?.id, pair.id, "read from its file, the pins' split")
         browser.switchSpace(to: first)
@@ -572,11 +572,10 @@ final class SharedPinSplitTests: XCTestCase {
         let other = addSpace("Other", to: browser)
         let pins = registry.pins.shared(browser.profileID)
         var heard = 0
-        let listening = registry.pins.changes.addObserver(forName: Pins.changed, object: nil, queue: nil) { note in
-            let shared = note.userInfo?["shared"] as? Bool == true
-            MainActor.assumeIsolated { if shared { heard += 1 } }
+        let listening = registry.pins.changes.sink { change in
+            if case .shared = change.scope { heard += 1 }
         }
-        defer { registry.pins.changes.removeObserver(listening) }
+        defer { listening.cancel() }
         for _ in 0..<2 {
             browser.switchSpace(to: other.id)
             XCTAssertEqual(sharedSplit(browser.splits, in: browser.tabs)?.sizes, sized, "the other space has the same sizes")

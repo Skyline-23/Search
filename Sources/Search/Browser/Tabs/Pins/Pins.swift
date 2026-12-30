@@ -60,9 +60,6 @@ struct PairShape: Codable, Equatable {
 
 @MainActor
 enum Pins {
-    /// A space's pins changed in one window; the others follow.
-    static let changed = Notification.Name("SearchPinsChanged")
-
     /// Where pins.json keeps the shared pins, beside the spaces' ids.
     nonisolated static let sharedKey = "shared"
 

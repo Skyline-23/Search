@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Search
 
@@ -11,17 +12,18 @@ final class PinLibraryTests: XCTestCase {
         let first = PinLibrary.isolated, second = PinLibrary.isolated
         let space = UUID(), profile = UUID()
         let local = pin("Here"), shared = pin("Everywhere")
-        let updates = expectation(description: "One space and one shared change")
-        updates.expectedFulfillmentCount = 2
-        let observer = first.changes.addObserver(forName: Pins.changed, object: nil, queue: nil) { _ in updates.fulfill() }
-        let other = second.changes.addObserver(forName: Pins.changed, object: nil, queue: nil) { _ in
-            XCTFail("This update belongs to the first app")
-        }
-        defer { first.changes.removeObserver(observer); second.changes.removeObserver(other) }
+        var received: [PinLibrary.Change] = []
+        let observer = first.changes.sink { received.append($0) }
+        let other = second.changes.sink { _ in XCTFail("This update belongs to the first app") }
+        defer { observer.cancel(); other.cancel() }
 
         first.adopt([space: [local]], in: [space], shared: [shared], profile: profile)
         first.adopt([space: [local]], in: [space], shared: [shared], profile: profile)
-        wait(for: [updates], timeout: 0.2)
+        XCTAssertEqual(received.count, 2)
+        guard case .space(space)? = received.first?.scope, case .shared(profile)? = received.last?.scope else {
+            return XCTFail("Expected the changed space and its shared profile")
+        }
+        XCTAssertTrue(received.allSatisfy { $0.source == nil })
         XCTAssertEqual(first.defs(space), [local])
         XCTAssertEqual(first.shared(profile), [shared])
         XCTAssertTrue(second.defs(space).isEmpty)
@@ -37,14 +39,14 @@ final class PinLibraryTests: XCTestCase {
         let files = TestPinFiles()
         files.archive = try XCTUnwrap(Pins.archive(data))
         files.folders = [removed: [folder], kept: [folder]]
-        let store = PinLibrary(files: files, changes: NotificationCenter())
+        let store = PinLibrary(files: files)
         store.forget(removed)
         XCTAssertEqual(files.archive?.bySpace, [kept: [local]])
         XCTAssertEqual(files.folders, [kept: [folder]])
         XCTAssertEqual(files.archive?.shared[profile], [shared])
         store.forgetShared(of: profile)
         XCTAssertEqual(files.reads, 1)
-        let reopened = PinLibrary(files: files, changes: NotificationCenter())
+        let reopened = PinLibrary(files: files)
         XCTAssertEqual(reopened.defs(kept), [local])
         XCTAssertTrue(reopened.defs(removed).isEmpty)
         XCTAssertEqual(reopened.shared(Profile.personalID), [shared])
@@ -60,7 +62,7 @@ final class PinLibraryTests: XCTestCase {
         let files = TestPinFiles()
         files.archive = nil
         files.oldPins = [space: [existing]]
-        let store = PinLibrary(files: files, changes: NotificationCenter())
+        let store = PinLibrary(files: files)
         XCTAssertEqual(store.defs(space), [existing])
         XCTAssertEqual(store.defs(space), [existing])
         XCTAssertEqual(files.migrations, 1)
