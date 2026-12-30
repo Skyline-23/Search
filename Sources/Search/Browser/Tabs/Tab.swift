@@ -473,7 +473,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     @Published private(set) var inPictureInPicture = false
     /// Grace timer while `webkitSetPresentationMode('picture-in-picture')`
     /// settles asynchronously into WebKit's delegate callback.
-    private var pictureInPictureGrace: DispatchWorkItem?
+    private var pictureInPictureGrace: AnyCancellable?
     /// True while window occlusion detection was turned off by us (see
     /// settleAwake), so it is restored only when we changed it.
     private var pausedOcclusion = false
@@ -2896,7 +2896,6 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// in picture. Keeps the page alive in its stage and out of App Nap while
     /// PiP is up, and releases both the moment PiP closes.
     func setPictureInPicture(_ on: Bool) {
-        pictureInPictureGrace?.cancel()
         pictureInPictureGrace = nil
         if inPictureInPicture != on { inPictureInPicture = on }
         built?.inPictureInPicture = on
@@ -2933,18 +2932,15 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     func expectPictureInPicture() {
         guard !inPictureInPicture, let web = built else { return }
         web.inPictureInPicture = true
-        pictureInPictureGrace?.cancel()
-        let clear = DispatchWorkItem { [weak self, weak web] in
-            MainActor.assumeIsolated {
+        pictureInPictureGrace = Just(())
+            .delay(for: .seconds(2), scheduler: DispatchQueue.main)
+            .sink { [weak self, weak web] in
                 guard let self else { return }
                 self.pictureInPictureGrace = nil
                 guard !self.inPictureInPicture else { return }
                 web?.inPictureInPicture = false
                 (web?.superview as? StageView)?.updateHeld()
             }
-        }
-        pictureInPictureGrace = clear
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: clear)
     }
 
     /// Quiet long enough: the paused media muted, in the page and in each
@@ -3020,7 +3016,6 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // and the suspension with the view.
         stilled = false
         suspended = false
-        pictureInPictureGrace?.cancel()
         pictureInPictureGrace = nil
         if inPictureInPicture { inPictureInPicture = false }
         callWatch = nil

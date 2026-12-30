@@ -255,6 +255,34 @@ final class NativePiPTests: WindowTestCase {
         XCTAssertFalse(stage.holdsPictureInPicture(videoWeb))
     }
 
+    func testOnlyAnUnconfirmedPictureInPictureRequestExpires() async throws {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let waiting = Tab(services: testWindows.pageServices, configuration: config)
+        let playing = Tab(services: testWindows.pageServices, configuration: config)
+        defer {
+            playing.setPictureInPicture(false)
+            playing.close()
+            waiting.close()
+        }
+        let waitingView = waiting.web
+        let playingView = playing.web
+        waiting.expectPictureInPicture()
+        playing.expectPictureInPicture()
+        playing.setPictureInPicture(true)
+        XCTAssertTrue(waitingView.inPictureInPicture)
+        XCTAssertFalse(waiting.inPictureInPicture)
+
+        for _ in 0..<200 where waitingView.inPictureInPicture {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertFalse(waitingView.inPictureInPicture)
+        XCTAssertTrue(playingView.inPictureInPicture)
+        XCTAssertTrue(playing.inPictureInPicture)
+    }
+
     func testPausedPiPTabDoesNotHushOrSleepAndProcessTerminationClearsPiP() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
