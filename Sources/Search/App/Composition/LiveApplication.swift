@@ -42,7 +42,7 @@ final class LiveApplication: ApplicationSource {
     private var addOns: AnyCancellable?
     private(set) lazy var spotify = SpotifyPlayer(
         source: Store.testing ? .quiet : .application(SpotifyBridge()),
-        sessions: Store.testing ? nil : proxy.sessions)
+        sessions: Store.testing ? nil : proxy.sessions, applications: applications)
     private(set) lazy var updater: Updater = {
         let updater = Updater(settings: settings, source: SignedUpdates(sessions: proxy.sessions))
         addOns = updater.bulletins.sink { [weak self] bulletin in

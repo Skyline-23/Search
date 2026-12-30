@@ -13,6 +13,21 @@ final class SpotifyTests: XCTestCase {
         super.setUp()
     }
 
+    func testAppIconLoadsLazilyPerPlayer() {
+        let installed = TestApplicationRoutes()
+        let missing = TestApplicationRoutes()
+        let one = SpotifyPlayer(source: .quiet, sessions: nil, applications: installed)
+        let two = SpotifyPlayer(source: .quiet, sessions: nil, applications: missing)
+        let path = URL(fileURLWithPath: "/Applications/Example.app")
+        let art = NSImage(size: NSSize(width: 16, height: 16))
+        installed.installed[SpotifyBridge.bundleID] = path
+        installed.icons[path] = art
+        XCTAssertTrue(one.icon === art)
+        XCTAssertNil(two.icon)
+        installed.icons.removeAll()
+        XCTAssertTrue(one.icon === art)
+    }
+
     @MainActor
     private final class FakeSpotify {
         var pid: pid_t? = 42

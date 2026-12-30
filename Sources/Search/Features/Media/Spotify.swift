@@ -295,7 +295,14 @@ final class SpotifyPlayer: ObservableObject {
     private let sessions: ProxySessions?
     private(set) lazy var artwork = sessions.map { SpotifyArtwork(sessions: $0) }
 
-    init(source: SpotifySource, sessions: ProxySessions?) {
+    private let applications: (any ApplicationLookup & FileIcons)?
+    private(set) lazy var icon: NSImage? = {
+        guard let applications, let app = applications.application(id: SpotifyBridge.bundleID) else { return nil }
+        return applications.icon(for: app)
+    }()
+
+    init(source: SpotifySource, sessions: ProxySessions?, applications: (any ApplicationLookup & FileIcons)? = nil) {
+        self.applications = applications
         self.sessions = sessions
         self.source = source
     }
@@ -516,12 +523,6 @@ struct SpotifyRow: View {
     /// The thin row's one line slides under its pointer too.
     @State private var hoveringLabel = false
 
-    static let icon: NSImage? = {
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: SpotifyBridge.bundleID) else { return nil }
-        return NSWorkspace.shared.icon(forFile: url.path)
-    }()
-
-    /// The row's height, which the column's foot leaves room for.
     static func height(prefs: Preferences) -> CGFloat {
         switch prefs.spotifyRowStyle {
         case .thin: return prefs.sideRow
@@ -594,7 +595,7 @@ struct SpotifyRow: View {
 
     private var thinLine: some View {
         HStack(spacing: 8) {
-            Mark(icon: Self.icon, letter: "S", size: prefs.roomyTabs ? 17 : 15)
+            Mark(icon: player.icon, letter: "S", size: prefs.roomyTabs ? 17 : 15)
                 .playerPart(.icon)
             MarqueeText(text: player.label, size: prefs.sideTitle,
                         colour: titleColour, hovering: hoveringLabel)
@@ -606,7 +607,7 @@ struct SpotifyRow: View {
 
     private var compactLine: some View {
         HStack(spacing: 0) {
-            Mark(icon: Self.icon, letter: "S", size: prefs.roomyTabs ? 17 : 15)
+            Mark(icon: player.icon, letter: "S", size: prefs.roomyTabs ? 17 : 15)
                 .playerPart(.icon)
             Spacer(minLength: 4)
             transport

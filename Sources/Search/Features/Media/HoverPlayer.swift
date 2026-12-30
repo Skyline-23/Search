@@ -99,7 +99,7 @@ struct SpotifyPlayerDetail: View {
 
     var body: some View {
         PlaybackCard(title: player.track?.title ?? "Spotify", subtitle: player.track?.artist ?? "",
-                     icon: SpotifyRow.icon, monogram: "S", paused: player.pausedFromHere, timing: timing,
+                     icon: player.icon, monogram: "S", paused: player.pausedFromHere, timing: timing,
                      dragging: $dragging, open: player.activate, close: player.close,
                      play: { if player.pausedFromHere { player.playFromRow() } else { player.pauseFromRow() } },
                      seek: { seconds in
