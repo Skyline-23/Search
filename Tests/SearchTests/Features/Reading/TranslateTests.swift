@@ -45,6 +45,35 @@ final class TranslateRunTests: WindowTestCase {
         XCTAssertEqual(restored.translateAlways, ["ja"])
     }
 
+    /// Reconstruct preferences from the saved values, without retaining
+    /// either the originating tab or its defaults object in the new graph.
+    func testTranslationRulesRoundTripThroughAnIndependentStore() throws {
+        let original = testWindows.preferences
+        original.translateTarget = "ja"
+        let tab = Tab(services: testWindows.pageServices, bench: true)
+        tab.setAlwaysTranslates("fr", true)
+        let privateTab = Tab(services: testWindows.pageServices, shy: true)
+        privateTab.setAlwaysTranslates("de", true)
+
+        let file = testFolder.appendingPathComponent("translation.plist")
+        try FileManager.default.createDirectory(at: testFolder, withIntermediateDirectories: true)
+        let saved = original.store.dictionaryRepresentation().filter { $0.key.hasPrefix("translate.") }
+        try PropertyListSerialization.data(fromPropertyList: saved, format: .binary, options: 0)
+            .write(to: file, options: .atomic)
+        tab.setAlwaysTranslates("fr", false)
+        original.translateTarget = "en"
+
+        let fresh = isolatedSettings()
+        let decoded = try PropertyListSerialization.propertyList(from: Data(contentsOf: file), format: nil)
+        for (key, value) in try XCTUnwrap(decoded as? [String: Any]) { fresh.set(value, forKey: key) }
+        let restored = isolatedPreferences(store: fresh)
+        XCTAssertTrue(restored.automaticTranslation)
+        XCTAssertEqual(restored.translateAlways, ["fr"])
+        XCTAssertEqual(restored.translateTarget, "ja")
+        XCTAssertFalse(original.translateAlways.contains("fr"))
+        XCTAssertEqual(original.translateTarget, "en")
+    }
+
     func testTranslationRulesAndCompletionStayWithTheRequestingApplication() async throws {
         guard PageTranslator.enabled else { throw XCTSkip("Translate Page needs macOS 15 or later") }
         let other = isolatedWindows()
