@@ -189,7 +189,7 @@ final class GroundedMenuTests: WindowTestCase {
         let first = browser.spaceID
         let second = UUID()
         browser.spaces = [Space(id: first, name: "First", colour: 0), Space(id: second, name: "Second", colour: 1)]
-        browser.closeAll()
+        XCTAssertFalse(browser.retired)
 
         defer {
             if let pending = browser.spaceFloat.pending { browser.spaceFloat.finish(pending) }
@@ -211,7 +211,7 @@ final class GroundedMenuTests: WindowTestCase {
         other.setAddressOptimistically(URL(string: "https://example.org/")!)
         browser.parked[second] = Parked(tabs: [other], active: other.id, splits: [], groups: [])
 
-        // Ground immediately while async snapshot + Isolate.quietly are in flight.
+        // Ground immediately while async snapshot + quiet isolation are in flight.
         browser.switchSpace(to: second)
         stage.show(other.web)
         XCTAssertNotNil(browser.spaceFloat.pending)
@@ -260,7 +260,7 @@ final class GroundedMenuTests: WindowTestCase {
         let first = browser.spaceID
         let second = UUID()
         browser.spaces = [Space(id: first, name: "First", colour: 0), Space(id: second, name: "Second", colour: 1)]
-        browser.closeAll()
+        XCTAssertFalse(browser.retired)
 
         defer {
             if let pending = browser.spaceFloat.pending { browser.spaceFloat.finish(pending) }
