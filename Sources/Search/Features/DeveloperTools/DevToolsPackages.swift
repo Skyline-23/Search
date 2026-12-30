@@ -1,5 +1,6 @@
 import Combine
 import CryptoKit
+import RequestPolicies
 import SearchPluginAPI
 import SwiftUI
 import WebKit
@@ -828,25 +829,6 @@ final class DevToolsHostBridge: NSObject, SearchDevToolsExtensionHost, SearchDev
     }
 
     private func tab(_ web: WKWebView) -> Tab? { packages?.tab(for: web) }
-}
-
-/// A package's own requests (source maps, robots.txt, a local dev server's
-/// devtools.json): a redirect goes on only to http(s), and never carries the
-/// Authorization header across.
-final class DevToolsRedirects: NSObject, URLSessionTaskDelegate, Sendable {
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(Self.follow(request))
-    }
-
-    static func follow(_ request: URLRequest) -> URLRequest? {
-        guard let scheme = request.url?.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return nil }
-        var request = request
-        request.setValue(nil, forHTTPHeaderField: "Authorization")
-        request.setValue(nil, forHTTPHeaderField: "Cookie")
-        return request
-    }
 }
 
 // MARK: - Around the page

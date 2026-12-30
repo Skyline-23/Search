@@ -2,8 +2,8 @@ import AppKit
 import Combine
 import Foundation
 import Network
-import Security
-import os
+import OSLog
+import RequestPolicies
 
 // Wi-Fi that wants a sign-in first: a café, a hotel, a campus gateway.
 //
@@ -318,7 +318,7 @@ final class CaptivePortal: ObservableObject {
         let session = URLSession(configuration: config)
         defer { session.finishTasksAndInvalidate() }
 
-        let watcher = LegWatcher(tracksRedirects: expected != nil)
+        let watcher = PortalRequests(tracksRedirects: expected != nil)
         var request = URLRequest(url: url)
         request.setValue("Search/captive-probe", forHTTPHeaderField: "User-Agent")
         do {
@@ -349,63 +349,4 @@ final class CaptivePortal: ObservableObject {
         NSURLErrorClientCertificateRejected,
         NSURLErrorClientCertificateRequired,
     ]
-}
-
-/// Watches one request: stops at a redirect to another host (when asked to
-/// track them), and notes a certificate that fails (the connection is then
-/// refused by the system's default handling, as for any page).
-private final class LegWatcher: NSObject, URLSessionTaskDelegate, Sendable {
-    private struct Observation: Sendable {
-        var redirect: URL?
-        var untrusted = false
-    }
-
-    private let observation = OSAllocatedUnfairLock(initialState: Observation())
-    private let tracksRedirects: Bool
-
-    init(tracksRedirects: Bool) {
-        self.tracksRedirects = tracksRedirects
-    }
-
-    var redirect: URL? { observation.withLock { $0.redirect } }
-    var untrusted: Bool { observation.withLock { $0.untrusted } }
-
-    func urlSession(
-        _ session: URLSession,
-        task: URLSessionTask,
-        willPerformHTTPRedirection response: HTTPURLResponse,
-        newRequest request: URLRequest,
-        completionHandler: @escaping (URLRequest?) -> Void
-    ) {
-        guard tracksRedirects else {
-            completionHandler(nil)
-            return
-        }
-        // To the same name (http to https, say) is the site's own tidying:
-        // followed. To anywhere else is a network sending you to sign in:
-        // noted, and not followed.
-        let from = task.originalRequest?.url?.host?.lowercased()
-        if let to = request.url, let host = to.host?.lowercased(), host == from {
-            completionHandler(request)
-            return
-        }
-        if let to = request.url { observation.withLock { $0.redirect = to } }
-        completionHandler(nil)
-    }
-
-    func urlSession(
-        _ session: URLSession,
-        task: URLSessionTask,
-        didReceive challenge: URLAuthenticationChallenge,
-        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
-    ) {
-        guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
-              let trust = challenge.protectionSpace.serverTrust else {
-            completionHandler(.performDefaultHandling, nil)
-            return
-        }
-        if !SecTrustEvaluateWithError(trust, nil) { observation.withLock { $0.untrusted = true } }
-        // Default handling still refuses it: nothing is ever sent to it.
-        completionHandler(.performDefaultHandling, nil)
-    }
 }

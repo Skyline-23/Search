@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import RequestPolicies
 
 /// Settings › General › Suggestions from your search engine (idea 347): the
 /// words your engine thinks you are typing, under the field's own rows.
@@ -162,25 +163,7 @@ enum EngineSuggest {
         // What you type goes to the engine the way a page would, or a proxy
         // would be given every word of every address bar question.
         proxy.stamp(configuration, for: profile)
-        return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
-    }
-
-    /// An engine that answers by sending us somewhere else isn't followed
-    /// there: the words would go to a host nobody picked.
-    private final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-            completionHandler(nil)
-        }
-        func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
-                        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
-            // Never a password: only the server's own certificate is judged.
-            if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust {
-                completionHandler(.performDefaultHandling, nil)
-            } else {
-                completionHandler(.cancelAuthenticationChallenge, nil)
-            }
-        }
+        return URLSession(configuration: configuration, delegate: SuggestionRequests(), delegateQueue: nil)
     }
 }
 

@@ -1,6 +1,7 @@
 import Combine
 import CryptoKit
 import Foundation
+import RequestPolicies
 
 // "On this Mac": the model runs here, in a small program of its own (the
 // engine, Engine/search-ai-engine.cpp), and nothing about the page leaves
@@ -144,7 +145,7 @@ final class AIEngine: ObservableObject {
                 try FileManager.default.createDirectory(at: engines, withIntermediateDirectories: true)
                 if let offer = offered, offer.version > (installedVersion ?? 0) {
                     state = .downloading(0)
-                    let transfer = AIDownload.Watcher(size: offer.size)
+                    let transfer = EngineDownloadRequests(size: offer.size)
                     let observation = transfer.progress.sink { [weak engine = self] done in
                         guard let engine, case .downloading = engine.state else { return }
                         engine.state = .downloading(done * Double(offer.size) / Double(max(1, engine.downloadSize)))
@@ -173,7 +174,7 @@ final class AIEngine: ObservableObject {
                     let pin = AIEngine.model
                     let start = Double(downloadSize - pin.size) / Double(max(1, downloadSize))
                     state = .downloading(start)
-                    let transfer = AIDownload.Watcher(size: pin.size)
+                    let transfer = EngineDownloadRequests(size: pin.size)
                     let observation = transfer.progress.sink { [weak engine = self] done in
                         guard let engine, case .downloading = engine.state else { return }
                         engine.state = .downloading(start + done * (1 - start))
@@ -532,7 +533,7 @@ enum AIDownload {
         var errorDescription: String? { why }
     }
 
-    static func fetch(_ url: URL, sha256: String, folder: URL, sessions: ProxySessions, watcher: Watcher) async throws -> URL {
+    static func fetch(_ url: URL, sha256: String, folder: URL, sessions: ProxySessions, watcher: EngineDownloadRequests) async throws -> URL {
         guard url.scheme?.lowercased() == "https" else { throw Failure("Not a secure address.") }
         let size = watcher.size
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -569,28 +570,5 @@ enum AIDownload {
             throw Failure("What arrived isn't what was expected, so it was deleted.")
         }
         return file
-    }
-
-    /// Progress, and only secure addresses followed — a model is fetched
-    /// through its host's CDN. What arrives is judged by its hash, not by
-    /// where it came from; nothing of yours is sent along.
-    final class Watcher: NSObject, URLSessionDownloadDelegate, Sendable {
-        @MainActor private let changes = PassthroughSubject<Double, Never>()
-        @MainActor var progress: AnyPublisher<Double, Never> { changes.eraseToAnyPublisher() }
-        let size: Int64
-        init(size: Int64) {
-            self.size = size
-        }
-        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
-                        totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-            let done = Double(totalBytesWritten) / Double(max(1, size))
-            Task { @MainActor [weak self] in self?.changes.send(min(1, done)) }
-            if totalBytesWritten > size + 1024 { downloadTask.cancel() }
-        }
-        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-            completionHandler(request.url?.scheme?.lowercased() == "https" ? request : nil)
-        }
     }
 }

@@ -8,7 +8,7 @@ import PackageDescription
 // process and never enter the Search executable.
 let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = [
     ("SearchWindowTests", ["App", "Profiles", "Browser/Spaces", "Platform"],
-     ["LocalDocuments", "ExtensionRelay", "EventDelivery", .product(name: "TranslationRules", package: "SearchCore"),
+     ["RequestPolicies", "LocalDocuments", "ExtensionRelay", "EventDelivery", .product(name: "TranslationRules", package: "SearchCore"),
       .product(name: "URLRules", package: "SearchCore"), .product(name: "SyncModels", package: "SearchCore")]),
     ("SearchTabTests", ["Browser/Tabs"],
      ["LocalDocuments", "EventDelivery", .product(name: "TabPolicy", package: "SearchCore"), .product(name: "WebFeeds", package: "SearchCore"),
@@ -20,7 +20,7 @@ let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = 
     ("SearchSessionTests", ["Browser/Session"],
      ["LocalDocuments", "EventDelivery", .product(name: "TabPolicy", package: "SearchCore")]),
     ("SearchAddressTests", ["Features/Address", "Features/Find"],
-     [.product(name: "HistorySearch", package: "SearchCore"),
+     ["RequestPolicies", .product(name: "HistorySearch", package: "SearchCore"),
       .product(name: "WebGeometry", package: "SearchCore")]),
     ("SearchLibraryTests", ["Features/Bookmarks", "Features/History"],
      ["EventDelivery", .product(name: "BookmarkFormat", package: "SearchCore"), .product(name: "HistorySearch", package: "SearchCore")]),
@@ -41,7 +41,7 @@ let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = 
      [.product(name: "TabPolicy", package: "SearchCore")]),
     ("SearchSettingsTests", ["Features/Settings", "Features/Shortcuts"],
      [.product(name: "TabPolicy", package: "SearchCore")]),
-    ("SearchDeveloperTests", ["DevTools", "Features/DeveloperTools"], ["SearchPluginAPI"]),
+    ("SearchDeveloperTests", ["DevTools", "Features/DeveloperTools"], ["RequestPolicies", "SearchPluginAPI"]),
     ("SearchWebTests", ["Web", "Features/ContentBlocking", "Features/SiteSettings", "Features/Permissions"],
      ["LocalDocuments", "EventDelivery", .product(name: "WebGeometry", package: "SearchCore"),
       .product(name: "TabPolicy", package: "SearchCore"), .product(name: "ContentRules", package: "SearchCore")]),
@@ -85,6 +85,8 @@ let package = Package(
         .testTarget(name: "SitePermissionsTests", dependencies: ["TransientPreferences", "SitePermissions"]),
         .target(name: "TransientPreferences"),
         .testTarget(name: "TransientPreferencesTests", dependencies: ["TransientPreferences"]),
+        .target(name: "RequestPolicies", dependencies: [.product(name: "URLRules", package: "SearchCore")]),
+        .testTarget(name: "RequestPoliciesTests", dependencies: ["RequestPolicies"]),
         // Mac bitmap work shared by Search and the optional inspector.
         .target(
             name: "PageRendering",
@@ -126,6 +128,7 @@ let package = Package(
                 "LocalDocuments",
                 "SitePermissions",
                 "TransientPreferences",
+                "RequestPolicies",
                 "SearchPluginAPI",
                 "PageRendering",
                 .product(name: "ContentRules", package: "SearchCore"),

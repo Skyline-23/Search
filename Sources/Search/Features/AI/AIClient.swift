@@ -1,5 +1,6 @@
 import Foundation
 import OSLog
+import RequestPolicies
 
 // The AI add-on's requests, and nothing else's: a session of its own, with
 // no cookies, no cache and nothing remembered, that speaks only to the
@@ -44,7 +45,7 @@ enum AIError: LocalizedError, Equatable {
 final class AIClient: Sendable {
     let testServer: URL?
     private let sessions: ProxySessions
-    private let redirects = RefuseRedirects()
+    private let redirects = ProviderRequests()
 
     init(sessions: ProxySessions, testServer: URL? = nil) {
         self.sessions = sessions
@@ -92,16 +93,6 @@ final class AIClient: Sendable {
             return (scheme == "http" || scheme == "https") && Self.isLoopback(url) && host == expected
         }
         return scheme == "https" && host == expected
-    }
-
-    /// A key is sent only by these, and only to the provider's own host.
-    /// A redirect — to the same host or not — is refused rather than
-    /// followed with the key still on the request.
-    private final class RefuseRedirects: NSObject, URLSessionTaskDelegate, Sendable {
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-            completionHandler(nil)
-        }
     }
 
     // MARK: - asking

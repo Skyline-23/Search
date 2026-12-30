@@ -104,6 +104,13 @@ class SwiftSuitesTests(unittest.TestCase):
         self.assertTrue({"SearchTabTests", "SearchSessionTests", "SearchWebTests", "SearchSettingsTests"} <= chosen)
         self.assertNotIn("SearchSignInTests", chosen)
 
+    def test_request_policies_include_their_adapters_and_run_alone_when_only_the_tests_change(self):
+        chosen = self.plan.select([Path("Sources/RequestPolicies/SameSiteRedirects.swift")])
+        self.assertTrue({"RequestPoliciesTests", "SearchAddressTests", "SearchWindowTests", "SearchDeveloperTests"} <= chosen)
+        self.assertIn("RequestPoliciesTests", self.plan.select([CORE / "Sources/URLRules/OpenSearch.swift"]))
+        self.assertEqual(self.plan.select([Path("Tests/RequestPoliciesTests/RequestPoliciesTests.swift")]),
+                         {"RequestPoliciesTests"})
+
     def test_reverse_edges_cross_package_and_adapter_boundaries(self):
         chosen = self.plan.select([CORE / "Sources/URLRules/Registrable.swift"])
         self.assertEqual(chosen & self.plan.pure, {"URLRulesTests", "HistorySearchTests", "AutofillRulesTests"})

@@ -1,4 +1,6 @@
 import Foundation
+import RequestPolicies
+import URLRules
 
 // Search a site from the address field, as in Arc (Settings › General):
 // type the start of a site's name — "red", "yout", "chat" — and the list
@@ -265,28 +267,6 @@ enum SiteSearch {
       return link ? link.href : null;
     })();
     """
-
-    fileprivate static func bare(_ host: String) -> String {
-        let first = host.split(separator: "/").first.map(String.init) ?? host
-        return first.hasPrefix("www.") ? String(first.dropFirst(4)) : first
-    }
-
-    /// An address's host, without its www — a template's with its %s filled.
-    fileprivate static func siteHost(_ address: String) -> String? {
-        guard let url = URL(string: address.replacingOccurrences(of: "%s", with: "x")),
-              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
-              let host = url.host()?.lowercased(), !host.isEmpty else { return nil }
-        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-    }
-
-    /// `address` is on the same site as `host` — the same registrable
-    /// domain, as the public suffix list has it, so foo.github.io can't name
-    /// github.io — and so the words go where the page said they would.
-    static func sameSite(_ address: String, _ host: String) -> Bool {
-        guard let other = siteHost(address) else { return false }
-        let mine = bare(host)
-        return other == mine || Vault.registrable(other) == Vault.registrable(mine)
-    }
 }
 
 /// Personal's site descriptions are shared by the windows of one
@@ -317,8 +297,9 @@ final class LearnedSites {
         if let loaded { return loaded }
         let read = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([SearchSite].self, from: $0) } ?? []
         // Named by their address, whatever an earlier build wrote.
-        let kept = read.filter { Keyword.accepts($0.template) && SiteSearch.sameSite($0.template, $0.host) }
-            .map { SearchSite(name: $0.host, host: $0.host, template: $0.template) }
+        let kept = read.filter {
+            Keyword.accepts($0.template) && OpenSearch.sameSite($0.template, $0.host, isSuffix: PublicSuffix.test)
+        }.map { SearchSite(name: $0.host, host: $0.host, template: $0.template) }
         loaded = kept
         return kept
     }
@@ -330,8 +311,9 @@ final class LearnedSites {
     /// from a private tab (see Browser, where this is called).
     func learn(from page: URL, description: URL, since visit: UUID) async {
         guard visit == generation, page.scheme == "https", description.scheme == "https",
-              let host = SiteSearch.siteHost(page.absoluteString), SiteSearch.sameSite(description.absoluteString, host),
-              !SiteSearch.builtIn.contains(where: { Vault.registrable(SiteSearch.bare($0.host)) == Vault.registrable(host) }),
+              let host = OpenSearch.siteHost(page.absoluteString),
+              OpenSearch.sameSite(description.absoluteString, host, isSuffix: PublicSuffix.test),
+              !SiteSearch.builtIn.contains(where: { PublicSuffix.domain(OpenSearch.bare($0.host)) == PublicSuffix.domain(host) }),
               !learned.contains(where: { $0.host == host }) else { return }
         guard let template = await descriptions.template(at: description, for: host),
               !Task.isCancelled, visit == generation else { return }
@@ -342,7 +324,7 @@ final class LearnedSites {
     /// choose for itself, so the row and the chip say where the words go.
     /// (Its description's own name is left unread for that reason.)
     func adopt(host: String, template: String) {
-        guard Keyword.accepts(template), SiteSearch.sameSite(template, host),
+        guard Keyword.accepts(template), OpenSearch.sameSite(template, host, isSuffix: PublicSuffix.test),
               !learned.contains(where: { $0.host == host }) else { return }
         var list = learned + [SearchSite(name: host, host: host, template: template)]
         if list.count > most { list.removeFirst(list.count - most) }
@@ -374,72 +356,11 @@ struct PersonalSiteDescriptions: SiteDescriptions {
         let configuration = URLSessionConfiguration.ephemeral
         // Read for a page of Personal's: it goes the way that page did.
         proxy.stamp(configuration, for: Profile.personalID)
-        let session = URLSession(configuration: configuration, delegate: SameSiteRedirects(host: host), delegateQueue: .main)
+        let redirects = SameSiteRedirects(host: host, isSuffix: PublicSuffix.test)
+        let session = URLSession(configuration: configuration, delegate: redirects, delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
         guard let (data, response) = try? await session.data(for: request),
               data.count <= 64 * 1024, (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-        return await Task.detached(priority: .utility) { OpenSearch.parse(data)?.template }.value
-    }
-}
-
-/// An OpenSearch description: its short name, and the address its HTML
-/// results come from, with the words as %s. Anything it asks for besides
-/// the words — a page number, a language — is left out if optional, and the
-/// description refused if not.
-enum OpenSearch {
-    static func parse(_ data: Data) -> (name: String, template: String)? {
-        let reader = Reader()
-        let parser = XMLParser(data: data)
-        parser.delegate = reader
-        parser.shouldResolveExternalEntities = false
-        guard parser.parse(), var template = reader.template else { return nil }
-        template = template.replacingOccurrences(of: "{searchTerms}", with: "%s")
-        // Optional parameters, {name?}, go; any other left means a value
-        // this can't supply.
-        template = template.replacingOccurrences(of: #"\{[^{}]*\?\}"#, with: "", options: .regularExpression)
-        guard !template.contains("{"), template.components(separatedBy: "%s").count == 2 else { return nil }
-        return (reader.name, template)
-    }
-
-    private final class Reader: NSObject, XMLParserDelegate {
-        var name = ""
-        var template: String?
-        private var inName = false
-
-        func parser(_ parser: XMLParser, didStartElement element: String, namespaceURI: String?,
-                    qualifiedName: String?, attributes: [String: String] = [:]) {
-            let local = element.split(separator: ":").last.map(String.init) ?? element
-            if local == "ShortName" { inName = true }
-            if local == "Url", template == nil,
-               (attributes["type"] ?? "").lowercased() == "text/html",
-               (attributes["method"] ?? "get").lowercased() == "get",
-               let found = attributes["template"] {
-                template = found
-            }
-        }
-
-        func parser(_ parser: XMLParser, foundCharacters string: String) {
-            if inName { name += string }
-        }
-
-        func parser(_ parser: XMLParser, didEndElement element: String, namespaceURI: String?, qualifiedName: String?) {
-            let local = element.split(separator: ":").last.map(String.init) ?? element
-            if local == "ShortName" { inName = false }
-        }
-    }
-}
-
-/// A description's fetch, redirected only within the site it was asked of.
-private final class SameSiteRedirects: NSObject, URLSessionTaskDelegate {
-    let host: String
-    init(host: String) { self.host = host }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        let next = request.url
-        let allowed = next?.scheme == "https" && next.map { url in
-            MainActor.assumeIsolated { SiteSearch.sameSite(url.absoluteString, host) }
-        } == true
-        completionHandler(allowed ? request : nil)
+        return await Task.detached(priority: .utility) { OpenSearch.template(in: data) }.value
     }
 }
