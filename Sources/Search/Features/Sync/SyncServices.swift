@@ -19,6 +19,7 @@ struct SyncEnvironment {
     let copies: any SyncBookmarkCopies
     let notifications: NotificationCenter
     let ticks: AnyPublisher<Void, Never>
+    let folderWorker: any FolderPreparing
     let cloudAvailable: Bool
     let engines: any ICloudEngineFactory
 }
@@ -38,7 +39,7 @@ final class SyncServices: DeviceSuggestions {
     }
 
     private(set) lazy var folder = Sync(library: library, root: environment.root,
-                                        computer: environment.computer,
+                                        computer: environment.computer, worker: environment.folderWorker,
                                         notifications: environment.notifications, ticks: environment.ticks)
 
     private(set) lazy var cloud = ICloudSync(

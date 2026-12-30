@@ -95,19 +95,22 @@ final class Sync: ObservableObject {
     private let computer: any SyncComputer
     private let notifications: NotificationCenter
     private let ticks: AnyPublisher<Void, Never>
-    private var pending: DispatchWorkItem?
+    private let worker: any FolderPreparing
+    private var pending: AnyCancellable?
+    private var repeatRequested = false
     private var watchers: [String: DispatchSourceFileSystemObject] = [:]
     private var running = false
     /// Turned on, off or to another folder: a pass still under way when it
     /// changes writes nothing and changes nothing here.
     private var generation = 0
 
-    init(library: SyncLibrary, root: URL, computer: any SyncComputer,
+    init(library: SyncLibrary, root: URL, computer: any SyncComputer, worker: any FolderPreparing,
          notifications: NotificationCenter, ticks: AnyPublisher<Void, Never>) {
         registry = library
         defaults = library.preferences.store
         stateDirectory = root
         self.computer = computer
+        self.worker = worker
         self.notifications = notifications
         self.ticks = ticks
         device = Sync.device(in: defaults, mac: computer.fingerprint)
@@ -175,6 +178,7 @@ final class Sync: ObservableObject {
 
     private func stop() {
         generation += 1
+        repeatRequested = false
         bag.removeAll()
         pending?.cancel()
         pending = nil
@@ -182,13 +186,17 @@ final class Sync: ObservableObject {
         watchers = [:]
     }
 
-    /// A pass a moment from now; anything else that changes meanwhile joins it.
+    /// Coalesce changes. A pass awaiting a worker must not swallow the
+    /// edit that invalidated its input, or the first pass in a new folder.
     private func schedule(after delay: TimeInterval = 2) {
-        guard on, !running else { return }
-        pending?.cancel()
-        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.pass() } }
-        pending = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        guard on else { return }
+        guard !running else {
+            repeatRequested = true
+            return
+        }
+        pending = Just(())
+            .delay(for: .seconds(delay), scheduler: DispatchQueue.main)
+            .sink { [weak self] in self?.pass() }
     }
 
     // MARK: - where
@@ -205,53 +213,41 @@ final class Sync: ObservableObject {
 
     // MARK: - a pass
 
-    /// A pass: the reading, decoding, encoding and writing off the main
-    /// thread, only the merge and what it changes here on it. All on the
-    /// main thread, a profile with a thousand pins froze the window for a
-    /// fifth of a second every time a pass followed a click (a space
-    /// switched, a tab moved).
-    func pass() {
-        guard let folder, let root, !running else { return }
-        pending?.cancel()
+    /// At most one pass per application. A generation belongs to one
+    /// choice of folder and one uninterrupted stretch with sync on.
+    @discardableResult
+    func pass() -> Task<Void, Never>? {
+        guard let root, !running else { return nil }
         pending = nil
-        // A folder not there — a disk not plugged in, Dropbox not running —
-        // is no reason to think everything was deleted: nothing happens.
-        var isFolder: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isFolder), isFolder.boolValue else {
-            problem = "The folder isn\u{2019}t there"
-            return
-        }
         running = true
-        let prefs = registry.preferences
-        let profiles = registry.directory.profiles.list.map(\.id)
         let started = generation
-        Task { @MainActor [weak self] in
+        let profiles = registry.directory.profiles.list.map(\.id)
+        return Task { @MainActor [weak self] in
             guard let self else { return }
-            defer { self.running = false }
-            var seen = Set<String>()
-            seen.formUnion(await self.run(scope: "app", in: root, current: { SyncSettings.items(prefs, agreed: $0) }, apply: { live in
-                SyncSettings.apply(live, to: prefs)
-            }, always: true, live: { [weak self] in
-                Sync.carriesOn(started: started, now: self?.generation, profile: nil, profiles: [])
-            }))
-            for id in profiles where self.generation == started {
-                // A profile removed while the pass waited is left alone.
-                guard let profile = self.registry.directory.profiles.list.first(where: { $0.id == id }) else { continue }
-                seen.formUnion(await self.run(scope: Sync.scope(id), in: root,
-                                              current: { self.registry.snapshot(profile).items(base: $0) },
-                                              apply: { live in
-                                                  let local = self.registry.snapshot(profile)
-                                                  self.registry.adopt(local.applying(live), replacing: local.spaces)
-                                              },
-                                              live: { [weak self] in
-                    Sync.carriesOn(started: started, now: self?.generation, profile: id,
-                                    profiles: self?.registry.directory.profiles.list.map(\.id) ?? [])
-                }))
+            defer {
+                running = false
+                if repeatRequested {
+                    repeatRequested = false
+                    schedule()
+                }
             }
-            guard self.generation == started else { return }
-            self.others = seen.sorted()
-            if self.problem == nil { self.lastSynced = Date() }
+            var seen = Set<String>()
+            for id in [nil] + profiles.map(Optional.some) {
+                guard generation == started else { return }
+                guard active(started, profile: id) else { continue }
+                guard let names = await run(profile: id, in: root, started: started) else { return }
+                seen.formUnion(names)
+            }
+            guard generation == started else { return }
+            others = seen.sorted()
+            problem = nil
+            lastSynced = Date()
         }
+    }
+
+    private func active(_ started: Int, profile: UUID?) -> Bool {
+        Self.carriesOn(started: started, now: generation, profile: profile,
+                       profiles: registry.directory.profiles.list.map(\.id))
     }
 
     /// Whether a pass carries on after waiting on the disk: not once sync was
@@ -264,104 +260,70 @@ final class Sync: ObservableObject {
         return profiles.contains(profile)
     }
 
-    /// What a scope's pass reads before it merges, read off the main thread.
-    private struct Read: Sendable {
-        var made = true
-        var state: [String: SyncEntry]?
-        var theirs: [[String: SyncEntry]] = []
-        var names: [String] = []
-        var written: SyncFile?
+    private func snapshot(profile id: UUID?, records: FolderRecords) -> FolderPass.Local {
+        if let id {
+            return .profile(registry.snapshot(registry.directory.profiles.profile(id)))
+        }
+        var agreed: [String: String] = [:]
+        for setting in FolderSetting.allCases where setting.keepsAgreementUntilChosen {
+            agreed[setting.item] = records.state?[setting.item]?.v
+        }
+        return .settings(SyncSettings.items(registry.preferences, agreed: agreed))
     }
 
-    nonisolated private static func read(folder: URL, state stateURL: URL, own: URL, scope: String, device: String) -> Read {
-        let files = FileManager.default
-        var out = Read()
-        do {
-            try files.createDirectory(at: folder, withIntermediateDirectories: true)
-        } catch {
-            out.made = false
-            return out
-        }
-        out.state = (try? Data(contentsOf: stateURL)).flatMap { try? JSONDecoder().decode([String: SyncEntry].self, from: $0) }
-        for url in (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
-            let name = url.lastPathComponent
-            // iCloud Drive keeps a file it has let go of as ".<name>.icloud",
-            // or as a file with nothing in it yet: asked for, it is there
-            // for a later pass. Read now, the read would wait for it.
-            if name.hasPrefix("."), name.hasSuffix(".json.icloud") {
-                try? files.startDownloadingUbiquitousItem(at: url)
-                continue
-            }
-            guard name.hasSuffix(".json"), url != own else { continue }
-            if let status = try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]).ubiquitousItemDownloadingStatus,
-               status != .current {
-                try? files.startDownloadingUbiquitousItem(at: url)
-                continue
-            }
-            guard let data = try? Data(contentsOf: url), data.count < 32 << 20,
-                  let file = SyncMerge.decode(data, scope: scope), file.device != device
-            else { continue }
-            out.theirs.append(file.items)
-            out.names.append(file.name ?? "Another Mac")
-        }
-        out.written = (try? Data(contentsOf: own)).flatMap { SyncMerge.decode($0, scope: scope) }
-        return out
-    }
-
-    /// One scope: stamped, merged with the other Macs' files, applied, and
-    /// written. The names of the other Macs read.
-    /// `always`: apply the merged items even when they match `current` —
-    /// settings, whose `current` may stand in what was agreed for what this
-    /// Mac shows (FolderSetting.keepsAgreementUntilChosen); applying writes only what differs.
-    private func run(scope: String, in root: URL, current: ([String: String]) -> [String: String],
-                     apply: ([String: String]) -> Void, always: Bool = false,
-                     live: () -> Bool) async -> [String] {
-        let folder = root.appendingPathComponent(scope, isDirectory: true)
-        let stateURL = stateFile(scope)
-        let device = self.device
-        let own = folder.appendingPathComponent(device + ".json")
-        let got = await Task.detached(priority: .utility) {
-            Sync.read(folder: folder, state: stateURL, own: own, scope: scope, device: device)
-        }.value
-        guard live() else { return [] }
-        guard got.made else {
+    /// Read first, then capture the rows as late as possible. Revalidate
+    /// both the destination and the values after the worker yields. A
+    /// stale merge must neither overwrite a local edit nor stamp it as
+    /// already published.
+    private func run(profile id: UUID?, in root: URL, started: Int) async -> [String]? {
+        let scope = id.map(Self.scope) ?? "app"
+        let files = FolderFiles(root: root, stateURL: stateFile(scope), scope: scope, device: device)
+        let read = await Task.detached(priority: .utility) { files.read() }.value
+        guard active(started, profile: id) else { return [] }
+        let got: FolderFiles.Read
+        switch read {
+        case .success(let value): got = value
+        case .failure(.detached):
+            problem = "The folder isn\u{2019}t there"
+            return nil
+        case .failure(.unavailable):
             problem = "Search can\u{2019}t write in that folder"
+            return nil
+        }
+        watch(files.folder, scope: scope)
+        let local = snapshot(profile: id, records: got.records)
+        let request = FolderPass(local: local, records: got.records, scope: scope, device: device,
+                                 name: computer.name, now: Date().timeIntervalSince1970)
+        let plan = await worker.prepare(request)
+        guard active(started, profile: id) else { return [] }
+        guard plan.changes != nil || !plan.writes.isEmpty else { return got.names }
+        guard local == snapshot(profile: id, records: got.records) else {
+            repeatRequested = true
+            return nil
+        }
+
+        switch (local, plan.changes) {
+        case (_, nil): break
+        case (.settings, .settings(let live)):
+            SyncSettings.apply(live, to: registry.preferences)
+        case (.profile(let captured), .profile(let incoming)) where captured.id == incoming.id:
+            registry.adopt(incoming, replacing: captured.spaces)
+        default:
+            assertionFailure("A folder plan must match its source scope")
+            return nil
+        }
+
+        guard active(started, profile: id) else { return [] }
+        guard !plan.writes.isEmpty else { return got.names }
+        let receipt = await Task.detached(priority: .utility) { files.write(plan.writes) }.value
+        guard active(started, profile: id) else {
+            // A later pass cannot start until this one has retired its files.
+            await Task.detached(priority: .utility) { files.discard(receipt) }.value
             return []
         }
-        problem = nil
-        watch(folder, scope: scope)
-        let base = got.state ?? [:]
-        let now = Date().timeIntervalSince1970
-
-        // A Mac joining a folder other Macs already use takes what they
-        // agreed where both have something; the first Mac there sets it.
-        let here = current(SyncMerge.live(base))
-        let merged = SyncMerge.pass(current: here, base: got.state, theirs: got.theirs, device: device, now: now,
-                                    understood: SyncItems.understood)
-        let live = SyncMerge.live(merged)
-        if live != here || always { apply(live) }
-        // This Mac's file, only when it says something new.
-        let name = computer.name
-        let newFile = got.written?.items != merged || got.written?.name != name
-        let changed = merged != base
-        guard changed || newFile else { return got.names }
-        let started = generation
-        await Task.detached(priority: .utility) {
-            if changed, let data = try? JSONEncoder().encode(merged) {
-                try? FileManager.default.createDirectory(at: stateURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? data.write(to: stateURL, options: .atomic)
-            }
-            if newFile {
-                let file = SyncFile(format: SyncMerge.format, device: device, name: name, scope: scope, written: now, items: merged)
-                if let data = SyncMerge.encode(file) { try? data.write(to: own, options: .atomic) }
-            }
-        }.value
-        // Turned off or moved while writing: what was just written goes, as
-        // Turn Off took it away (a new pass waits for `running`).
-        if generation != started {
-            if changed { try? FileManager.default.removeItem(at: stateURL) }
-            if newFile { try? FileManager.default.removeItem(at: own) }
-            return []
+        if receipt.failed {
+            problem = "Search can\u{2019}t write in that folder"
+            return nil
         }
         return got.names
     }
@@ -372,7 +334,9 @@ final class Sync: ObservableObject {
         let descriptor = open(folder.path, O_EVTONLY)
         guard descriptor >= 0 else { return }
         let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor, eventMask: [.write, .rename, .delete], queue: .main)
-        source.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.schedule() } }
+        source.setEventHandler { [weak self] in
+            Task { @MainActor [weak self] in self?.schedule() }
+        }
         source.setCancelHandler { close(descriptor) }
         source.resume()
         watchers[scope] = source

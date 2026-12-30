@@ -33,6 +33,6 @@ extension SyncEnvironment {
         Self(root: backups.root, computer: ThisComputer(), copies: LocalBookmarkCopies(backups: backups), notifications: .default,
              ticks: Timer.publish(every: 30, tolerance: 5, on: .main, in: .default)
                 .autoconnect().map { _ in () }.eraseToAnyPublisher(),
-             cloudAvailable: !Store.testing && ICloudSync.entitled, engines: CloudKitEngines())
+             folderWorker: FolderWorker(), cloudAvailable: !Store.testing && ICloudSync.entitled, engines: CloudKitEngines())
     }
 }

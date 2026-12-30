@@ -357,7 +357,7 @@ extension SyncEnvironment {
     static func isolated(root: URL) -> Self {
         Self(root: root, computer: TestComputer(), copies: TestBookmarkCopies(),
              notifications: NotificationCenter(), ticks: Empty().eraseToAnyPublisher(),
-             cloudAvailable: false, engines: OfflineCloud())
+             folderWorker: FolderWorker(), cloudAvailable: false, engines: OfflineCloud())
     }
 }
 
