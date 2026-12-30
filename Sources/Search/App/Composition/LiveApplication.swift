@@ -120,7 +120,7 @@ final class LiveApplication: ApplicationSource {
         locationNotice = location.refused.sink { [weak windows] in
             windows?.front?.announce("macOS isn't sharing your location with Search")
         }
-        let processes = PageProcesses(location: location, hosts: NativeHosts())
+        let processes = PageProcesses(location: location, hosts: NativeHosts(), health: WebKitResponsiveness())
         trim = Trim(
             background: NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)
                 .map { _ in () }.eraseToAnyPublisher(),

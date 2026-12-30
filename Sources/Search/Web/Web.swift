@@ -96,29 +96,6 @@ enum Web {
         }
     }
 
-    /// Ends `web`'s page process if WebKit says it has stopped answering
-    /// (its own responsiveness timer, the one behind Safari's "This webpage
-    /// is not responding"). True if it was ended. Pages of the same site
-    /// sharing that process were stuck with it, and come back as theirs is
-    /// next shown (Browser.pageProcessEnded). `responsive` is for tests.
-    @MainActor static var responsiveInTest: ((WKWebView) -> Bool)?
-    @MainActor static func endIfHung(_ web: WKWebView, responsive: ((WKWebView) -> Bool)? = nil) -> Bool {
-        let ask = "_webProcessIsResponsive", end = NSSelectorFromString("_killWebContentProcessAndResetState")
-        guard web.responds(to: end), !closed(web) else { return false }
-        let answering: Bool
-        if let responsive {
-            answering = responsive(web)
-        } else {
-            guard web.responds(to: NSSelectorFromString(ask)) else { return false }
-            answering = web.value(forKey: ask) as? Bool ?? true
-        }
-        guard !answering else { return false }
-        // Not _killWebContentProcess, which on macOS 27 leaves the process
-        // running.
-        web.perform(end)
-        return true
-    }
-
     /// Whether a view's page has been closed: it has no process any more.
     /// For the bench (Tests/closed_process.py).
     @MainActor static func closed(_ web: WKWebView) -> Bool {

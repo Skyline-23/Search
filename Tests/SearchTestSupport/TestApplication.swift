@@ -336,8 +336,20 @@ private struct OfflineDescriptions: SiteDescriptions {
     func template(at description: URL, for host: String) async -> String? { nil }
 }
 
+@MainActor
+final class TestPageHealth: PageResponsiveness {
+    var responsive = true
+    private(set) var requests = 0
+    func isResponsive(_ page: WKWebView) -> Bool {
+        requests += 1
+        return responsive
+    }
+}
+
 extension PageProcesses {
-    static func isolated() -> PageProcesses { PageProcesses(location: SiteLocation(source: nil), hosts: NativeHosts()) }
+    static func isolated() -> PageProcesses {
+        PageProcesses(location: SiteLocation(source: nil), hosts: NativeHosts(), health: TestPageHealth())
+    }
 }
 
 @MainActor

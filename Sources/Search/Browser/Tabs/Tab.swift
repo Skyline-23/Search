@@ -2607,7 +2607,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         // message it never reads, and only quitting Search brought YouTube
         // back (#2419). Its process is ended, as Safari's Reload does on a
         // page that isn't responding, and the page loads in a new one.
-        if let built, let again = address ?? built.url, Web.endIfHung(built, responsive: Web.responsiveInTest) {
+        if let built, let again = address ?? built.url, services.processes.endIfHung(built) {
             failure = nil
             loadAndVerify(again)
             return
