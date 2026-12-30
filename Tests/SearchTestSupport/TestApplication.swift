@@ -220,7 +220,11 @@ private struct EmptyCertificates: ClientCertificateSource {
 }
 
 @MainActor
-private final class TestPasskeys: PasskeyHandling {
+final class TestPasskeys: PasskeyHandling {
+    let securityKeysPossible: Bool
+
+    init(securityKeys: Bool = false) { securityKeysPossible = securityKeys }
+
     let offerChanges = Empty<WKWebView, Never>().eraseToAnyPublisher()
     let permission = PasskeyPermission(source: nil)
     let activity = PasskeyActivity()

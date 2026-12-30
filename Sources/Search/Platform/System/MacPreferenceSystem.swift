@@ -1,4 +1,5 @@
 import AppKit
+import Security
 
 @MainActor
 struct MacPreferenceSystem: PreferenceSystem {
@@ -17,7 +18,18 @@ struct MacPreferenceSystem: PreferenceSystem {
 
     var darkAppearance: Bool { NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
     var canKeepCards: Bool { testing || KeychainShelf.usable }
-    var entitledToPasskeys: Bool { Preferences.entitledToPasskeys }
+
+    /// Asked of the running process's own signature, which is the only thing
+    /// that decides it — a profile file in the bundle proves nothing on its
+    /// own, and an ad-hoc build has neither.
+    var entitledToPasskeys: Bool {
+        guard let task = SecTaskCreateFromSelf(nil) else { return false }
+        let value = SecTaskCopyValueForEntitlement(
+            task, "com.apple.developer.web-browser.public-key-credential" as CFString, nil
+        )
+        return (value as? Bool) == true
+    }
+
     var spellingCorrection: Bool { NSSpellChecker.isAutomaticSpellingCorrectionEnabled }
     var inlinePredictions: Bool { Preferences.macPredicts }
 }

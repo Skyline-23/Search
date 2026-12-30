@@ -1,4 +1,3 @@
-import Security
 import SwiftUI
 import WebKit
 
@@ -1394,16 +1393,6 @@ final class Preferences: ObservableObject {
     /// its profile embedded. Fixed for the life of the process.
     let passkeysPossible: Bool
 
-    /// Asked of the running process's own signature, which is the only thing
-    /// that decides it — a profile file in the bundle proves nothing on its
-    /// own, and an ad-hoc build has neither.
-    static var entitledToPasskeys: Bool {
-        guard let task = SecTaskCreateFromSelf(nil) else { return false }
-        let value = SecTaskCopyValueForEntitlement(
-            task, "com.apple.developer.web-browser.public-key-credential" as CFString, nil
-        )
-        return (value as? Bool) == true
-    }
     @Published var downloads: URL {
         didSet { store.set(downloads.path, forKey: "downloads") }
     }

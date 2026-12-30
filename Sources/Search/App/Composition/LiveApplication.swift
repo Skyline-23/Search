@@ -202,7 +202,8 @@ final class LiveApplication: ApplicationSource {
                                                socket: keeper.socket,
                                                events: AppleConnectionEvent.events(for: desktop),
                                                probe: Store.testing ? ProbeAppleConnections() : nil),
-            passkeys: Passkeys(offers: preferences.$passkeys.eraseToAnyPublisher(), permission: permission)
+            passkeys: Passkeys(offers: preferences.$passkeys.eraseToAnyPublisher(), permission: permission,
+                               securityKeys: Store.testing || preferences.passkeysPossible)
         )
         return AppDependencies(
             desktop: desktop,

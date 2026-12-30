@@ -55,10 +55,10 @@ final class PasskeysOfferedTests: XCTestCase {
         store.set(true, forKey: "passkeys")
         store.set(false, forKey: "passkeys.for")
         let prefs = isolatedPreferences(store: store)
-        let first = Passkeys(offers: prefs.$passkeys.eraseToAnyPublisher(), permission: PasskeyPermission(source: nil))
+        let first = Passkeys(offers: prefs.$passkeys.eraseToAnyPublisher(), permission: PasskeyPermission(source: nil), securityKeys: false)
         store.set(false, forKey: "passkeys")
         let reloaded = isolatedPreferences(store: store)
-        let second = Passkeys(offers: reloaded.$passkeys.eraseToAnyPublisher(), permission: PasskeyPermission(source: nil))
+        let second = Passkeys(offers: reloaded.$passkeys.eraseToAnyPublisher(), permission: PasskeyPermission(source: nil), securityKeys: false)
         XCTAssertTrue(first.offersPasskeys)
         XCTAssertFalse(second.offersPasskeys)
         prefs.passkeys = false
@@ -70,27 +70,29 @@ final class PasskeysOfferedTests: XCTestCase {
 
     func testTogglingOnlyRearmsPagesInThatApplication() throws {
         _ = NSApplication.shared
-        let one = isolatedWindows().makeWindow(record: WindowRecord())
-        let two = isolatedWindows().makeWindow(record: WindowRecord())
+        let one = isolatedWindows { $0.signIn.passkeys = TestPasskeys(securityKeys: true) }
+            .makeWindow(record: WindowRecord())
+        let two = isolatedWindows { $0.signIn.passkeys = TestPasskeys(securityKeys: false) }
+            .makeWindow(record: WindowRecord())
         defer { one.closeAll(); two.closeAll() }
         one.newTab()
         two.newTab()
         let first = try XCTUnwrap(one.tabs.last).web.configuration.userContentController
         let second = try XCTUnwrap(two.tabs.last).web.configuration.userContentController
-        func check(_ scripts: WKUserContentController, offers: Bool) {
+        func check(_ scripts: WKUserContentController, offers: Bool, securityKeys: Bool) {
             let sources = scripts.userScripts.map(\.source)
             XCTAssertEqual(sources.contains(PasskeyRelay.page), offers)
             XCTAssertEqual(sources.contains(FormRelay.withoutPasskeys), !offers)
-            XCTAssertEqual(sources.contains(PasskeyRelay.keysOnly), !offers && Passkeys.securityKeysPossible)
+            XCTAssertEqual(sources.contains(PasskeyRelay.keysOnly), !offers && securityKeys)
         }
-        check(first, offers: false)
-        check(second, offers: false)
+        check(first, offers: false, securityKeys: true)
+        check(second, offers: false, securityKeys: false)
         one.prefs.passkeys = true
-        check(first, offers: true)
-        check(second, offers: false)
+        check(first, offers: true, securityKeys: true)
+        check(second, offers: false, securityKeys: false)
         two.prefs.passkeys = true
         one.prefs.passkeys = false
-        check(first, offers: false)
-        check(second, offers: true)
+        check(first, offers: false, securityKeys: true)
+        check(second, offers: true, securityKeys: false)
     }
 }

@@ -677,7 +677,7 @@ final class ICloudSync: ObservableObject {
     }
 
     /// The running process's own signature, as for passkeys
-    /// (Preferences.entitledToPasskeys): the container, with CloudKit.
+    /// (MacPreferenceSystem.entitledToPasskeys): the container, with CloudKit.
     nonisolated static var entitled: Bool {
         guard let task = SecTaskCreateFromSelf(nil) else { return false }
         let containers = SecTaskCopyValueForEntitlement(task, "com.apple.developer.icloud-container-identifiers" as CFString, nil)

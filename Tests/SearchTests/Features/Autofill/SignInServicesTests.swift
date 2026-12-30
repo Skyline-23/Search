@@ -47,6 +47,7 @@ final class SignInServicesTests: XCTestCase {
         let changes = PassthroughSubject<WKWebView, Never>()
         var offerChanges: AnyPublisher<WKWebView, Never> { changes.eraseToAnyPublisher() }
         let permission = PasskeyPermission(source: nil)
+        let securityKeysPossible = false
         let activity = PasskeyActivity()
         var offers: [Passkeys.Offered] = []
         var signed: [Data] = []

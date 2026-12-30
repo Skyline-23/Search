@@ -44,9 +44,14 @@ final class Passkeys: NSObject {
     private var preference: AnyCancellable?
 
     let permission: PasskeyPermission
+    /// The entitlement is fixed at launch. Script delivery and request
+    /// validation must use the same capability, even with passkeys off.
+    let securityKeysPossible: Bool
     private(set) var activity = PasskeyActivity()
 
-    init(offers: AnyPublisher<Bool, Never>, permission: PasskeyPermission) {
+    init(offers: AnyPublisher<Bool, Never>, permission: PasskeyPermission, securityKeys: Bool) {
+        if #available(macOS 14.4, *) { securityKeysPossible = securityKeys }
+        else { securityKeysPossible = false }
         self.permission = permission
         super.init()
         preference = offers.removeDuplicates().sink { [weak self] in self?.offersPasskeys = $0 }
@@ -275,7 +280,7 @@ final class Passkeys: NSObject {
         if keysOnly {
             // One from under the field is never refused: it waits.
             if kind == "get", body["conditional"] as? Bool == true { return answer.resolve(Passkeys.failure("Wait", "")) }
-            guard Passkeys.securityKeysPossible, Passkeys.forSecurityKey(body) else {
+            guard securityKeysPossible, Passkeys.forSecurityKey(body) else {
                 return refuse(answer, "NotAllowedError", "The operation either timed out or was not allowed.")
             }
         }
@@ -428,15 +433,6 @@ final class Passkeys: NSObject {
         }
         begin(requests, token: token, in: window, answer: answer)
         prfKey = Passkeys.pageKey(body)
-    }
-
-    /// With passkeys off, whether a security key can still be asked for: in
-    /// a build that can reach one (Apple's browser entitlement; a test run
-    /// rehearses instead), on a macOS that has the key's own request for
-    /// browsers (14.4).
-    static var securityKeysPossible: Bool {
-        guard #available(macOS 14.4, *) else { return false }
-        return Store.testing || Preferences.entitledToPasskeys
     }
 
     /// A request only a security key answers: a sign-in whose list of keys

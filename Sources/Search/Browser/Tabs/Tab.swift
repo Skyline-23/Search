@@ -1770,7 +1770,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if !options.passkeys {
             // A security key still works with passkeys off: Search's handling
             // goes first, and the off patch hands it only what a key answers.
-            if Passkeys.securityKeysPossible {
+            if services.passkeys.securityKeysPossible {
                 add(PasskeyRelay.keysOnly, .atDocumentStart, mainFrameOnly: false, in: .page)
             }
             add(FormRelay.withoutPasskeys, .atDocumentStart, mainFrameOnly: false, in: .page)
