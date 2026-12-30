@@ -1,3 +1,4 @@
+import AutofillRules
 import Foundation
 
 extension Browser {

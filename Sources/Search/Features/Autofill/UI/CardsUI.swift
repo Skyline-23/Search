@@ -1,6 +1,7 @@
 import Combine
 import AppKit
 import SwiftUI
+import AutofillRules
 
 // What you see of saved cards and addresses (Cards.swift): the question
 // after a form with a card went out, and the list in Settings › Passwords,

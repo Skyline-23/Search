@@ -1,4 +1,5 @@
 import AppKit
+import AutofillRules
 import Combine
 import SwiftUI
 import WebKit

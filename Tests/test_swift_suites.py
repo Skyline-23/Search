@@ -150,6 +150,12 @@ class SwiftSuitesTests(unittest.TestCase):
         self.assertIn("SearchApplePasswordsTests", chosen)
         self.assertIn("SearchWebTests", chosen)
 
+    def test_card_rules_reach_the_form_and_the_window_probe(self):
+        chosen = self.plan.select([CORE / "Sources/AutofillRules/CardNumber.swift"])
+        self.assertTrue({"AutofillRulesTests", "SearchSignInTests", "SearchWindowTests"} <= chosen)
+        self.assertEqual(self.plan.select([CORE / "Tests/AutofillRulesTests/CardNumberTests.swift"]),
+                         {"AutofillRulesTests"})
+
     def test_pairing_journeys_are_independent_of_a_ui_test_edit(self):
         path = Path("Features/Autofill")
         ui = TESTS / path / "SignInServicesTests.swift"

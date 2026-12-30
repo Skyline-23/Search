@@ -10,7 +10,7 @@ let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = 
     ("SearchWindowTests", ["App", "Profiles", "Browser/Spaces", "Platform"],
      ["FolderSync", "PopoverPresentation", "RequestPolicies", "LocalDocuments", "ExtensionRelay", "EventDelivery",
       .product(name: "PlaybackRules", package: "SearchCore"), .product(name: "TranslationRules", package: "SearchCore"),
-      .product(name: "TabPolicy", package: "SearchCore"),
+      .product(name: "TabPolicy", package: "SearchCore"), .product(name: "AutofillRules", package: "SearchCore"),
       .product(name: "URLRules", package: "SearchCore"), .product(name: "SyncModels", package: "SearchCore")]),
     ("SearchTabTests", ["Browser/Tabs"],
      ["PopoverPresentation", "LocalDocuments", "EventDelivery", .product(name: "TabPolicy", package: "SearchCore"), .product(name: "WebFeeds", package: "SearchCore"),

@@ -1,4 +1,5 @@
 import AppKit
+import AutofillRules
 import Combine
 import Foundation
 import LocalAuthentication
@@ -6,7 +7,7 @@ import WebKit
 import XCTest
 @testable import Search
 
-/// Saved cards and addresses (#2013, idea 487): the number's checks, where a
+/// Saved cards and addresses (#2013, idea 487): where a
 /// card may be offered, Touch ID's minute, the test run's shelf, and the
 /// form script's card boxes. Made-up test numbers only (the card networks'
 /// published test numbers), no keychain, no window, no network.
@@ -28,48 +29,6 @@ final class SavedCardsTests: XCTestCase {
     override func tearDown() async throws {
         holding = []
         try await super.tearDown()
-    }
-
-    // MARK: - the number
-
-    func testLuhnAndBrands() {
-        let known: [(String, CardBrand)] = [
-            ("4242424242424242", .visa), ("4000056655665556", .visa), ("5555555555554444", .mastercard),
-            ("2223003122003222", .mastercard), ("378282246310005", .amex), ("6011111111111117", .discover),
-            ("3566002020360505", .jcb), ("30569309025904", .diners), ("6200000000000005", .unionpay),
-        ]
-        for (number, brand) in known {
-            XCTAssertTrue(CardNumber.luhn(number), number)
-            XCTAssertEqual(CardNumber.brand(number), brand, number)
-            XCTAssertTrue(CardNumber.valid(number), number)
-        }
-        XCTAssertFalse(CardNumber.luhn("4242424242424241"), "one digit off")
-        XCTAssertFalse(CardNumber.valid("37828224631000"), "an Amex number one digit short")
-        XCTAssertFalse(CardNumber.luhn("0000"), "too short")
-        XCTAssertFalse(CardNumber.luhn("42424242424242424242"), "too long")
-    }
-
-    func testCleaningWhatWasTyped() {
-        XCTAssertEqual(CardNumber.clean("4242 4242 4242 4242"), "4242424242424242")
-        XCTAssertEqual(CardNumber.clean("4242-4242-4242-4242"), "4242424242424242")
-        XCTAssertNil(CardNumber.clean("4242 4242 4242 424a"), "a letter is no card")
-        XCTAssertNil(CardNumber.clean("4242"), "too few digits")
-        XCTAssertNil(CardNumber.clean(""))
-        XCTAssertEqual(CardNumber.masked("4242"), "•••• 4242")
-    }
-
-    func testExpiryAsWritten() {
-        let august29 = CardExpiry(month: 8, year: 2029)
-        for text in ["08/29", "8/2029", "08 / 29", "0829", "082029", "2029-08", "8/29"] {
-            XCTAssertEqual(CardExpiry.parse(text), august29, text)
-        }
-        XCTAssertNil(CardExpiry.parse("13/29"), "no thirteenth month")
-        XCTAssertNil(CardExpiry.parse("08/2"))
-        XCTAssertNil(CardExpiry.parse("soon"))
-        XCTAssertEqual(august29?.short, "08/29")
-        let june2026 = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 6, day: 30))!
-        XCTAssertFalse(CardExpiry(month: 6, year: 2026)!.expired(at: june2026), "good through its month's last day")
-        XCTAssertTrue(CardExpiry(month: 5, year: 2026)!.expired(at: june2026))
     }
 
     /// The number never prints, and a fill hands over only the kinds asked
