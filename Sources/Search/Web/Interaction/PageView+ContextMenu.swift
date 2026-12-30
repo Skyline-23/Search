@@ -1,7 +1,18 @@
 import Combine
 import WebKit
 
+/// Only the requesting linkmenu operation owns this observation. If it
+/// times out, a subsequent menu cannot execute the old request.
+@MainActor
+final class PageMenuProbe {
+    let choice: String
+    fileprivate(set) var titles: [String] = []
+
+    init(choice: String) { self.choice = choice }
+}
+
 struct PageMenuState {
+    weak var probe: PageMenuProbe?
     fileprivate var selection: String?
     fileprivate var selected: (text: String, at: Date)?
     fileprivate var webSearch: (target: AnyObject?, action: Selector?) = (nil, nil)
@@ -195,9 +206,10 @@ extension PageView {
         menuState.selected = nil
         // The bench's linkmenu: the item it names is chosen as the menu
         // comes up, the way a hand would choose it, and the menu goes.
-        if Store.testing, let title = PageView.picking {
-            PageView.picking = nil
-            PageView.lastMenu = menu.items.filter { !$0.isSeparatorItem }.map { item in
+        if Store.testing, let probe = menuState.probe {
+            menuState.probe = nil
+            let title = probe.choice
+            probe.titles = menu.items.filter { !$0.isSeparatorItem }.map { item in
                 item.submenu.map { sub in item.title + " › " + sub.items.filter { !$0.isSeparatorItem }.map(\.title).joined(separator: " | ") } ?? item.title
             }
             RunLoop.main.perform(inModes: [.eventTracking, .default]) {
@@ -243,10 +255,6 @@ extension PageView {
 
     @objc private func translatePage(_ item: NSMenuItem) { emit(.translate) }
 
-    /// The item the bench's linkmenu will choose in the next menu.
-    static var picking: String?
-    /// The titles of the last menu the bench's linkmenu opened.
-    static var lastMenu: [String] = []
     func keepSelection(_ text: String) { menuState.selected = (text, Date()) }
     @objc private func goToSelection(_ item: NSMenuItem) {
         if let url = item.representedObject as? URL { emit(.goTo(url)) }

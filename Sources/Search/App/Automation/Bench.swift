@@ -1486,7 +1486,8 @@ final class Bench {
             let web = tab.web
             let inView = NSPoint(x: x, y: web.isFlipped ? y : web.bounds.height - y)
             let point = web.convert(inView, to: nil)
-            PageView.picking = pick
+            let probe = PageMenuProbe(choice: pick)
+            web.menuState.probe = probe
             for type in [NSEvent.EventType.rightMouseDown, .rightMouseUp] {
                 guard let event = NSEvent.mouseEvent(
                     with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -1496,12 +1497,11 @@ final class Bench {
                 if type == .rightMouseDown { web.rightMouseDown(with: event) } else { web.rightMouseUp(with: event) }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-                PageView.picking = nil
                 answer([
                     "tabs": browser.tabs.map { Bench.short($0) },
                     "urls": browser.tabs.map { $0.address?.absoluteString ?? "" },
                     "active": browser.activeID.flatMap { id in browser.tabs.first { $0.id == id } }.map { Bench.short($0) } ?? "",
-                    "menu": PageView.lastMenu,
+                    "menu": probe.titles,
                 ])
             }
 
