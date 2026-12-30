@@ -2,6 +2,7 @@ import SwiftUI
 import WebKit
 import Combine
 import EventDelivery
+import TabPolicy
 
 /// The observable state for one window. Actions live beside the feature that owns them.
 @MainActor

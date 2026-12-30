@@ -1,4 +1,5 @@
 import Foundation
+import TabPolicy
 
 extension Browser {
     /// Apply only window effects here. TabFocusChange decides what is a

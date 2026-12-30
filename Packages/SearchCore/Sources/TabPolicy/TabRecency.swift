@@ -2,15 +2,17 @@ import Foundation
 
 /// The order of visits and the order of cards are different. A link
 /// opened behind a page gets a card but is never a previous visit.
-struct TabRecency: Sendable {
-    private(set) var recent: [UUID] = []
+public struct TabRecency: Sendable {
+    public private(set) var recent: [UUID] = []
     private var used: [UUID] = []
     private var checkedRevision: UUID?
+
+    public init() {}
 
     /// The order changes every hop. Membership needs to be checked only
     /// when the rows have changed. A caller with no revision (the small
     /// windows) supplies all of its live IDs on every visit.
-    mutating func leave(_ id: UUID, revision: UUID?, alive: (UUID) -> Bool) {
+    public mutating func leave(_ id: UUID, revision: UUID?, alive: (UUID) -> Bool) {
         if revision == nil || checkedRevision != revision {
             recent.removeAll { !alive($0) }
             used.removeAll { !alive($0) }
@@ -26,16 +28,16 @@ struct TabRecency: Sendable {
         order.insert(id, at: 0)
     }
 
-    mutating func openedBehind(_ id: UUID) {
+    public mutating func openedBehind(_ id: UUID) {
         Self.promote(id, in: &used)
         checkedRevision = nil
     }
 
-    func lastLeft(among row: Set<UUID>, other id: UUID?) -> UUID? {
+    public func lastLeft(among row: Set<UUID>, other id: UUID?) -> UUID? {
         recent.first { $0 != id && row.contains($0) }
     }
 
-    func cards(row: [UUID], current: UUID?, behindFirst: Bool, limit: Int) -> [UUID] {
+    public func cards(row: [UUID], current: UUID?, behindFirst: Bool, limit: Int) -> [UUID] {
         guard limit > 0 else { return [] }
         let valid = Set(row)
         let back = behindFirst ? nil : lastLeft(among: valid, other: current)

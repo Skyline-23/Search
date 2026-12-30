@@ -7,7 +7,9 @@ import Foundation
 /// so back walks to tabs further away rather than between the same two.
 /// Going to a tab any other way after walking back drops the steps ahead,
 /// as a page's Back and Forward do.
-struct TabJumps {
+public struct TabJumps: Sendable {
+    public init() {}
+
     private(set) var trail: [UUID] = []
     /// Where the tab on screen is in the trail.
     private(set) var index = -1
@@ -15,7 +17,7 @@ struct TabJumps {
 
     /// A tab gone to. One reached by `step` is already where the trail is,
     /// and changes nothing.
-    mutating func visit(_ id: UUID) {
+    public mutating func visit(_ id: UUID) {
         if trail.indices.contains(index), trail[index] == id { return }
         if index + 1 < trail.count { trail.removeSubrange((index + 1)...) }
         if let earlier = trail.firstIndex(of: id) { trail.remove(at: earlier) }
@@ -29,7 +31,7 @@ struct TabJumps {
     /// kept, for when its space is back. Nil at either end, and the trail
     /// stays where it was. Going to the tab found is then no new visit: it
     /// is already where the trail is.
-    mutating func step(back: Bool, usable: (UUID) -> Bool) -> UUID? {
+    public mutating func step(back: Bool, usable: (UUID) -> Bool) -> UUID? {
         let direction = back ? -1 : 1
         var position = index + direction
         while trail.indices.contains(position) {
