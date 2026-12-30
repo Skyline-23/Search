@@ -86,6 +86,38 @@ final class FileExportsTests: XCTestCase {
         XCTAssertEqual(roots.map(\.title), ["Kept"])
     }
 
+    func testSettingsUseTheSameOrderedWriterAndNeverRevealAFileOnFailure() async throws {
+        struct SettingsDestination: ExportDestination {
+            func write(_ data: Data, to file: URL) throws {
+                XCTAssertFalse(Thread.isMainThread)
+                try data.write(to: file, options: .atomic)
+            }
+        }
+        let exports = FileExports(destination: SettingsDestination())
+        let channel = FileExports.Reports()
+        var results: [FileExports.Receipt] = []
+        let subscription = channel.finished.sink { results.append($0) }
+        defer { subscription.cancel() }
+        let file = destination("settings.json")
+        let settings = SettingsTransfer(sidebar: true, newTabAfterCurrent: false, sendsPrivacySignal: true)
+        let first = exports.save(.bookmarks([]), to: file)
+        let final = exports.save(.settings(settings), to: file, reportingTo: channel)
+        XCTAssertTrue(exports.isSaving)
+        _ = await first.value
+        let message = await final.value
+        XCTAssertEqual(message, "Settings exported")
+        XCTAssertEqual(try SettingsTransfer.read(file), settings)
+        XCTAssertEqual(results.first?.file, file)
+        let previous = try Data(contentsOf: file)
+        let oversized = SettingsTransfer(customFilters: String(repeating: "a", count: SettingsTransfer.byteLimit))
+        let error = await exports.save(.settings(oversized), to: file, reportingTo: channel).value
+        XCTAssertTrue(error.hasPrefix("Couldn't save settings"))
+        XCTAssertEqual(results.count, 2)
+        XCTAssertNil(results.last?.file)
+        XCTAssertEqual(try Data(contentsOf: file), previous)
+        XCTAssertFalse(exports.isSaving)
+    }
+
     func testSpacesKeepTheirFormatAndErrorsReachTheCallerOffTheWriteQueue() async throws {
         let bundle = SpacesExport.Bundle(profiles: [.init(name: "One", spaces: [.init(name: "Work")])])
         struct CheckedDestination: ExportDestination {

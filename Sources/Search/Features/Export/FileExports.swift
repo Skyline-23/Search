@@ -10,12 +10,14 @@ final class FileExports {
         case bookmarks([Bookmark])
         case history([History])
         case spaces(SpacesExport.Bundle)
+        case settings(SettingsTransfer)
 
-        fileprivate var name: String {
+        fileprivate var descriptionForFailure: String {
             switch self {
-            case .bookmarks: "bookmarks"
-            case .history: "history"
-            case .spaces: "spaces"
+            case .bookmarks: "the bookmarks"
+            case .history: "the history"
+            case .spaces: "the spaces"
+            case .settings: "settings"
             }
         }
 
@@ -23,6 +25,7 @@ final class FileExports {
             switch self {
             case .bookmarks(let roots): return .bookmarks(roots)
             case .spaces(let bundle): return .spaces(bundle)
+            case .settings(let settings): return .settings(settings)
             case .history(let stores):
                 for store in stores { await store.finishLoading() }
                 // Read all the stores in one turn, after the last suspension.
@@ -34,7 +37,8 @@ final class FileExports {
     }
 
     struct Receipt {
-        let file: URL
+        /// A failed save must not offer to reveal a previous file at this path.
+        let file: URL?
         let message: String
     }
 
@@ -62,17 +66,18 @@ final class FileExports {
                 pending -= 1
                 if pending == 0 { tail = nil }
             }
-            let message: String
+            let receipt: Receipt
             do {
                 let contents = try await source.snapshot()
                 _ = await previous?.value
-                message = try await writer.save(contents, to: file)
+                let message = try await writer.save(contents, to: file)
+                receipt = Receipt(file: file, message: message)
             } catch {
                 _ = await previous?.value
-                message = "Couldn't save the \(source.name): \(error.localizedDescription)"
+                receipt = Receipt(file: nil, message: "Couldn't save \(source.descriptionForFailure): \(error.localizedDescription)")
             }
-            reports?.events.send(Receipt(file: file, message: message))
-            return message
+            reports?.events.send(receipt)
+            return receipt.message
         }
         tail = task
         return task
@@ -109,9 +114,12 @@ private enum ExportSnapshot: Sendable {
     case bookmarks([Bookmark])
     case history([History.ListSnapshot])
     case spaces(SpacesExport.Bundle)
+    case settings(SettingsTransfer)
 
     func encode(for file: URL) throws -> (Data, String) {
         switch self {
+        case .settings(let settings):
+            return (try settings.encoded(), "Settings exported")
         case .history(let stores):
             let pages = HistoryExport.entries(stores)
             let count = pages.count

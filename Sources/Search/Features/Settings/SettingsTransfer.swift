@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 /// A settings file carries the choices that make sense on another Mac.
 /// Use the live setters on import so every open window sees the changes.
-struct SettingsTransfer: Codable, Equatable {
+struct SettingsTransfer: Codable, Equatable, Sendable {
     static let fileFormat = "search-settings"
     static let byteLimit = 1024 * 1024
 
@@ -32,7 +32,7 @@ struct SettingsTransfer: Codable, Equatable {
     // Optional additions keep version 1 files readable in both directions.
     var layout: Layout?
 
-    struct Layout: Codable, Equatable {
+    struct Layout: Codable, Equatable, Sendable {
         var switches: [String: Bool]?
         var sideIcons: Bool?
         var sideWidth: CGFloat?
@@ -201,12 +201,16 @@ struct SettingsTransfer: Codable, Equatable {
         return transfer
     }
 
-    func write(to file: URL) throws {
+    func encoded() throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         let data = try encoder.encode(self)
         guard data.count <= Self.byteLimit else { throw FileError.size }
-        try data.write(to: file, options: .atomic)
+        return data
+    }
+
+    func write(to file: URL) throws {
+        try encoded().write(to: file, options: .atomic)
     }
 
     @MainActor
@@ -423,13 +427,9 @@ extension Browser {
         panel.accessoryView = includeFilters
         let save: (NSApplication.ModalResponse) -> Void = { [weak self] result in
             guard result == .OK, let file = panel.url, let self else { return }
-            do {
-                let settings = SettingsTransfer.capture(self.prefs, filters: self.pageServices.loading.filters, includeFilters: includeFilters.state == .on)
-                try settings.write(to: file)
-                self.announce("Settings exported", file: file)
-            } catch {
-                self.announce("Couldn't save settings: \(error.localizedDescription)")
-            }
+            let settings = SettingsTransfer.capture(self.prefs, filters: self.pageServices.loading.filters,
+                                                    includeFilters: includeFilters.state == .on)
+            self.export(.settings(settings), to: file)
         }
         if let window { panel.beginSheetModal(for: window, completionHandler: save) } else { save(panel.runModal()) }
     }
