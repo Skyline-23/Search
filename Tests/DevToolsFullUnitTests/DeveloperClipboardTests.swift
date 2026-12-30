@@ -18,8 +18,10 @@ private final class InspectorTestBoard: NSObject, SearchDevToolsPasteboard {
 }
 
 extension DeveloperTools {
-    convenience init(defaults: UserDefaults, owner: DeveloperDockOwner?) {
-        self.init(defaults: defaults, owner: owner, clipboard: DeveloperClipboard(source: InspectorTestBoard()))
+    convenience init(defaults: UserDefaults, owner: DeveloperDockOwner?,
+                     folders: any InspectorFolders = InspectorTestFolders()) {
+        self.init(defaults: defaults, owner: owner, clipboard: DeveloperClipboard(source: InspectorTestBoard()),
+                  folders: folders)
     }
 }
 
@@ -28,7 +30,8 @@ final class DeveloperClipboardTests: XCTestCase {
     func testCopyOnlyOpensTheRequestingInspectorsBoardAndReplacesAllFormats() {
         let board = InspectorTestBoard()
         let other = DeveloperTools(defaults: DevMemoryDefaults(), owner: nil)
-        let tools = DeveloperTools(defaults: DevMemoryDefaults(), owner: nil, clipboard: DeveloperClipboard(source: board))
+        let tools = DeveloperTools(defaults: DevMemoryDefaults(), owner: nil, clipboard: DeveloperClipboard(source: board),
+                                   folders: InspectorTestFolders())
         other.clipboard.copy("other")
         XCTAssertFalse(board.isOpen)
         let data = ConsoleStyledCopy.rtf(NSAttributedString(string: "one"))

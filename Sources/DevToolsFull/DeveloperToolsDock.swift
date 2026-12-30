@@ -155,7 +155,7 @@ final class DeveloperTools: ObservableObject {
     private lazy var renderer = InspectorRenderer()
     lazy var cookieWrites = DeveloperApplication.CookieWrites()
     lazy var reloads = DeveloperServiceWorkerReloads(defaults: defaults, inspection: inspection)
-    lazy var files = DeveloperSourceFiles(defaults: defaults, inspection: inspection)
+    lazy var files = DeveloperSourceFiles(defaults: defaults, inspection: inspection, folders: folders)
     private(set) weak var owner: DeveloperDockOwner?
     private let keys = DeveloperToolsKeys()
     private(set) var detached: DeveloperToolsWindow?
@@ -180,7 +180,11 @@ final class DeveloperTools: ObservableObject {
 
     let clipboard: DeveloperClipboard
 
-    init(defaults: UserDefaults, owner: DeveloperDockOwner?, clipboard: DeveloperClipboard) {
+    private let folders: any InspectorFolders
+
+    init(defaults: UserDefaults, owner: DeveloperDockOwner?, clipboard: DeveloperClipboard,
+         folders: any InspectorFolders) {
+        self.folders = folders
         self.clipboard = clipboard
         self.owner = owner
         self.defaults = defaults

@@ -37,7 +37,8 @@ public final class FullPlugin: NSObject, SearchDevToolsPlugin, DevToolsOwner, De
 
     private(set) lazy var tools = DeveloperTools(
         defaults: host?.defaults ?? DevMemoryDefaults(), owner: self,
-        clipboard: DeveloperClipboard(source: host as? SearchDevToolsPasteboard ?? LegacyPasteboard()))
+        clipboard: DeveloperClipboard(source: host as? SearchDevToolsPasteboard ?? LegacyPasteboard()),
+        folders: MacInspectorFolders())
 
     private lazy var finder = InspectorFinder()
     private lazy var fonts = InspectorFonts(source: MacInspectorFonts())

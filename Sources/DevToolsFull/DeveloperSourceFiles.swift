@@ -6,13 +6,15 @@ import Foundation
 final class DeveloperSourceFiles {
     private let defaults: UserDefaults
     private let inspection: DeveloperInspection
+    private let folders: any InspectorFolders
 
-    lazy var workspace = DeveloperWorkspace(defaults: defaults, inspection: inspection)
-    lazy var overrides = DeveloperLocalOverrides(defaults: defaults)
+    lazy var workspace = DeveloperWorkspace(defaults: defaults, inspection: inspection, picker: folders)
+    lazy var overrides = DeveloperLocalOverrides(defaults: defaults, picker: folders)
     lazy var snippets = DeveloperSnippets(defaults: defaults)
     lazy var mapQueue = DeveloperSourceMapQueue()
 
-    init(defaults: UserDefaults, inspection: DeveloperInspection) {
+    init(defaults: UserDefaults, inspection: DeveloperInspection, folders: any InspectorFolders) {
+        self.folders = folders
         self.defaults = defaults
         self.inspection = inspection
     }

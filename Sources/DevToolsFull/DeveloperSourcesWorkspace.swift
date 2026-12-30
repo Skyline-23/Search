@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 // Chrome's Workspace (Sources ▸ Workspace, "Add folder to workspace"): a
@@ -42,6 +43,8 @@ final class DeveloperWorkspace: ObservableObject {
     static let defaultExcludePattern =
         #"/node_modules/|/bower_components/|/\.devtools|/\.git/|/\.sass-cache/|/\.hg/|/\.idea/|/\.svn/|/\.cache/|/\.project/|/Thumbs.db$|/ehthumbs.db$|/Desktop.ini$|/\$RECYCLE.BIN/"#
     static let fileLimit = 50_000
+    private let picker: any InspectorFolders
+    private var selection: AnyCancellable?
     private let defaults: UserDefaults
 
     @Published private(set) var folders: [Folder]
@@ -64,7 +67,8 @@ final class DeveloperWorkspace: ObservableObject {
 
     private let inspection: DeveloperInspection
 
-    init(defaults: UserDefaults, inspection: DeveloperInspection) {
+    init(defaults: UserDefaults, inspection: DeveloperInspection, picker: any InspectorFolders) {
+        self.picker = picker
         self.inspection = inspection
         self.defaults = defaults
         folders = (defaults.data(forKey: Self.key)).flatMap { try? JSONDecoder().decode([Folder].self, from: $0) } ?? []
@@ -226,7 +230,8 @@ final class DeveloperWorkspace: ObservableObject {
             session?.message = "Only http and https pages can have a workspace."
             return
         }
-        DeveloperLocalOverrides.pickFolder(message: "Add folder to workspace for \(origin)", prompt: "Add") { [weak self] url in
+        selection?.cancel()
+        selection = picker.choose(.workspace(origin: origin)).prefix(1).sink { [weak self] url in
             self?.add(url, origin: origin)
         }
     }

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -29,6 +30,8 @@ final class DeveloperLocalOverrides: ObservableObject {
     private static let folderKey = "DeveloperLocalOverridesFolder"
     private static let enabledKey = "DeveloperLocalOverridesEnabled"
     private static let disabledKey = "DeveloperLocalOverridesDisabledFiles"
+    private let picker: any InspectorFolders
+    private var selection: AnyCancellable?
     private let defaults: UserDefaults
 
     @Published private(set) var folder: URL?
@@ -63,7 +66,8 @@ final class DeveloperLocalOverrides: ObservableObject {
         let headerCount: Int
     }
 
-    init(defaults: UserDefaults) {
+    init(defaults: UserDefaults, picker: any InspectorFolders) {
+        self.picker = picker
         self.defaults = defaults
         folder = defaults.string(forKey: Self.folderKey).map { URL(fileURLWithPath: $0, isDirectory: true) }
         enabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
@@ -190,11 +194,7 @@ final class DeveloperLocalOverrides: ObservableObject {
     /// Chrome's "Override headers": the editor for an address's response
     /// headers, the folder chosen first when there is none.
     func overrideHeaders(url: String, response: [DeveloperHeaderOverrides.Header], session: DeveloperToolsSession?) {
-        let open = { [weak self, weak session] in
-            guard let self else { return }
-            DeveloperHeaderOverridesEditor.present(url: url, response: response, overrides: self, session: session)
-        }
-        if folder == nil { chooseFolder(then: open) } else { open() }
+        usingFolder(for: .headers(url, response), session: session)
     }
 
     /// Parses the checked `.headers` files.
@@ -218,26 +218,38 @@ final class DeveloperLocalOverrides: ObservableObject {
 
     // MARK: The folder
 
-    /// Chrome's "Select folder for overrides".
-    func chooseFolder(then done: (() -> Void)? = nil) {
-        Self.pickFolder(message: "Select folder for overrides") { [weak self] url in
-            self?.setFolder(url)
-            done?()
+    private enum Action {
+        case headers(String, [DeveloperHeaderOverrides.Header])
+        case save(String, String, reveal: Bool)
+    }
+
+    func chooseFolder() { requestFolder() }
+
+    private func usingFolder(for action: Action, session: DeveloperToolsSession?) {
+        if folder == nil { requestFolder(for: action, session: session) }
+        else { perform(action, session: session) }
+    }
+
+    private func requestFolder(for action: Action? = nil, session: DeveloperToolsSession? = nil) {
+        selection?.cancel()
+        selection = picker.choose(.overrides).prefix(1).sink { [weak self, weak session] url in
+            guard let self else { return }
+            self.setFolder(url)
+            if let action { self.perform(action, session: session) }
         }
     }
 
-    /// The folder panel Overrides and Workspace (DeveloperWorkspace) share.
-    static func pickFolder(message: String, prompt: String = "Select", then done: @escaping @MainActor (URL) -> Void) {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.prompt = prompt
-        panel.message = message
-        panel.begin { response in
-            guard response == .OK, let url = panel.url else { return }
-            MainActor.assumeIsolated { done(url) }
+    private func perform(_ action: Action, session: DeveloperToolsSession?) {
+        switch action {
+        case .headers(let url, let response):
+            DeveloperHeaderOverridesEditor.present(url: url, response: response, overrides: self, session: session)
+        case .save(let url, let content, let reveal):
+            do {
+                try save(url: url, content: content)
+                if reveal, let session, isOverridden(url), session.resources.contains(where: { $0.url == url }) {
+                    session.revealSource(url: url, line: 1)
+                }
+            } catch { session?.message = error.localizedDescription }
         }
     }
 
@@ -255,7 +267,10 @@ final class DeveloperLocalOverrides: ObservableObject {
     }
 
     /// Chrome's "Clear configuration": forget the folder (its files stay).
-    func clearConfiguration() { setFolder(nil) }
+    func clearConfiguration() {
+        selection = nil
+        setFolder(nil)
+    }
 
     /// Lists the folder's files and reads them.
     func scan() {
@@ -314,12 +329,8 @@ final class DeveloperLocalOverrides: ObservableObject {
 
     /// Chrome's "Override content": the file as the page has it, copied to
     /// the folder (chosen first when there is none).
-    func overrideContent(url: String, content: String, session: DeveloperToolsSession?) {
-        let write = { [weak self, weak session] in
-            guard let self else { return }
-            do { try self.save(url: url, content: content) } catch { session?.message = error.localizedDescription }
-        }
-        if folder == nil { chooseFolder(then: write) } else { write() }
+    func overrideContent(url: String, content: String, session: DeveloperToolsSession?, reveal: Bool = false) {
+        usingFolder(for: .save(url, content, reveal: reveal), session: session)
     }
 
     /// The navigator's "Override content": the page's copy is fetched, saved,
