@@ -1,16 +1,15 @@
 import Combine
+import ContentRules
 import CryptoKit
 import Foundation
-import os
+import RequestPolicies
 import WebKit
-import ContentRules
 
 @MainActor
 final class CustomFilters: ObservableObject {
     nonisolated static let identifierPrefix = "office-shield-custom-"
     private static let manifestKey = "shield.customLists"
     private static let day: TimeInterval = 24 * 60 * 60
-    private nonisolated static let sizeLimit = 50_000_000
 
     @Published private(set) var enabled: Bool
     @Published private(set) var myFilters: String
@@ -48,7 +47,7 @@ final class CustomFilters: ObservableObject {
         enabled = settings.bool(forKey: "shield.custom")
         myFilters = settings.string(forKey: "shield.myFilters") ?? ""
         lists = (settings.stringArray(forKey: "shield.lists") ?? []).filter {
-            Self.subscriptionURL($0) != nil
+            FilterSubscription.url($0) != nil
         }
         attempts = settings.dictionary(forKey: "shield.listAttempts") as? [String: Double] ?? [:]
     }
@@ -92,26 +91,13 @@ final class CustomFilters: ObservableObject {
         compile()
     }
 
-    nonisolated static func subscriptionURL(_ text: String) -> URL? {
-        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard var parts = URLComponents(string: value), parts.scheme?.lowercased() == "https",
-              let host = parts.host?.lowercased(), !host.isEmpty,
-              parts.user == nil, parts.password == nil else { return nil }
-        parts.scheme = "https"
-        parts.host = host
-        parts.fragment = nil
-        if parts.port == 443 { parts.port = nil }
-        if parts.path.isEmpty { parts.path = "/" }
-        return parts.url
-    }
-
     func add(_ url: URL) {
         add([url])
     }
 
     func add(_ urls: [URL]) {
         var seen = Set(lists)
-        let new = urls.compactMap { Self.subscriptionURL($0.absoluteString)?.absoluteString }
+        let new = urls.compactMap { FilterSubscription.url($0.absoluteString)?.absoluteString }
             .filter { seen.insert($0).inserted }
         guard !new.isEmpty else { return }
         lists.append(contentsOf: new)
@@ -148,14 +134,14 @@ final class CustomFilters: ObservableObject {
             var changed = false
             for list in due {
                 guard !Task.isCancelled else { return }
-                guard lists.contains(list), let url = Self.subscriptionURL(list) else { continue }
+                guard lists.contains(list), let url = FilterSubscription.url(list) else { continue }
                 attempts[list] = Date().timeIntervalSince1970
                 settings.set(attempts, forKey: "shield.listAttempts")
                 do {
                     let data = try await downloads.fetch(url)
                     guard !Task.isCancelled else { return }
                     guard lists.contains(list) else { continue }
-                    if data.count > Self.sizeLimit { throw FilterError.tooLarge }
+                    if data.count > FilterSubscription.sizeLimit { throw FilterSubscription.Failure.tooLarge }
                     guard String(data: data, encoding: .utf8) != nil else { throw FilterError.encoding }
                     try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
                     try data.write(to: cacheFile(for: list), options: .atomic)
@@ -357,67 +343,14 @@ final class CustomFilters: ObservableObject {
     }
 
     private enum FilterError: LocalizedError {
-        case refused, tooLarge, encoding, noRuleStore, noCompiledList
+        case encoding, noRuleStore, noCompiledList
 
         var errorDescription: String? {
             switch self {
-            case .refused: return "The server refused the HTTPS download"
-            case .tooLarge: return "Filter lists can be up to 50 MB"
             case .encoding: return "The list isn't UTF-8 text"
             case .noRuleStore: return "WebKit has nowhere to compile custom filters"
             case .noCompiledList: return "WebKit did not return the compiled custom filters"
             }
         }
-    }
-
-    nonisolated static func download(_ url: URL, sessions: ProxySessions) async throws -> Data {
-        let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 15
-        config.timeoutIntervalForResource = 60
-        config.httpShouldSetCookies = false
-        config.urlCredentialStorage = nil
-        sessions.stamp(config)
-        let watcher = DownloadWatcher()
-        let session = URLSession(configuration: config, delegate: watcher, delegateQueue: nil)
-        defer { session.finishTasksAndInvalidate() }
-        let result: (URL, URLResponse)
-        do {
-            result = try await session.download(from: url, delegate: watcher)
-        } catch {
-            if watcher.exceededLimit { throw FilterError.tooLarge }
-            throw error
-        }
-        let (file, response) = result
-        defer { try? FileManager.default.removeItem(at: file) }
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-              response.url?.scheme?.lowercased() == "https" else { throw FilterError.refused }
-        let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-        guard size <= sizeLimit else { throw FilterError.tooLarge }
-        return try Data(contentsOf: file)
-    }
-
-    private final class DownloadWatcher: NSObject, URLSessionDownloadDelegate, Sendable {
-        private let tooLarge = OSAllocatedUnfairLock(initialState: false)
-
-        var exceededLimit: Bool { tooLarge.withLock { $0 } }
-
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-            guard let url = request.url, CustomFilters.subscriptionURL(url.absoluteString) != nil else {
-                completionHandler(nil)
-                return
-            }
-            completionHandler(request)
-        }
-
-        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
-                        totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-            if totalBytesWritten > Int64(CustomFilters.sizeLimit) || totalBytesExpectedToWrite > Int64(CustomFilters.sizeLimit) {
-                tooLarge.withLock { $0 = true }
-                downloadTask.cancel()
-            }
-        }
-
-        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
     }
 }

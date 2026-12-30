@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import NativeMessaging
+import RequestPolicies
 import SitePermissions
 import WebKit
 
@@ -382,5 +383,10 @@ private final class ApplicationAppleConnections: AppleConnections {
 
 private struct SubscriptionDownloads: FilterDownloads {
     let sessions: ProxySessions
-    func fetch(_ url: URL) async throws -> Data { try await CustomFilters.download(url, sessions: sessions) }
+
+    nonisolated func fetch(_ url: URL) async throws -> Data {
+        let config = FilterSubscription.configuration()
+        sessions.stamp(config)
+        return try await FilterSubscription.fetch(url, using: config)
+    }
 }

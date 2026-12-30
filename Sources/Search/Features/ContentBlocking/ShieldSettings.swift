@@ -1,3 +1,4 @@
+import RequestPolicies
 import SwiftUI
 
 struct ShieldSettings: View {
@@ -12,7 +13,7 @@ struct ShieldSettings: View {
     }
 
     private var newList: URL? {
-        CustomFilters.subscriptionURL(listURL).flatMap { custom.lists.contains($0.absoluteString) ? nil : $0 }
+        FilterSubscription.url(listURL).flatMap { custom.lists.contains($0.absoluteString) ? nil : $0 }
     }
 
     var body: some View {

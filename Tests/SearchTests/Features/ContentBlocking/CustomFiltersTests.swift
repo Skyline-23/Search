@@ -1,5 +1,6 @@
 import Combine
 import CryptoKit
+import RequestPolicies
 import TransientPreferences
 import WebKit
 import XCTest
@@ -8,11 +9,11 @@ import XCTest
 @MainActor
 final class CustomFiltersTests: XCTestCase {
     func testOnlyAcceptsHTTPSSubscriptionURLs() {
-        XCTAssertEqual(CustomFilters.subscriptionURL(" HTTPS://EXAMPLE.COM:443/a?b=1#part ")?.absoluteString,
+        XCTAssertEqual(FilterSubscription.url(" HTTPS://EXAMPLE.COM:443/a?b=1#part ")?.absoluteString,
                        "https://example.com/a?b=1")
         for value in ["http://example.com/", "file:///filters", "https:///file",
                       "https://name:pass@example.com/", "example.com"] {
-            XCTAssertNil(CustomFilters.subscriptionURL(value), value)
+            XCTAssertNil(FilterSubscription.url(value), value)
         }
     }
 

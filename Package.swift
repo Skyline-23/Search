@@ -42,10 +42,10 @@ let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = 
     ("SearchMediaTests", ["Features/Media"],
      [.product(name: "PlaybackRules", package: "SearchCore"), .product(name: "TabPolicy", package: "SearchCore")]),
     ("SearchSettingsTests", ["Features/Settings", "Features/Shortcuts"],
-     [.product(name: "TabPolicy", package: "SearchCore")]),
+     ["RequestPolicies", .product(name: "TabPolicy", package: "SearchCore")]),
     ("SearchDeveloperTests", ["DevTools", "Features/DeveloperTools"], ["RequestPolicies", "SearchPluginAPI"]),
     ("SearchWebTests", ["Web", "Features/ContentBlocking", "Features/SiteSettings", "Features/Permissions"],
-     ["PopoverPresentation", "LocalDocuments", "EventDelivery", .product(name: "WebGeometry", package: "SearchCore"),
+     ["PopoverPresentation", "LocalDocuments", "EventDelivery", "RequestPolicies", .product(name: "WebGeometry", package: "SearchCore"),
       .product(name: "TabPolicy", package: "SearchCore"), .product(name: "ContentRules", package: "SearchCore")]),
 ]
 

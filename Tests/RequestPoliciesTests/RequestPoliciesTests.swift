@@ -1,6 +1,6 @@
 import Combine
 import Foundation
-import RequestPolicies
+@testable import RequestPolicies
 import XCTest
 
 /// Use suspended tasks. No check sends a request, consults a keychain or
@@ -30,6 +30,46 @@ final class RequestPoliciesTests: XCTestCase {
                 result.resume(returning: $0)
             }
         }
+    }
+
+    func testSubscriptionRedirectsApplyTheSameRulesAsSettings() async throws {
+        let delegate = FilterSubscription.Limit()
+        let allowed = try await redirect(delegate, to: "https://cdn.test/rules")
+        XCTAssertEqual(allowed?.url?.absoluteString, "https://cdn.test/rules")
+        for address in ["http://cdn.test/list", "file:///tmp/list", "https://username@cdn.test/list"] {
+            let rejected = try await redirect(delegate, to: address)
+            XCTAssertNil(rejected, address)
+        }
+    }
+
+    func testSubscriptionLimitBelongsToOneRequest() throws {
+        let first = FilterSubscription.Limit()
+        let second = FilterSubscription.Limit()
+        let session = URLSession(configuration: FilterSubscription.configuration())
+        defer { session.invalidateAndCancel() }
+        let url = try XCTUnwrap(URL(string: "https://books.test/filters"))
+        let task = session.downloadTask(with: url)
+        let limit = Int64(FilterSubscription.sizeLimit)
+        first.urlSession(session, downloadTask: task, didWriteData: 1, totalBytesWritten: limit,
+                         totalBytesExpectedToWrite: NSURLSessionTransferSizeUnknown)
+        XCTAssertFalse(first.exceededLimit)
+        first.urlSession(session, downloadTask: task, didWriteData: 1, totalBytesWritten: limit + 1,
+                         totalBytesExpectedToWrite: NSURLSessionTransferSizeUnknown)
+        XCTAssertTrue(first.exceededLimit)
+        XCTAssertFalse(second.exceededLimit)
+        second.urlSession(session, downloadTask: session.downloadTask(with: url), didWriteData: 1,
+                          totalBytesWritten: 1, totalBytesExpectedToWrite: limit + 1)
+        XCTAssertTrue(second.exceededLimit)
+    }
+
+    func testSubscriptionConfigurationIsFreshForEachProxy() {
+        let first = FilterSubscription.configuration()
+        let second = FilterSubscription.configuration()
+        first.timeoutIntervalForRequest = 1
+        XCTAssertEqual(second.timeoutIntervalForRequest, 15)
+        XCTAssertEqual(second.timeoutIntervalForResource, 60)
+        XCTAssertNil(second.urlCredentialStorage)
+        XCTAssertFalse(second.httpShouldSetCookies)
     }
 
     func testDescriptionRedirectsNeedBothHTTPSAndTheSameSite() async throws {

@@ -1,4 +1,5 @@
 import AppKit
+import RequestPolicies
 import UniformTypeIdentifiers
 
 /// A settings file carries the choices that make sense on another Mac.
@@ -249,8 +250,8 @@ struct SettingsTransfer: Codable, Equatable, Sendable {
     }
 
     func newSubscriptions(excluding existing: [String]) -> [URL] {
-        var seen = Set(existing.compactMap(CustomFilters.subscriptionURL))
-        return (filterSubscriptions ?? []).compactMap(CustomFilters.subscriptionURL).filter {
+        var seen = Set(existing.compactMap(FilterSubscription.url))
+        return (filterSubscriptions ?? []).compactMap(FilterSubscription.url).filter {
             seen.insert($0).inserted
         }
     }
@@ -297,7 +298,7 @@ struct SettingsTransfer: Codable, Equatable, Sendable {
                 if enabled == false { filters.setEnabled(false) }
                 if let rules { filters.save(rules) }
                 if addSubscriptions, !subscriptions.isEmpty {
-                    let configured = Set(filters.lists.compactMap(CustomFilters.subscriptionURL))
+                    let configured = Set(filters.lists.compactMap(FilterSubscription.url))
                     filters.add(subscriptions.filter { !configured.contains($0) })
                 }
                 if enabled == true { filters.setEnabled(true) }
@@ -336,7 +337,7 @@ struct SettingsTransfer: Codable, Equatable, Sendable {
         }
 
         @MainActor func plan(for prefs: Preferences, filters: CustomFilters) -> Plan {
-            let existing = Set(filters.lists.compactMap(CustomFilters.subscriptionURL))
+            let existing = Set(filters.lists.compactMap(FilterSubscription.url))
             return settings.plan(for: prefs, filters: filters, subscriptions: candidates.filter { !existing.contains($0) })
         }
     }
