@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import WebKit
 
@@ -101,7 +102,7 @@ enum ExtensionOptionalGrants {
     // MARK: while it runs
 
     /// Writes down what is granted or given back from now on.
-    static func observe(_ context: WKWebExtensionContext) -> [NSObjectProtocol] {
+    static func observe(_ context: WKWebExtensionContext) -> [AnyCancellable] {
         let id = context.uniqueIdentifier
         let center = NotificationCenter.default
         let names: [(Notification.Name, Bool, Bool)] = [
@@ -111,7 +112,7 @@ enum ExtensionOptionalGrants {
             (WKWebExtensionContext.grantedPermissionMatchPatternsWereRemovedNotification, false, true),
         ]
         return names.map { name, granted, sites in
-            center.addObserver(forName: name, object: context, queue: .main) { [weak context] note in
+            let token = center.addObserver(forName: name, object: context, queue: .main) { [weak context] note in
                 let permissions = (note.userInfo?[WKWebExtensionContext.NotificationUserInfoKey.permissions] as? Set<WKWebExtension.Permission>)?.map(\.rawValue) ?? []
                 let patterns = Array(note.userInfo?[WKWebExtensionContext.NotificationUserInfoKey.matchPatterns] as? Set<WKWebExtension.MatchPattern> ?? [])
                 MainActor.assumeIsolated {
@@ -119,6 +120,7 @@ enum ExtensionOptionalGrants {
                     changed(context, permissions: sites ? [] : permissions, patterns: sites ? patterns : [], granted: granted, in: owner.defaults)
                 }
             }
+            return AnyCancellable { center.removeObserver(token) }
         }
     }
 

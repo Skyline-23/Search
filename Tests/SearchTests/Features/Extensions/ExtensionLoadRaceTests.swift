@@ -35,7 +35,10 @@ final class ExtensionLoadRaceTests: WindowTestCase {
         try Data(#"{"manifest_version": 3, "name": "Load race", "version": "1.0"}"#.utf8)
             .write(to: source.appendingPathComponent("manifest.json"))
         let id = Crx.unpackedID(for: URL(fileURLWithPath: Crx.realPath(of: source), isDirectory: true))
-        defer { extensions.remove(id) }
+        defer {
+            extensions.remove(id)
+            XCTAssertNil(extensions.contextObservers[id])
+        }
 
         extensions.installFolder(at: source, confirm: false)
         // The first WebKit context in a fresh process can take over five
@@ -44,8 +47,16 @@ final class ExtensionLoadRaceTests: WindowTestCase {
         XCTAssertTrue(installed, "the installed extension never loaded")
         XCTAssertEqual(loaded(id, extensions), 1)
 
+        struct Watch {
+            weak var token: AnyObject?
+        }
+        let subscriptions = extensions.contextObservers[id]?.map { Watch(token: $0) } ?? []
+        XCTAssertGreaterThan(subscriptions.count, 1)
+
         // Off, on, and off again before that load lands.
         extensions.setEnabled(id, false)
+        XCTAssertNil(extensions.contextObservers[id])
+        XCTAssertTrue(subscriptions.allSatisfy { $0.token == nil })
         extensions.setEnabled(id, true)
         extensions.setEnabled(id, false)
         let cameBack = try await waitForContext(id, extensions, limit: 2)
@@ -60,5 +71,6 @@ final class ExtensionLoadRaceTests: WindowTestCase {
         try await Task.sleep(for: .milliseconds(500))
         XCTAssertEqual(loaded(id, extensions), 1)
         XCTAssertTrue(extensions.contexts[id]?.isLoaded == true)
+        XCTAssertNotNil(extensions.contextObservers[id])
     }
 }

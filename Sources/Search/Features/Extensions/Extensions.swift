@@ -278,10 +278,6 @@ final class Extensions: NSObject, ObservableObject {
         for id in Array(contexts.keys) { unload(id) }
         runs.retire()
         takenBack.drop()
-        for watchers in grantWatchers.values {
-            watchers.forEach { NotificationCenter.default.removeObserver($0) }
-        }
-        grantWatchers.removeAll()
     }
 
     /// One loaded from a folder is copied in links and all, and both WebKit,
@@ -1072,6 +1068,7 @@ final class Extensions: NSObject, ObservableObject {
         autoreleasepool { offscreen.close(for: scoped(id)) }
         var unloaded = false
         do { try controller.unload(context); unloaded = true } catch {}
+        contextObservers[id] = nil
         // All paths retire the same endpoint: recovery, reload, disable and
         // remove. Complete observers before their views are closed, too.
         if unloaded { recovery.restarted(id, replacingContext: replacingContext) }
@@ -1587,35 +1584,24 @@ final class Extensions: NSObject, ObservableObject {
         return false
     }
 
-    /// Extensions whose errors are about to be looked at: once a second at
-    /// most, however many WebKit notes meanwhile. Read again at each one,
-    /// a loop's hundreds of thousands took the main thread and gigabytes.
-    private var lookingAtErrors: Set<String> = []
+    /// Bound to a particular load, even if recovery will reuse the context.
+    /// A queued check and the grant observers must end together at unload.
+    private(set) var contextObservers: [String: [AnyCancellable]] = [:]
 
-    /// WebKit records a worker that failed to start as an error on its
-    /// context, and then doesn't try again: the extension would be dead
-    /// until someone noticed. It is taken up afresh as soon as that shows.
-    private var errorWatchers: [String: NSObjectProtocol] = [:]
-    /// What it is given or gives back from now on, written down (see
-    /// ExtensionOptionalGrants).
-    private var grantWatchers: [String: [NSObjectProtocol]] = [:]
     private func watch(_ context: WKWebExtensionContext) {
         let id = context.uniqueIdentifier
-        grantWatchers[id]?.forEach { NotificationCenter.default.removeObserver($0) }
-        grantWatchers[id] = ExtensionOptionalGrants.observe(context)
-        if let old = errorWatchers[id] { NotificationCenter.default.removeObserver(old) }
-        errorWatchers[id] = NotificationCenter.default.addObserver(forName: WKWebExtensionContext.errorsDidUpdateNotification, object: context, queue: .main) { [weak self, weak context] _ in
-            MainActor.assumeIsolated {
-                guard let self, let context, self.contexts[id] === context,
-                      self.lookingAtErrors.insert(id).inserted else { return }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak context] in
-                    guard let self else { return }
-                    self.lookingAtErrors.remove(id)
-                    guard let context, self.contexts[id] === context else { return }
-                    self.lookAtErrors(id, context)
-                }
-            }
-        }
+        var subscriptions = ExtensionOptionalGrants.observe(context)
+        // WebKit can record a failed worker start without ever trying again.
+        // Give recovery a chance even when errors keep arriving.
+        let delay = Just(()).delay(for: .seconds(1), scheduler: DispatchQueue.main)
+        ExtensionErrorChecks.checks(
+            for: context, named: WKWebExtensionContext.errorsDidUpdateNotification,
+            in: .default, after: delay
+        ).sink { [weak self, weak context] in
+            guard let self, let context, self.contexts[id] === context else { return }
+            self.lookAtErrors(id, context)
+        }.store(in: &subscriptions)
+        contextObservers[id] = subscriptions
     }
 
     private func lookAtErrors(_ id: String, _ context: WKWebExtensionContext) {
@@ -1743,8 +1729,6 @@ final class Extensions: NSObject, ObservableObject {
         setSettings([:], for: id)
         defaults.removeObject(forKey: "extensions.granted.\(id)")
         ExtensionOptionalGrants.forget(id, in: defaults)
-        grantWatchers[id]?.forEach { NotificationCenter.default.removeObserver($0) }
-        grantWatchers[id] = nil
         loadsThisRun.remove(id)
         loadedBefore.remove(id)
         installing.remove(id)
