@@ -24,7 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import split_view as sv  # noqa: E402
 
-sv.use("accounts-escape")
+sv.fresh_world("acct-esc")
 LABEL = f"Search ({sv.W})"  # Vault's label in this world
 PORT = 8867
 USER = "ana@example.org"
@@ -121,7 +121,8 @@ def main():
         subprocess.run(["security", "add-internet-password", "-l", LABEL, "-s", "localhost", "-a", USER,
                         "-w", "made-up", "-r", "http", "-t", "form"], check=True, capture_output=True)
         for split in (False, True):
-            sv.setup(sidebar=True, splitView=split, **{"tabs.popupWindows": True}); sv.launch()
+            # Keep the world that owns the temporary item across both launches.
+            sv.launch(arguments=sv.probe_arguments(sidebar=True, splitView=split, **{"tabs.popupWindows": True}))
             tab = sv.sp("open", url=f"{base}/login")["resultID"]
             sv.sp("select", id=tab); time.sleep(1.2)
             if split:
