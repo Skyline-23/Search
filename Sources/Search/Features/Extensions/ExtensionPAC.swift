@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import WebKit
 
@@ -70,11 +71,17 @@ final class PACScript: Sendable {
 /// limit.
 @MainActor
 final class PACPage: NSObject, WKUIDelegate, WKNavigationDelegate {
-    enum Outcome { case answered(String), failed, stopped(loading: Bool) }
+    enum Outcome: Sendable { case answered(String), failed, stopped(loading: Bool) }
+
+    private enum Step {
+        case checkIsolation
+        case load(String)
+        case resolve(url: String, host: String)
+    }
 
     private var web: WKWebView?
     private var loaded = false
-    private var opened: CheckedContinuation<Bool, Never>?
+    private var opening: CurrentValueSubject<Bool?, Never>?
     private var busy = false
     private var waiting: [CheckedContinuation<Void, Never>] = []
     private var due = DispatchTime.now()
@@ -131,12 +138,7 @@ final class PACPage: NSObject, WKUIDelegate, WKNavigationDelegate {
             case .answered: break
             }
         }
-        let outcome = await run { web, done in
-            web.callAsyncJavaScript("return FindProxyForURL(url, host)", arguments: ["url": url, "host": host],
-                                    in: nil, in: .page) { result in
-                done((try? result.get()) as? String)
-            }
-        }
+        let outcome = await run(.resolve(url: url, host: host))
         if case .stopped = outcome { return .stopped(loading: false) }
         return outcome
     }
@@ -158,55 +160,66 @@ final class PACPage: NSObject, WKUIDelegate, WKNavigationDelegate {
         web.uiDelegate = self
         web.navigationDelegate = self
         self.web = web
-        let opened = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
-            self.opened = done
-            web.loadHTMLString(Self.html, baseURL: nil)
-            DispatchQueue.main.asyncAfter(deadline: .now() + PACScript.limit) { [weak self] in self?.open(false) }
-        }
+        let opening = CurrentValueSubject<Bool?, Never>(nil)
+        self.opening = opening
+        web.loadHTMLString(Self.html, baseURL: nil)
+        let opened = await firstReply(opening.compactMap { $0 }) ?? false
+        self.opening = nil
         guard opened, self.web === web else { stop(); return .stopped(loading: true) }
         // Where WebKit has no such preference, or ignores it, a peer
         // connection would be there all the same: the script isn't run.
-        let sealed = await run { web, done in
-            web.evaluateJavaScript(Self.sealedCheck) { value, _ in done(value as? String) }
-        }
+        let sealed = await run(.checkIsolation)
         guard case .answered("sealed") = sealed else { stop(); return .stopped(loading: true) }
         // The script's own last value is no answer: void 0 keeps it from
         // being one WebKit can't hand back.
         for code in [PACScript.helpers + "\n" + Self.bridge + "\n;void 0", source + "\n;void 0"] {
-            let outcome = await run { web, done in
-                web.evaluateJavaScript(code) { _, _ in done("") }
-            }
+            let outcome = await run(.load(code))
             if case .stopped = outcome { return outcome }
         }
         loaded = true
         return .answered("")
     }
 
-    private func open(_ fine: Bool) {
-        opened?.resume(returning: fine)
-        opened = nil
-    }
-
-    private func run(_ work: (WKWebView, @escaping (String?) -> Void) -> Void) async -> Outcome {
-        guard let web else { return .stopped(loading: !loaded) }
-        due = .now() + PACScript.limit
-        return await withCheckedContinuation { (done: CheckedContinuation<Outcome, Never>) in
-            var finished = false
-            work(web) { text in
-                guard !finished else { return }
-                finished = true
-                done.resume(returning: text.map(Outcome.answered) ?? .failed)
-            }
-            DispatchQueue.main.asyncAfter(deadline: due) { [weak self] in
-                guard !finished else { return }
-                finished = true
-                self?.stop()
-                done.resume(returning: .stopped(loading: false))
-            }
+    /// A request shares this page with the next one. Complete the current
+    /// step or reach its deadline before releasing the queue, even if the
+    /// caller goes away. A late WebKit reply cannot satisfy another step.
+    private func firstReply<P: Publisher>(_ replies: P) async -> P.Output?
+        where P.Output: Sendable, P.Failure == Never {
+        var observation: AnyCancellable?
+        defer { observation?.cancel() }
+        return await withCheckedContinuation { done in
+            observation = replies.first()
+                .timeout(.seconds(PACScript.limit), scheduler: DispatchQueue.main)
+                .map(Optional.some).replaceEmpty(with: nil)
+                .sink { done.resume(returning: $0) }
         }
     }
 
-    /// Ends the page's process, as the clock, not the script, decides.
+    private func run(_ step: Step) async -> Outcome {
+        guard let web else { return .stopped(loading: !loaded) }
+        due = .now() + PACScript.limit
+        let reply = Future<Outcome, Never> { answer in
+            switch step {
+            case .checkIsolation:
+                web.evaluateJavaScript(Self.sealedCheck) { value, _ in
+                    answer(.success((value as? String).map(Outcome.answered) ?? .failed))
+                }
+            case .load(let code):
+                web.evaluateJavaScript(code) { _, _ in answer(.success(.answered(""))) }
+            case let .resolve(url, host):
+                web.callAsyncJavaScript("return FindProxyForURL(url, host)", arguments: ["url": url, "host": host],
+                                        in: nil, in: .page) { result in
+                    let value = (try? result.get()) as? String
+                    answer(.success(value.map(Outcome.answered) ?? .failed))
+                }
+            }
+        }
+        if let result = await firstReply(reply) { return result }
+        stop()
+        return .stopped(loading: false)
+    }
+
+    /// End this page's process when the deadline expires.
     func stop() {
         idle?.cancel()
         guard let web else { return }
@@ -243,21 +256,22 @@ final class PACPage: NSObject, WKUIDelegate, WKNavigationDelegate {
     // MARK: going nowhere
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        open(true)
+        if webView === web { opening?.send(true) }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        open(false)
+        if webView === web { opening?.send(false) }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        open(false)
+        if webView === web { opening?.send(false) }
     }
 
     /// The blank page it starts on, and nothing after.
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
-        decisionHandler(opened != nil && navigationAction.request.url?.absoluteString == "about:blank" ? .allow : .cancel)
+        let loading = webView === web && opening != nil && opening?.value == nil
+        decisionHandler(loading && navigationAction.request.url?.absoluteString == "about:blank" ? .allow : .cancel)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
