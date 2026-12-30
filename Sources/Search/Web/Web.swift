@@ -153,7 +153,7 @@ enum Web {
     /// off there as here (#2107). ⌥Tab does the other one either way, which
     /// WebKit decides. Buttons and other controls also follow the Mac's own
     /// System Settings › Keyboard › Keyboard navigation, as in Safari.
-    static func tabLinks(_ preferences: WKPreferences, settings: UserDefaults) {
+    @MainActor static func tabLinks(_ preferences: WKPreferences, settings: UserDefaults) {
         preferences.tabFocusesLinks = settings.bool(forKey: Preferences.tabLinksKey)
     }
 }

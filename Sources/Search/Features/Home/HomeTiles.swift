@@ -267,7 +267,7 @@ extension Browser {
 
 struct HomeTiles: View {
     /// Two short lines of chips at most, usually.
-    static let most = 12
+    nonisolated static let most = 12
     /// A chip: a small icon and the site's name, in a quiet capsule.
     static let chipHeight: CGFloat = 28
     static let gap: CGFloat = 6

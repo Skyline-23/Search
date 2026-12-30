@@ -635,7 +635,7 @@ struct SpacesSpread: View {
                  bottom: max(0, page.bottom - Metrics.cardGap))
     }
 
-    static let room = "SpacesSpread.room"
+    nonisolated static let room = "SpacesSpread.room"
     /// How wide the tray's shadow falls on the panels under it.
     static let trayShadow: CGFloat = 16
     /// How far into the room from the far edge the shade reaches: over the

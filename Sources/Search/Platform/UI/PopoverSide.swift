@@ -61,7 +61,7 @@ enum PopoverSide {
     /// The same for `rect` in `view`, measured on the screen the rect is on,
     /// which needn't be the one most of the window is on. As asked while the
     /// view is in no window.
-    static func placement(of rect: NSRect, in view: NSView, beside: Bool, displays: [Display]? = nil) -> Placement {
+    @MainActor static func placement(of rect: NSRect, in view: NSView, beside: Bool, displays: [Display]? = nil) -> Placement {
         guard let window = view.window else { return Placement(turn: .none, move: .zero) }
         let frame = window.convertToScreen(view.convert(rect, to: nil))
         let middle = NSPoint(x: frame.midX, y: frame.midY)
@@ -114,7 +114,7 @@ enum PopoverSide {
     /// its arrow on Similarweb's button. There the popover hangs from the
     /// button as it is, without an arrow: none that is whole can point at
     /// the button, and one that points at another says the wrong thing.
-    static func show(_ popover: NSPopover, relativeTo rect: NSRect, of view: NSView, preferredEdge edge: NSRectEdge,
+    @MainActor static func show(_ popover: NSPopover, relativeTo rect: NSRect, of view: NSView, preferredEdge edge: NSRectEdge,
                      pointed: Bool = false) {
         let place = placement(of: rect, in: view, beside: edge == .minX || edge == .maxX)
         let flipped = view.isFlipped
@@ -148,7 +148,7 @@ enum PopoverSide {
     /// an extension's popup whose button stood first at the column's foot,
     /// in a window against the screen's left edge, was moved 29 points and
     /// never opened — the click loaded its page in a view no window held.
-    static func holder(of rect: NSRect, in view: NSView, edge: NSRectEdge) -> (view: NSView, rect: NSRect, edge: NSRectEdge)? {
+    @MainActor static func holder(of rect: NSRect, in view: NSView, edge: NSRectEdge) -> (view: NSView, rect: NSRect, edge: NSRectEdge)? {
         if view.bounds.intersects(rect) { return (view, rect, edge) }
         var above = view.superview
         while let host = above {
@@ -200,7 +200,7 @@ private struct HangingPopover<Popup: View>: ViewModifier {
         weak var view: NSView?
         private var held: (anchor: PopoverAttachmentAnchor, edge: Edge)?
 
-        func hang(open: Bool, asked: Edge) -> (anchor: PopoverAttachmentAnchor, edge: Edge) {
+        @MainActor func hang(open: Bool, asked: Edge) -> (anchor: PopoverAttachmentAnchor, edge: Edge) {
             guard open else { held = nil; return (.rect(.bounds), asked) }
             if let held { return held }
             var hang: (anchor: PopoverAttachmentAnchor, edge: Edge) = (.rect(.bounds), asked)

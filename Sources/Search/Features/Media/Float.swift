@@ -486,7 +486,7 @@ final class Float {
             context.duration = motion.seconds(0.12)
             cover.animator().alphaValue = 0
         }, completionHandler: {
-            cover.removeFromSuperview()
+            Task { @MainActor in cover.removeFromSuperview() }
         })
     }
 
@@ -1304,7 +1304,7 @@ final class Float {
                 context.duration = motion.reduced ? 0 : 0.18
                 window.animator().setFrame(home, display: false)
             }, completionHandler: {
-                window.minSize = min
+                Task { @MainActor in window.minSize = min }
             })
         }
 

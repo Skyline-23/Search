@@ -629,7 +629,7 @@ enum Dialogs {
         return calls.contains(process)
     }
 
-    static func alert(from frame: WKFrameInfo, saying message: String) -> NSAlert {
+    @MainActor static func alert(from frame: WKFrameInfo, saying message: String) -> NSAlert {
         let alert = NSAlert()
         // The site's name as the title, so a page can't dress its message up
         // as one from the system or from the browser.
@@ -642,7 +642,7 @@ enum Dialogs {
 
     /// The window the page is in, or the browser's window for a tab that
     /// isn't on stage right now.
-    static func window(for webView: WKWebView) -> NSWindow? {
+    @MainActor static func window(for webView: WKWebView) -> NSWindow? {
         webView.window ?? NSApp.mainWindow ?? NSApp.windows.first { $0.contentView != nil && $0.isVisible }
     }
 

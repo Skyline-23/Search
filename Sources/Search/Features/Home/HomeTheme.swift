@@ -443,7 +443,7 @@ struct HomeBackground: View {
 
     // MARK: - painting
 
-    static func channels(_ hex: String) -> (Double, Double, Double) {
+    nonisolated static func channels(_ hex: String) -> (Double, Double, Double) {
         let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
         guard digits.count == 6, let n = UInt32(digits, radix: 16) else { return (0.53, 0.53, 0.53) }
         return (Double((n >> 16) & 255) / 255, Double((n >> 8) & 255) / 255, Double(n & 255) / 255)

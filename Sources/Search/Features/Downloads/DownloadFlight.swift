@@ -100,6 +100,7 @@ struct DownloadTrip: Equatable {
 
 /// The downloads button a window shows, for a flight to aim at. Held, not
 /// drawn from: it moves as it comes in, and the flight follows it there.
+@MainActor
 final class DoorSpot {
     weak var view: NSView?
 

@@ -4,11 +4,20 @@ import WebKit
 /// Only the requesting linkmenu operation owns this observation. If it
 /// times out, a subsequent menu cannot execute the old request.
 @MainActor
-final class PageMenuProbe {
+final class PageMenuProbe: NSObject {
     let choice: String
     fileprivate(set) var titles: [String] = []
 
     init(choice: String) { self.choice = choice }
+
+    fileprivate func schedule(in menu: NSMenu) {
+        perform(#selector(choose(_:)), with: menu, afterDelay: 0, inModes: [.eventTracking, .default])
+    }
+
+    @objc private func choose(_ menu: NSMenu) {
+        if let index = menu.items.firstIndex(where: { $0.title == choice }) { menu.performActionForItem(at: index) }
+        menu.cancelTracking()
+    }
 }
 
 struct PageMenuState {
@@ -208,14 +217,10 @@ extension PageView {
         // comes up, the way a hand would choose it, and the menu goes.
         if Store.testing, let probe = menuState.probe {
             menuState.probe = nil
-            let title = probe.choice
             probe.titles = menu.items.filter { !$0.isSeparatorItem }.map { item in
                 item.submenu.map { sub in item.title + " › " + sub.items.filter { !$0.isSeparatorItem }.map(\.title).joined(separator: " | ") } ?? item.title
             }
-            RunLoop.main.perform(inModes: [.eventTracking, .default]) {
-                if let index = menu.items.firstIndex(where: { $0.title == title }) { menu.performActionForItem(at: index) }
-                menu.cancelTracking()
-            }
+            probe.schedule(in: menu)
         }
         // Translate Page, off unless switched on in Settings (Translate.swift).
         if let item = translateItem() {

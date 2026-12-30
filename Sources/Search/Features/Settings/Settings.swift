@@ -1944,7 +1944,7 @@ struct SettingsPanel: View {
 }
 
 /// A downloads folder picked, starting in the one there is now.
-private func chooseFolder(from folder: URL) -> URL? {
+@MainActor private func chooseFolder(from folder: URL) -> URL? {
     let panel = NSOpenPanel()
     panel.canChooseDirectories = true
     panel.canChooseFiles = false

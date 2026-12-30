@@ -1521,7 +1521,7 @@ private final class FindHost: NSHostingView<FindBar> {
 /// its box — off the page for a box half way down — and the click meant for
 /// it went to the page. Pinned to the top-left, the offset is from there.
 struct FromTopLeft<Content: View>: View {
-    static var space: String { "PaneStage.card" }
+    nonisolated static var space: String { "PaneStage.card" }
     let content: Content
 
     var body: some View {
