@@ -33,6 +33,46 @@ final class TabNavigationTests: WindowTestCase {
         }
     }
 
+    func testRestoredValuesSurviveObservationAndChangesFromADiscardedPage() throws {
+        let tab = Tab(services: testWindows.pageServices)
+        let url = try XCTUnwrap(URL(string: "https://example.invalid/restored"))
+        tab.restore(url: url, title: "Restored")
+        XCTAssertNil(tab.built)
+        let first = tab.web
+        XCTAssertEqual(tab.address, url)
+        XCTAssertEqual(tab.title, "Restored")
+
+        tab.sleep(picture: nil)
+        XCTAssertNil(tab.built)
+        let next = try XCTUnwrap(URL(string: "https://example.invalid/replacement"))
+        tab.restore(url: next, title: "Replacement")
+        let second = tab.web
+        XCTAssertFalse(first === second)
+
+        // A caller may retain the old view during a transition. Trigger a
+        // KVO delivery without starting another navigation in that view.
+        first.willChangeValue(forKey: "title")
+        first.didChangeValue(forKey: "title")
+        XCTAssertEqual(tab.title, "Replacement")
+        XCTAssertEqual(tab.address, next)
+        XCTAssertFalse(tab.nav.loading)
+        XCTAssertFalse(tab.nav.canGoBack)
+        XCTAssertFalse(tab.nav.canGoForward)
+    }
+
+    func testOnlyTheCurrentPagePublishesItsTitleAfterSleep() async throws {
+        let tab = Tab(services: testWindows.pageServices)
+        let url = try XCTUnwrap(URL(string: "https://example.invalid/restored"))
+        tab.restore(url: url, title: "Saved")
+        _ = tab.web
+        tab.sleep(picture: nil)
+        let page = tab.web
+        page.loadHTMLString("<title>Current</title><p>New page</p>", baseURL: url)
+        try await waitUntil("replacement title") { tab.title == "Current" && !tab.nav.loading }
+        _ = try await page.evaluateJavaScript("document.title = 'Updated'")
+        try await waitUntil("updated title") { tab.title == "Updated" }
+    }
+
     func testNavFollowsTheLoadAndBackForward() async throws {
         let browser = testWindows.makeWindow(record: WindowRecord())
         let tab = browser.open(try XCTUnwrap(URL(string: "about:blank")), foreground: true)

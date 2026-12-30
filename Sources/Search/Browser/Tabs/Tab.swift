@@ -449,7 +449,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     @Published var typing = false
     /// True while the page has taken over the screen: from the moment
     /// WebKit has the page in its own full-screen window until it starts
-    /// giving it back (see the fullscreenState watch in `build`), so the
+    /// giving it back (see followFullScreen), so the
     /// window's chrome steps aside and comes back while that window covers
     /// ours, and the page comes home once, at its own size.
     @Published var immersed = false {
@@ -1025,7 +1025,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
     /// the stage says so over the picture of it, until it has a page again.
     @Published var away = false
 
-    private var watch: [NSKeyValueObservation] = []
+    private var pageState = [AnyCancellable]()
 
     /// The toolbar meets the header, which can be a different colour from
     /// the page. Sample only when that toolbar is in use (#2250).
@@ -1358,6 +1358,125 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         }
     }
 
+    /// Subscribe after installing the page. Replaying its initial empty
+    /// values would erase the restored title and URL. WebKit changes these
+    /// properties on the UI actor and navigation needs them in the same turn.
+    private func observePageState(_ page: PageView) {
+        pageState = [
+            page.publisher(for: \.title, options: .new).sink { [weak self, weak page] title in
+                guard let self, let page, built === page else { return }
+                self.title = title ?? ""
+                if page.fullscreenState == .inFullscreen { page.surface.followTitle(of: page) }
+            },
+            page.publisher(for: \.url, options: .new).sink { [weak self] url in
+                if let url { self?.followAddress(url) }
+            },
+            page.publisher(for: \.underPageBackgroundColor, options: .new).sink { [weak self] _ in
+                self?.takeColor()
+            },
+            page.publisher(for: \.themeColor, options: .new).sink { [weak self] _ in
+                self?.takeColor()
+            },
+            page.publisher(for: \.isLoading, options: .new).sink { [weak self, weak page] loading in
+                guard let self, let page, built === page else { return }
+                self.loading = loading
+                if !loading {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self, weak page] in
+                        guard let self, let page, self.built === page else { return }
+                        self.takeColor()
+                    }
+                }
+            },
+            page.publisher(for: \.canGoBack, options: .new).sink { [weak self] canGoBack in
+                // A link from Markdown replaces the old forward path.
+                if canGoBack { self?.markdownForward.removeAll() }
+                self?.steps()
+            },
+            page.publisher(for: \.canGoForward, options: .new).sink { [weak self] _ in
+                self?.steps()
+            },
+            page.publisher(for: \.fullscreenState, options: .new).sink { [weak self, weak page] _ in
+                guard let self, let page, built === page else { return }
+                followFullScreen(page)
+            },
+        ]
+    }
+
+    private func followAddress(_ fresh: URL) {
+        // about:blank is never a destination. Putting a pinned tab
+        // to sleep loads it deliberately to make WebKit give the
+        // page back — and letting that overwrite the address is how
+        // a pinned tab lost the only thing that could bring it
+        // back, and vanished from the session altogether.
+        guard fresh.absoluteString != "about:blank" else { return }
+        if held != nil {
+            if fresh == heldOver { return }
+            held = nil
+        }
+        // WebKit going back to the page underneath a failed load
+        // is not a move: the tab keeps saying where it failed.
+        // Anything else — a new load, the page's own pushState —
+        // is, and the failed address goes.
+        if failedAt != nil {
+            if fresh == committed { return }
+            failedAt = nil
+        }
+        // By site, port included: localhost:3000 to localhost:5173
+        // is another project, with another icon. Another path on
+        // the same host may be another app, with one of its own.
+        let previous = address
+        let previousSite = iconSite
+        address = fresh
+        let moved = previousSite != iconSite || previous?.path() != fresh.path()
+        // Within the same origin — history.pushState, a fragment —
+        // the page on screen is the one at the new address.
+        if let now = committed, now.scheme == fresh.scheme, now.host() == fresh.host(), now.port == fresh.port {
+            committed = fresh
+        }
+        if moved { adoptIcon() }
+        if services.prefs.showsPullRequestStatus, built?.isLoading == false {
+            readPullRequestStatus(enabled: true)
+        }
+        // A darkened page that moved to another address of its
+        // own is watched again for a while (see Dusk.swift).
+        if dusked, !moved { built?.evaluateInSearch("window.__officeDusk && window.__officeDusk.again()") }
+    }
+
+    // A page's full screen, as WebKit has it. In once its own window
+    // has the page (a placeholder is left in ours, so the chrome going
+    // away resizes nothing the page sees); back as soon as it starts
+    // to give it back, while that window still covers ours: the
+    // chrome is then in place before the page returns, and the page
+    // is laid out once, at the size it had, where WebKit's animation
+    // lands it. The page's own fullscreenchange (Forms.swift) comes
+    // after each and changes nothing.
+    private func followFullScreen(_ page: PageView) {
+        let state = page.fullscreenState
+        let on = state == .inFullscreen
+        if immersed != on { immersed = on }
+        if state == .inFullscreen {
+            if page.leavesInWindowFullScreenOnEntry {
+                page.leavesInWindowFullScreenOnEntry = false
+                InWindowFullScreen.leave(page)
+            } else if page.usesInWindowFullScreen {
+                page.surface.presentation.syncSession(page)
+            } else {
+                page.surface.followTitle(of: page)
+            }
+        }
+        // Home behind another tab: its stage puts it away.
+        if state == .notInFullscreen {
+            page.leavesInWindowFullScreenOnEntry = false
+            page.surface.presentation.ended(page)
+            page.superview?.needsLayout = true
+            if page.usesInWindowFullScreen != page.surface.prefs.fullScreenInWindow {
+                DispatchQueue.main.async { [weak page] in
+                    if let page { InWindowFullScreen.update(page) }
+                }
+            }
+        }
+    }
+
     private func build() -> PageView {
         // Here rather than in Web.configuration: a tab's configuration is
         // made with the tab, often long before its page, and a site or an
@@ -1444,120 +1563,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if muted { Muter.set(true, on: web) }
         arm(hiding: veils)
 
-        watch = [
-            web.observe(\.title, options: [.new]) { [weak self] _, _ in
-                MainActor.assumeIsolated {
-                    self?.title = self?.built?.title ?? ""
-                    // Its full-screen window keeps its name (FullScreenTitle.swift).
-                    if let page = self?.built, page.fullscreenState == .inFullscreen { page.surface.followTitle(of: page) }
-                }
-            },
-            web.observe(\.url, options: [.new]) { [weak self] _, _ in
-                MainActor.assumeIsolated {
-                    guard let self, let fresh = self.built?.url else { return }
-                    // about:blank is never a destination. Putting a pinned tab
-                    // to sleep loads it deliberately to make WebKit give the
-                    // page back — and letting that overwrite the address is how
-                    // a pinned tab lost the only thing that could bring it
-                    // back, and vanished from the session altogether.
-                    guard fresh.absoluteString != "about:blank" else { return }
-                    if self.held != nil {
-                        if fresh == self.heldOver { return }
-                        self.held = nil
-                    }
-                    // WebKit going back to the page underneath a failed load
-                    // is not a move: the tab keeps saying where it failed.
-                    // Anything else — a new load, the page's own pushState —
-                    // is, and the failed address goes.
-                    if self.failedAt != nil {
-                        if fresh == self.committed { return }
-                        self.failedAt = nil
-                    }
-                    // By site, port included: localhost:3000 to localhost:5173
-                    // is another project, with another icon. Another path on
-                    // the same host may be another app, with one of its own.
-                    let previous = self.address
-                    let previousSite = self.iconSite
-                    self.address = fresh
-                    let moved = previousSite != self.iconSite || previous?.path() != fresh.path()
-                    // Within the same origin — history.pushState, a fragment —
-                    // the page on screen is the one at the new address.
-                    if let now = self.committed, now.scheme == fresh.scheme, now.host() == fresh.host(), now.port == fresh.port {
-                        self.committed = fresh
-                    }
-                    if moved { self.adoptIcon() }
-                    if self.services.prefs.showsPullRequestStatus, self.built?.isLoading == false {
-                        self.readPullRequestStatus(enabled: true)
-                    }
-                    // A darkened page that moved to another address of its
-                    // own is watched again for a while (see Dusk.swift).
-                    if self.dusked, !moved { self.built?.evaluateInSearch("window.__officeDusk && window.__officeDusk.again()") }
-                }
-            },
-            web.observe(\.underPageBackgroundColor, options: [.new]) { [weak self] _, _ in
-                MainActor.assumeIsolated { self?.takeColor() }
-            },
-            web.observe(\.themeColor, options: [.new]) { [weak self] _, _ in
-                MainActor.assumeIsolated { self?.takeColor() }
-            },
-            web.observe(\.isLoading, options: [.new]) { [weak self] _, _ in
-                MainActor.assumeIsolated {
-                    self?.loading = self?.built?.isLoading ?? false
-                    // Drawn: the colour along its top (takeColor).
-                    if self?.loading == false {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.takeColor() }
-                    }
-                }
-            },
-            web.observe(\.canGoBack, options: [.new]) { [weak self] web, _ in
-                MainActor.assumeIsolated {
-                    // Returning from Markdown starts this web view at one page.
-                    // Following a different link replaces the old forward path.
-                    if web.canGoBack { self?.markdownForward.removeAll() }
-                    self?.steps()
-                }
-            },
-            web.observe(\.canGoForward, options: [.new]) { [weak self] _, _ in
-                MainActor.assumeIsolated { self?.steps() }
-            },
-            // A page's full screen, as WebKit has it. In once its own window
-            // has the page (a placeholder is left in ours, so the chrome going
-            // away resizes nothing the page sees); back as soon as it starts
-            // to give it back, while that window still covers ours: the
-            // chrome is then in place before the page returns, and the page
-            // is laid out once, at the size it had, where WebKit's animation
-            // lands it. The page's own fullscreenchange (Forms.swift) comes
-            // after each and changes nothing.
-            web.observe(\.fullscreenState, options: [.new]) { [weak self, weak web] _, _ in
-                MainActor.assumeIsolated {
-                    guard let self, let page = web, self.built === page else { return }
-                    let state = page.fullscreenState
-                    let on = state == .inFullscreen
-                    if self.immersed != on { self.immersed = on }
-                    if state == .inFullscreen {
-                        if page.leavesInWindowFullScreenOnEntry {
-                            page.leavesInWindowFullScreenOnEntry = false
-                            InWindowFullScreen.leave(page)
-                        } else if page.usesInWindowFullScreen {
-                            page.surface.presentation.syncSession(page)
-                        } else {
-                            page.surface.followTitle(of: page)
-                        }
-                    }
-                    // Home behind another tab: its stage puts it away.
-                    if state == .notInFullscreen {
-                        page.leavesInWindowFullScreenOnEntry = false
-                        page.surface.presentation.ended(page)
-                        page.superview?.needsLayout = true
-                        if page.usesInWindowFullScreen != page.surface.prefs.fullScreenInWindow {
-                            DispatchQueue.main.async { [weak page] in
-                                if let page { InWindowFullScreen.update(page) }
-                            }
-                        }
-                    }
-                }
-            },
-        ]
+        observePageState(web)
 
         relay.tab = self
         veils_.tab = self
@@ -3000,7 +3006,7 @@ final class Tab: ObservableObject, Identifiable, HandsKeysBack {
         if !blockedPopups.isEmpty { blockedPopups = [] }
         services.midi.reset(built)
         translationGone(sleeping: true)
-        watch = []
+        pageState.removeAll()
         // The page still loading goes with its view, and what said so goes
         // first: its stopLoading below is heard by no one. Left set, a pin
         // put down mid-load spun on its row for good.
