@@ -138,7 +138,7 @@ struct DeveloperRequestCookie: Identifiable, Equatable {
     var expiresText: String {
         if let maxAge, maxAge != 0 { return Self.duration(seconds: Double(maxAge)) }
         if let expires {
-            if let date = Self.httpDate(expires) { return Self.iso.string(from: date) }
+            if let date = Self.httpDate(expires) { return Self.iso.format(date) }
             return expires
         }
         return kind == .request ? "N/A" : "Session"
@@ -152,11 +152,8 @@ struct DeveloperRequestCookie: Identifiable, Equatable {
         DeveloperRequestTimingText.milliseconds(seconds * 1_000)
     }
 
-    private static let iso: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
+    // HTTP dates have whole-second precision.
+    private static let iso = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 
     private static let httpDates: [DateFormatter] = [
         "EEE, dd MMM yyyy HH:mm:ss zzz", "EEE, dd-MMM-yyyy HH:mm:ss zzz", "EEEE, dd-MMM-yy HH:mm:ss zzz",

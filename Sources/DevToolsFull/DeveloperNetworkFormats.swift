@@ -250,16 +250,24 @@ enum DeveloperHAR {
     }
 
     /// Without fractions of a second, for the HAR files that leave them out.
-    private static let plainDates = ISO8601DateFormatter()
+    /// One pair per archive. Preserve Foundation's millisecond rounding
+    /// and accept both of the timestamp formats written by HAR tools.
+    struct Dates {
+        private let fractional: ISO8601DateFormatter = {
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            return formatter
+        }()
+        private let plain = ISO8601DateFormatter()
 
-    private static let dates: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
+        func string(from date: Date) -> String { fractional.string(from: date) }
+        func date(from text: String) -> Date? {
+            fractional.date(from: text) ?? plain.date(from: text)
+        }
+    }
 
     static func entry(_ request: DeveloperToolsSession.Request, details: DeveloperRequestDetails,
-                      clock: Double) -> [String: Any] {
+                      clock: Double, dates: Dates) -> [String: Any] {
         let started = Date().addingTimeInterval(-(clock - (request.started ?? clock)))
         func pairs(_ list: [DeveloperRequestDetails.Header]) -> [[String: String]] {
             list.map { ["name": $0.name, "value": $0.value] }
@@ -346,6 +354,7 @@ enum DeveloperHAR {
               let log = root["log"] as? [String: Any], let entries = log["entries"] as? [[String: Any]] else {
             throw CocoaError(.fileReadCorruptFile)
         }
+        let dates = Dates()
         let batch = UUID().uuidString.prefix(8)
         return entries.enumerated().compactMap { index, entry in
             guard let request = entry["request"] as? [String: Any], let url = request["url"] as? String else { return nil }
@@ -361,8 +370,7 @@ enum DeveloperHAR {
                 guard let value = value as? Double, value >= 0 else { return nil }
                 return value
             }
-            let started = (entry["startedDateTime"] as? String).flatMap { dates.date(from: $0)
-                ?? plainDates.date(from: $0) }?.timeIntervalSince1970 ?? 0
+            let started = (entry["startedDateTime"] as? String).flatMap { dates.date(from: $0) }?.timeIntervalSince1970 ?? 0
             let mime = content["mimeType"] as? String ?? ""
             let method = request["method"] as? String ?? "GET"
             let type = (entry["_resourceType"] as? String).map(Self.webKitType) ?? Self.type(forMIME: mime)

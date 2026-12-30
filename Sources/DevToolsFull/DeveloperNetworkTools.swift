@@ -647,6 +647,7 @@ final class DeveloperNetworkTools: ObservableObject {
             log.merge(archived) { $1 }
         }
         let clock = requests.compactMap { $0.ended ?? $0.started }.max() ?? 0
+        let dates = DeveloperHAR.Dates()
         var entries: [[String: Any]] = []
         var messageBytesRemaining = 4 * 1024 * 1024
         for request in requests {
@@ -654,7 +655,7 @@ final class DeveloperNetworkTools: ObservableObject {
             if let archived = built[request.id] {
                 entry = archived
             } else if let details = await session.requestDetails(request.id) {
-                entry = DeveloperHAR.entry(request, details: details, clock: clock)
+                entry = DeveloperHAR.entry(request, details: details, clock: clock, dates: dates)
             } else { continue }
             if !sanitize, request.type == "WebSocket", messageBytesRemaining > 0 {
                 let messages = await frames(for: request.id, after: 0).frames.prefix(200).prefix { frame in

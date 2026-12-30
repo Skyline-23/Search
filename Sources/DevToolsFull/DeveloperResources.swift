@@ -178,7 +178,7 @@ enum DeveloperResourceRequest {
         return "\(scheme)://\(bracketed)" + (port.map { ":\($0)" } ?? "")
     }
 
-    private final class Redirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private final class Redirects: NSObject, URLSessionTaskDelegate {
         let origin: String?
 
         init(origin: String?) { self.origin = origin }
