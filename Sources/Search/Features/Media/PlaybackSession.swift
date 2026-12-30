@@ -15,7 +15,7 @@ final class PlaybackSession {
     var windowWasParked = false
     /// Watching the window while the app is left with the window still in view.
     var watchingAwayMove = false
-    var awayWatch: NSObjectProtocol?
+    var awayWatch: AnyCancellable?
     /// `pictured` went there because its page was scrolled past it: it comes
     /// back when it is in sight again, not when its tab is.
     var scrolledOut = false

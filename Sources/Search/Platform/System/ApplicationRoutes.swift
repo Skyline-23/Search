@@ -6,12 +6,14 @@ import UniformTypeIdentifiers
 @MainActor
 protocol DesktopActivity {
     var appEvents: NotificationCenter { get }
+    var isActive: Bool { get }
     var workspaceEvents: NotificationCenter { get }
     var frontmost: NSRunningApplication? { get }
 }
 
 extension WorkspaceApplications: DesktopActivity {
     var appEvents: NotificationCenter { .default }
+    var isActive: Bool { NSApp.isActive }
     var workspaceEvents: NotificationCenter { workspace.notificationCenter }
     var frontmost: NSRunningApplication? { workspace.frontmostApplication }
 }

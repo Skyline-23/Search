@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 
 extension Browser {
@@ -88,11 +89,9 @@ extension Browser {
             let pointerScreen = NSScreen.screens.first { NSMouseInRect(pointer, $0.frame, false) }
             let windowScreen = window.screen
             if windowScreen == nil || pointerScreen == nil || windowScreen == pointerScreen {
-                playback.awayWatch = NotificationCenter.default.addObserver(
-                    forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
-                ) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.awayWindowOccluded() }
-                }
+                playback.awayWatch = windows.desktop.appEvents
+                    .publisher(for: NSWindow.didChangeOcclusionStateNotification, object: window)
+                    .sink { [weak self] _ in self?.awayWindowOccluded() }
             }
             return
         }
@@ -101,14 +100,14 @@ extension Browser {
 
     /// The window, left in view when the app was left, has gone out of sight.
     private func awayWindowOccluded() {
-        guard !NSApp.isActive, let window, !window.occlusionState.contains(.visible) else { return }
+        guard !windows.desktop.isActive, let window, !window.occlusionState.contains(.visible) else { return }
         stopAwayWatch()
         liftAway(offscreen: window.isVisible && !window.isMiniaturized && Self.windowParked(window))
     }
 
     func windowMoved(appActive: Bool? = nil) {
         guard let window else { return }
-        let active = appActive ?? NSApp.isActive
+        let active = appActive ?? windows.desktop.isActive
         let parked = Self.windowParked(window)
         let wasParked = playback.windowWasParked
         playback.windowWasParked = parked
@@ -136,7 +135,6 @@ extension Browser {
 
     func stopAwayWatch() {
         playback.watchingAwayMove = false
-        if let awayWatch = playback.awayWatch { NotificationCenter.default.removeObserver(awayWatch) }
         playback.awayWatch = nil
     }
 
@@ -151,7 +149,7 @@ extension Browser {
     /// Dock while Search is active: return an auto-lifted video that `appBack()`
     /// kept out while the window was away (#1886).
     func windowReturned(appActive: Bool? = nil) {
-        let active = appActive ?? NSApp.isActive
+        let active = appActive ?? windows.desktop.isActive
         guard playback.liftedAway, active, !Self.windowAway(window) else { return }
         // Activation can come from another window while this one is still covered.
         if playback.liftedOffscreen, window?.occlusionState.contains(.visible) != true { return }

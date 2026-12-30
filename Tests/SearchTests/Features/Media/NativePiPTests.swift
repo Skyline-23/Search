@@ -287,10 +287,48 @@ final class NativePiPTests: WindowTestCase {
         var fakeMiniaturized = false
         var fakeOcclusion: NSWindow.OcclusionState = []
 
+        var detachedScreen = false
+        override var screen: NSScreen? { detachedScreen ? nil : super.screen }
         override var isVisible: Bool { fakeVisible }
         override var isOnActiveSpace: Bool { fakeOnActiveSpace }
         override var isMiniaturized: Bool { fakeMiniaturized }
         override var occlusionState: NSWindow.OcclusionState { fakeOcclusion }
+    }
+
+    func testAwayWatchListensOnlyToItsOwnApplicationAndWindow() {
+        _ = NSApplication.shared
+        let owner = isolatedWindows()
+        let other = isolatedWindows()
+        let browser = owner.makeWindow(record: WindowRecord())
+        let window = SpaceWindow(contentRect: NSRect(origin: NSScreen.screens.first?.frame.origin ?? .zero,
+                                                      size: NSSize(width: 640, height: 360)),
+                                 styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.detachedScreen = true
+        defer { browser.closeAll(); window.close() }
+        browser.window = window
+        owner.focus.set(browser)
+        browser.prefs.floatsAway = true
+        window.fakeOcclusion = .visible
+        browser.appLeft()
+        XCTAssertNotNil(browser.playback.awayWatch)
+        window.fakeOcclusion = []
+        let change = NSWindow.didChangeOcclusionStateNotification
+        other.desktop.appEvents.post(name: change, object: window)
+        owner.desktop.appEvents.post(name: change, object: nil)
+        XCTAssertFalse(browser.playback.liftedAway)
+        owner.desktop.appEvents.post(name: change, object: window)
+        XCTAssertTrue(browser.playback.liftedAway)
+        XCTAssertNil(browser.playback.awayWatch)
+        browser.appBack()
+        window.fakeOcclusion = .visible
+        browser.appLeft()
+        XCTAssertNotNil(browser.playback.awayWatch)
+        browser.window = nil
+        XCTAssertNil(browser.playback.awayWatch)
+        window.fakeOcclusion = []
+        owner.desktop.appEvents.post(name: change, object: window)
+        XCTAssertFalse(browser.playback.liftedAway)
     }
 
     func testWindowAwayDetectsOtherSpaceAndMinimisedWindows() {

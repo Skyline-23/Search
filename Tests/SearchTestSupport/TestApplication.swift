@@ -440,6 +440,7 @@ extension ProxySessions {
 
 @MainActor
 struct TestDesktopActivity: DesktopActivity {
+    let isActive = false
     let appEvents = NotificationCenter()
     let workspaceEvents = NotificationCenter()
     var frontmost: NSRunningApplication? { nil }
