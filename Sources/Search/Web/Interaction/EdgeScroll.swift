@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import TabPolicy
 
 /// A row carried near the top or bottom of a list longer than its room (or
@@ -32,7 +33,7 @@ final class EdgeScroll: NSObject {
     /// went by in uneven jumps). A timer still where there is no screen,
     /// for a test's window far off every one.
     private var link: CADisplayLink?
-    private var timer: Timer?
+    private var timer: AnyCancellable?
     private var last: CFTimeInterval?
     /// Points a second now, eased toward what the hand asks, so it neither
     /// jolts off nor stops dead.
@@ -65,14 +66,9 @@ final class EdgeScroll: NSObject {
             link.add(to: .main, forMode: .common)
             self.link = link
         } else {
-            let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
-                MainActor.assumeIsolated {
-                    guard let self else { timer.invalidate(); return }
-                    self.tick(at: CACurrentMediaTime())
-                }
-            }
-            RunLoop.main.add(timer, forMode: .common)
-            self.timer = timer
+            timer = Timer.publish(every: 1.0 / 60, on: .main, in: .common)
+                .autoconnect()
+                .sink { [weak self] _ in self?.tick(at: CACurrentMediaTime()) }
         }
     }
 
@@ -103,7 +99,6 @@ final class EdgeScroll: NSObject {
     func stop() {
         link?.invalidate()
         link = nil
-        timer?.invalidate()
         timer = nil
         scroll = nil
         window = nil
