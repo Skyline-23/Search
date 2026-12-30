@@ -1,3 +1,4 @@
+import NativeMessaging
 import WebKit
 
 /// The Web Store and update checks use the same proxy as the application.

@@ -4,7 +4,7 @@ import EventDelivery
 import Foundation
 import XCTest
 import os
-@testable import Search
+@testable import NativeMessaging
 
 @available(macOS 15.4, *)
 final class HostPipeTests: XCTestCase {

@@ -5,6 +5,7 @@ import CryptoKit
 import Foundation
 import OSLog
 import Security
+import NativeMessaging
 
 // Apple Passwords under the sign-in box (idea 260, #425), the way Safari
 // offers them, without the iCloud Passwords extension.

@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import NativeMessaging
 import SwiftUI
 
 // Several windows, each with its tabs (Drice: "un search dans une window et

@@ -4,6 +4,7 @@ import Foundation
 import os
 import OSLog
 import Security
+import NativeMessaging
 
 // A pairing with Apple Passwords that outlives a quit (#1515).
 //

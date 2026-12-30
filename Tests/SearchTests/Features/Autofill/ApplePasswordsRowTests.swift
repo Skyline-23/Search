@@ -1,4 +1,5 @@
 import Combine
+import NativeMessaging
 import XCTest
 @testable import Search
 

@@ -1,4 +1,5 @@
 import Foundation
+import NativeMessaging
 
 /// An application supplies one helper source. Inspecting availability can
 /// never start a connection or ask the user to pair.

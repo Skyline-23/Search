@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import WebKit
 import Combine
+import NativeMessaging
 
 // Chrome extensions, on WebKit.
 //

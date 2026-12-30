@@ -42,6 +42,13 @@ class SwiftSuitesTests(unittest.TestCase):
         delivery = self.plan.select([Path("Sources/EventDelivery/Once.swift")])
         self.assertTrue(chosen | {"EventDeliveryTests"} <= delivery)
 
+    def test_native_messaging_covers_passwords_and_extensions_but_runs_independently(self):
+        chosen = self.plan.select([Path("Sources/NativeMessaging/HostPipe.swift")])
+        self.assertTrue({"SearchApplePasswordsTests", "SearchExtensionTests", "NativeMessagingTests"} <= chosen)
+        self.assertNotIn("ExtensionRelayTests", chosen)
+        self.assertEqual(self.plan.select([Path("Tests/NativeMessagingTests/HostPipeTests.swift")]),
+                         {"NativeMessagingTests"})
+
     def test_viewport_changes_run_capture_and_find_consumers(self):
         chosen = self.plan.select([CORE / "Sources/WebGeometry/SnapGeometry.swift"])
         # Includes the application dependents of both Find and Capture.

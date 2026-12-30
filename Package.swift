@@ -46,12 +46,14 @@ let suites: [(name: String, folders: [String], imports: [Target.Dependency])] = 
       .product(name: "TabPolicy", package: "SearchCore"), .product(name: "ContentRules", package: "SearchCore")]),
 ]
 
+// Shared fixtures construct an isolated application for each integration suite.
+let testSupport: [Target.Dependency] = ["NativeMessaging", "Search", "NoWindows"]
 let appTests: [Target] = suites.map { suite in
     let others = suites.filter { $0.name != suite.name }
     let excluded = others.flatMap { $0.folders + ["Fixtures/" + $0.name] }
     return .testTarget(
         name: suite.name,
-        dependencies: ["Search", "NoWindows"] + suite.imports,
+        dependencies: testSupport + suite.imports,
         path: "Tests/SearchTests",
         exclude: excluded,
         sources: suite.folders + ["Fixtures/" + suite.name]
@@ -74,6 +76,8 @@ let package = Package(
         .testTarget(name: "EventDeliveryTests", dependencies: ["EventDelivery"]),
         .target(name: "ExtensionRelay", dependencies: ["EventDelivery"]),
         .testTarget(name: "ExtensionRelayTests", dependencies: ["ExtensionRelay", "EventDelivery"]),
+        .target(name: "NativeMessaging", dependencies: ["EventDelivery"]),
+        .testTarget(name: "NativeMessagingTests", dependencies: ["NativeMessaging", "EventDelivery"]),
         // Mac bitmap work shared by Search and the optional inspector.
         .target(
             name: "PageRendering",
@@ -111,6 +115,7 @@ let package = Package(
             dependencies: [
                 "EventDelivery",
                 "ExtensionRelay",
+                "NativeMessaging",
                 "SearchPluginAPI",
                 "PageRendering",
                 .product(name: "ContentRules", package: "SearchCore"),

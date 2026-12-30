@@ -1,4 +1,5 @@
 import Combine
+import NativeMessaging
 import UniformTypeIdentifiers
 import WebKit
 import XCTest

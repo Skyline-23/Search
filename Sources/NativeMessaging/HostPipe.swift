@@ -9,7 +9,7 @@ import os
 /// application. A separately launched keeper owns a different registry.
 /// Pipes finish on their I/O queues, so only membership needs a lock.
 /// Process inspection, signals and waits always happen after releasing it.
-final class NativeHosts: Sendable {
+package final class NativeHosts: Sendable {
     private struct Entry: Sendable {
         weak var pipe: HostPipe?
         init(_ pipe: HostPipe) { self.pipe = pipe }
@@ -21,6 +21,8 @@ final class NativeHosts: Sendable {
     }
 
     private let registry = OSAllocatedUnfairLock(initialState: Registry())
+
+    package init() {}
 
     fileprivate var closing: Bool { registry.withLock { $0.closing } }
 
@@ -38,7 +40,7 @@ final class NativeHosts: Sendable {
         registry.withLock { $0.running[ObjectIdentifier(pipe)] = nil }
     }
 
-    func stopAll(within grace: TimeInterval = 0.3) {
+    package func stopAll(within grace: TimeInterval = 0.3) {
         let pipes = registry.withLock { registry in
             registry.closing = true
             defer { registry.running.removeAll() }
@@ -49,16 +51,17 @@ final class NativeHosts: Sendable {
 }
 
 /// One host program and the framing Chrome uses to talk to it.
-final class HostPipe: Sendable {
+package final class HostPipe: Sendable {
     /// Why an app's connection ended (#1122: iCloud Passwords' helper went
     /// after a couple of minutes): the host's name and how, never a message.
     /// `log show --predicate 'subsystem == "com.officecommun.search" AND
     /// category == "ExtensionNative"' --info --last 1h`
-    static let log = Logger(subsystem: "com.officecommun.search", category: "ExtensionNative")
+    package static let log = Logger(subsystem: "com.officecommun.search", category: "ExtensionNative")
 
-    struct Refused: LocalizedError {
-        let why: String
-        var errorDescription: String? { why }
+    package struct Refused: LocalizedError {
+        package let why: String
+        package init(why: String) { self.why = why }
+        package var errorDescription: String? { why }
     }
 
     private let hosts: NativeHosts
@@ -69,9 +72,9 @@ final class HostPipe: Sendable {
     /// and its connection lasts until its output closes, as in Chrome.
     static let exitGrace: TimeInterval = 1.5
     /// How long a host has, once asked to stop, before it is killed, as in Chrome.
-    static let killGrace: TimeInterval = 2
+    package static let killGrace: TimeInterval = 2
     /// The most a host may send in one message, as in Chrome; a message to it is held to the same.
-    static let frameCap = 1 << 20
+    package static let frameCap = 1 << 20
 
     private let process = Process()
     private let input = Ends()
@@ -85,15 +88,15 @@ final class HostPipe: Sendable {
     private let name: String
     private let wholeGroup: Bool
 
-    enum Event: Sendable { case message(any Sendable), closed }
+    package enum Event: Sendable { case message(any Sendable), closed }
     private let outputEvents = WorkerEvents<Event>()
-    var events: AnyPublisher<Event, Never> { outputEvents.publisher }
+    package var events: AnyPublisher<Event, Never> { outputEvents.publisher }
 
     // The executable may exit before a child closes the pipe or after
     // the port is gone. Keep its log subscription for the process lifetime.
     private let termination = WorkerEvents<String>()
-    var terminations: AnyPublisher<String, Never> { termination.publisher }
-    @MainActor var diagnostics: AnyCancellable?
+    package var terminations: AnyPublisher<String, Never> { termination.publisher }
+    @MainActor package var diagnostics: AnyCancellable?
 
     private typealias Reply = CheckedContinuation<any Sendable, Error>
     private struct State: Sendable {
@@ -118,7 +121,7 @@ final class HostPipe: Sendable {
 
     private static var exited: Error { Refused(why: "Native host has exited.") }
 
-    init(hosts: NativeHosts, program: URL, origin: String, wholeGroup: Bool = true, name: String = "") {
+    package init(hosts: NativeHosts, program: URL, origin: String, wholeGroup: Bool = true, name: String = "") {
         self.name = name
         inputClosed = OSAllocatedUnfairLock(initialState: !input.made)
         self.hosts = hosts
@@ -182,7 +185,7 @@ final class HostPipe: Sendable {
         deinit { fds.withLock { $0 }.forEach { if $0 >= 0 { _ = Darwin.close($0) } } }
     }
 
-    func start() throws {
+    package func start() throws {
         guard input.made, output.made else {
             throw Refused(why: "Native host could not start: Search has no file descriptors left.")
         }
@@ -454,7 +457,7 @@ final class HostPipe: Sendable {
         return group > 0 ? kill(-group, 0) == 0 : process.isRunning
     }
 
-    func stop() {
+    package func stop() {
         // Never touch the child's handles while Process is copying them.
         // If it is starting, the launcher will complete this stop instead.
         let starting = state.withLock { state in
@@ -469,7 +472,7 @@ final class HostPipe: Sendable {
         if process.isRunning { end() } else { finish(); end() }
     }
 
-    func write(_ message: Any) throws {
+    package func write(_ message: Any) throws {
         let json = try JSONSerialization.data(withJSONObject: message, options: [.fragmentsAllowed])
         guard json.count <= Self.frameCap else { throw Refused(why: "Message too long for a native host") }
         var length = UInt32(json.count).littleEndian
@@ -490,7 +493,7 @@ final class HostPipe: Sendable {
 
     /// Writes `message` and reads the reply. The reply's waiter is in place
     /// before the message goes, so a host quick to answer isn't missed.
-    func request(_ message: any Sendable) async throws -> any Sendable {
+    package func request(_ message: any Sendable) async throws -> any Sendable {
         try await withCheckedThrowingContinuation { continuation in
             guard let id = wait(continuation) else { return continuation.resume(throwing: Self.exited) }
             do {

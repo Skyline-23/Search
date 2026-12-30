@@ -6,6 +6,7 @@ import Foundation
 import WebKit
 import XCTest
 import EventDelivery
+import NativeMessaging
 @testable import Search
 
 /// Apple Passwords (idea 260): the protocol pieces against synthetic vectors,
