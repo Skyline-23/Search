@@ -15,7 +15,7 @@ private enum Checks {
     static func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
         guard !condition() else { return }
         failures.append(message)
-        fputs("FAIL: \(message)\n", stderr)
+        FileHandle.standardError.write(Data("FAIL: \(message)\n".utf8))
     }
 }
 
@@ -35,17 +35,6 @@ private func sameRouteIgnoringFragment(_ leftURL: URL, _ rightURL: URL) -> Bool 
         && left.percentEncodedQuery == right.percentEncodedQuery
 }
 
-/// A history read from the current store's file: reading it runs off the
-/// main queue, so wait for it to land before looking.
-@MainActor
-private func loadedHistory() -> History {
-    let before = ChangePublisher.sent
-    let history = History()
-    let deadline = Date().addingTimeInterval(5)
-    while ChangePublisher.sent == before, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-    return history
-}
-
 @MainActor
 private func traces(_ history: History, host: String) -> [History.Trace] {
     history.everything().filter { $0.url.host()?.lowercased() == host.lowercased() }
@@ -53,8 +42,8 @@ private func traces(_ history: History, host: String) -> [History.Trace] {
 
 @MainActor
 private func testRecordAndTakeKeepCanonicalIdentityComponents() {
-    Store.use("identity")
-    let history = History()
+    let fixture = HistoryFixture("identity")
+    let history = fixture.make()
     let addresses = [
         "http://identity.example.test:8080/A?Q=One#first",
         "https://identity.example.test:8080/A?Q=One",
@@ -90,8 +79,8 @@ private func testRecordAndTakeKeepCanonicalIdentityComponents() {
     Checks.expect(original?.count == 8, "a fragment-only repeat should update the original visit")
     Checks.expect(pages.allSatisfy { !$0.key.contains("#") }, "canonical history identities should omit fragments")
 
-    Store.use("recorded-local-paths")
-    let recorded = History()
+    let storeRecordedLocalPaths = HistoryFixture("recorded-local-paths")
+    let recorded = storeRecordedLocalPaths.make()
     for address in [
         "http://localhost:3000/a",
         "http://localhost:4000/a",
@@ -107,8 +96,8 @@ private func testRecordAndTakeKeepCanonicalIdentityComponents() {
 
 @MainActor
 private func testRetitleAndForgetUseIndependentIdentities() {
-    Store.use("retitle-forget")
-    let history = History()
+    let fixture = HistoryFixture("retitle-forget")
+    let history = fixture.make()
     let insecure = url("http://titles.example.test:8080/A?Q=One")
     let secure = url("https://titles.example.test:8080/A?Q=One")
     history.record(insecure, title: "Insecure title")
@@ -129,7 +118,7 @@ private func testRetitleAndForgetUseIndependentIdentities() {
 
 @MainActor
 private func testLegacyLoadRebuildsIdentityFromStoredURL() {
-    Store.use("legacy-load")
+    let fixture = HistoryFixture("legacy-load")
     let now = Date(timeIntervalSince1970: 1_700_000_000)
     let legacy = [
         LegacyVisit(url: "https://legacy.example.test:8080/A?Q=One#first", key: "stale-collision", title: "Upper", count: 2, last: now),
@@ -137,12 +126,12 @@ private func testLegacyLoadRebuildsIdentityFromStoredURL() {
         LegacyVisit(url: "https://legacy.example.test:8080/A?Q=One#again", key: "old-third-key", title: "Duplicate fragment", count: 7, last: now.addingTimeInterval(2))
     ]
     do {
-        try JSONEncoder().encode(legacy).write(to: Store.file("history.json"))
+        try JSONEncoder().encode(legacy).write(to: fixture.file)
     } catch {
         fatalError("Could not seed legacy fixture: \(error)")
     }
 
-    let history = loadedHistory()
+    let history = fixture.loaded()
     let pages = traces(history, host: "legacy.example.test").filter { ["/A", "/a"].contains($0.url.path()) }
     let upper = pages.first { $0.url.path() == "/A" }
     let lower = pages.first { $0.url.path() == "/a" }
@@ -154,8 +143,8 @@ private func testLegacyLoadRebuildsIdentityFromStoredURL() {
 
 @MainActor
 private func testRootCreditsKeepOriginAndDirectRootCountsOnce() {
-    Store.use("root-origins")
-    let history = History()
+    let fixture = HistoryFixture("root-origins")
+    let history = fixture.make()
     for address in [
         "http://origin.example.test:8080/page",
         "https://origin.example.test:8080/page",
@@ -171,8 +160,8 @@ private func testRootCreditsKeepOriginAndDirectRootCountsOnce() {
     Checks.expect(origins == ["http:8080", "https:8080", "https:9090"], "root credits should preserve the visited scheme and port")
     Checks.expect(traces(history, host: "origin.example.test").count == 3, "synthetic root credits should not add rows to visible history")
 
-    Store.use("direct-root")
-    let direct = History()
+    let storeDirectRoot = HistoryFixture("direct-root")
+    let direct = storeDirectRoot.make()
     direct.record(url("https://home.example.test/"), title: "Home")
     var home = traces(direct, host: "home.example.test").filter { $0.url.path() == "/" }
     Checks.expect(home.count == 1 && home.first?.count == 1, "recording a homepage should credit its root only once")
@@ -180,8 +169,8 @@ private func testRootCreditsKeepOriginAndDirectRootCountsOnce() {
     home = traces(direct, host: "home.example.test").filter { $0.url.path() == "/" }
     Checks.expect(home.count == 1 && home.first?.count == 2 && home.first?.title == "Home", "later deep-page credits should update the titled homepage once")
 
-    Store.use("canonical-root")
-    let canonical = History()
+    let storeCanonicalRoot = HistoryFixture("canonical-root")
+    let canonical = storeCanonicalRoot.make()
     canonical.record(url("HTTPS://Normalize.example.test"), title: "First form")
     canonical.record(url("https://normalize.example.test/"), title: "Slash form")
     let normalizedHome = traces(canonical, host: "normalize.example.test").filter { $0.url.path() == "/" }
@@ -194,8 +183,8 @@ private func testRootCreditsKeepOriginAndDirectRootCountsOnce() {
 
 @MainActor
 private func testSuggestionIdsAndSafeCaseInsensitiveCompletion() {
-    Store.use("suggestions")
-    let history = History()
+    let fixture = HistoryFixture("suggestions")
+    let history = fixture.make()
     history.record(url("https://suggest.example.test/A?Q=One"), title: "Upper page")
     history.record(url("https://suggest.example.test/a?Q=One"), title: "Lower page")
     history.record(url("https://suggest.example.test/A?q=One"), title: "Query case")
@@ -216,8 +205,8 @@ private func testSuggestionIdsAndSafeCaseInsensitiveCompletion() {
         Checks.expect(false, "upper-case path suggestion should be available for completion checks")
     }
 
-    Store.use("scheme-suggestion-ids")
-    let schemeHistory = History()
+    let storeSchemeSuggestionIds = HistoryFixture("scheme-suggestion-ids")
+    let schemeHistory = storeSchemeSuggestionIds.make()
     schemeHistory.record(url("http://scheme-id.example.test:3000/a?Q=One"), title: "HTTP")
     schemeHistory.record(url("https://scheme-id.example.test:3000/a?Q=One"), title: "HTTPS")
     let schemeOptions = schemeHistory.suggestions(for: "scheme-id.example.test", limit: 50).filter {
@@ -241,24 +230,17 @@ private func testSuggestionIdsAndSafeCaseInsensitiveCompletion() {
         )
     }
 
-    Store.use("known-suppression")
-    let knownHistory = History()
+    let storeKnownSuppression = HistoryFixture("known-suppression")
+    let knownHistory = storeKnownSuppression.make()
     knownHistory.record(url("https://github.com/"), title: "GitHub home")
     let github = knownHistory.suggestions(for: "github", limit: 50)
     Checks.expect(!github.contains { if case .known = $0.kind { return true }; return false }, "a visited known site should not also appear as a known-site suggestion")
 }
 
-/// Lets the coalesced save reach the disk, then reads what it wrote.
-@MainActor
-private func savedFile() -> String {
-    RunLoop.main.run(until: Date().addingTimeInterval(2.5))
-    return (try? String(contentsOf: Store.file("history.json"), encoding: .utf8)) ?? ""
-}
-
 @MainActor
 private func testCredentialsNeverReachTheFile() {
-    Store.use("credentials")
-    let history = History()
+    let fixture = HistoryFixture("credentials")
+    let history = fixture.make()
     history.record(url("https://user:secret@cred.example.test/page"), title: "Signed in")
     history.take(url("https://user:secret@cred.example.test/other"), title: "Taken", count: 2, last: Date())
     history.retitle(url("https://user:secret@cred.example.test/page"), "Retitled")
@@ -267,24 +249,24 @@ private func testCredentialsNeverReachTheFile() {
     Checks.expect(pages.first { $0.url.path() == "/page" }?.title == "Retitled", "retitle should find a page recorded with credentials")
     Checks.expect(pages.allSatisfy { !$0.key.contains("secret") && !$0.url.absoluteString.contains("secret") && !$0.address.contains("secret") },
                   "history identities, URLs and addresses should never hold a password")
-    Checks.expect(!savedFile().contains("secret"), "history.json should never hold a password")
+    Checks.expect(!fixture.savedFile().contains("secret"), "history.json should never hold a password")
 
-    Store.use("legacy-credentials")
+    let storeLegacyCredentials = HistoryFixture("legacy-credentials")
     let legacy = [LegacyVisit(url: "https://user:secret@oldcred.example.test/page", key: "oldcred.example.test/page", title: "Old", count: 4, last: Date())]
-    do { try JSONEncoder().encode(legacy).write(to: Store.file("history.json")) } catch { fatalError("\(error)") }
-    let loaded = loadedHistory()
+    do { try JSONEncoder().encode(legacy).write(to: storeLegacyCredentials.file) } catch { fatalError("\(error)") }
+    let loaded = storeLegacyCredentials.loaded()
     Checks.expect(traces(loaded, host: "oldcred.example.test").first?.count == 4, "a legacy page kept with credentials should survive loading")
     // Written again at once, with nothing else visited.
-    Checks.expect(!savedFile().contains("secret"), "a password kept by an older version should leave history.json as soon as it is loaded")
+    Checks.expect(!storeLegacyCredentials.savedFile().contains("secret"), "a password kept by an older version should leave history.json as soon as it is loaded")
 
-    Store.use("huge-counts")
+    let storeHugeCounts = HistoryFixture("huge-counts")
     let huge = [
         LegacyVisit(url: "https://big.example.test/", key: "big.example.test", title: "Big", count: Int.max, last: Date()),
         LegacyVisit(url: "https://big.example.test/#again", key: "big.example.test", title: "Big", count: Int.max, last: Date()),
         LegacyVisit(url: "https://neg.example.test/", key: "neg.example.test", title: "Neg", count: -5, last: Date()),
     ]
-    do { try JSONEncoder().encode(huge).write(to: Store.file("history.json")) } catch { fatalError("\(error)") }
-    let big = loadedHistory()
+    do { try JSONEncoder().encode(huge).write(to: storeHugeCounts.file) } catch { fatalError("\(error)") }
+    let big = storeHugeCounts.loaded()
     big.record(url("https://big.example.test/"), title: "Big")
     Checks.expect(traces(big, host: "big.example.test").first?.count == History.mostVisits, "counts from a hand-edited file are held, added to without overflowing")
     Checks.expect(traces(big, host: "neg.example.test").first?.count == 0, "a negative count from a hand-edited file becomes none")
@@ -292,7 +274,7 @@ private func testCredentialsNeverReachTheFile() {
 
 @MainActor
 private func testLegacyCreditsMoveToTheOriginTheirPagesUsed() {
-    Store.use("legacy-credits")
+    let fixture = HistoryFixture("legacy-credits")
     let now = Date(timeIntervalSince1970: 1_700_000_000)
     let legacy = [
         // Pages on www, credited to the bare https host by the old rule.
@@ -309,8 +291,8 @@ private func testLegacyCreditsMoveToTheOriginTheirPagesUsed() {
         LegacyVisit(url: "https://titled.example.test/", key: "titled.example.test", title: "Titled", count: 2, last: now),
         LegacyVisit(url: "https://www.titled.example.test/x", key: "titled.example.test/x", title: "X", count: 2, last: now),
     ]
-    do { try JSONEncoder().encode(legacy).write(to: Store.file("history.json")) } catch { fatalError("\(error)") }
-    let history = loadedHistory()
+    do { try JSONEncoder().encode(legacy).write(to: fixture.file) } catch { fatalError("\(error)") }
+    let history = fixture.loaded()
 
     let site = history.suggestions(for: "site.example", limit: 50).filter { $0.url.path() == "/" }
     Checks.expect(site.count == 1 && site.first?.url.host() == "www.site.example.test", "a legacy credit should move to the www its pages were on")
@@ -329,8 +311,8 @@ private func testLegacyCreditsMoveToTheOriginTheirPagesUsed() {
 
 @MainActor
 private func testCompletionFinishesWWWSitesWithoutTheirWWW() {
-    Store.use("www-completion")
-    let history = History()
+    let fixture = HistoryFixture("www-completion")
+    let history = fixture.make()
     history.record(url("https://www.apple-test.example/iPhone"), title: "iPhone")
     let options = history.suggestions(for: "apple-t", limit: 3)
     Checks.expect(history.completion(for: "apple-t", among: options) == "est.example", "a www site should complete from its name, as before")
@@ -345,8 +327,8 @@ private func testCompletionFinishesWWWSitesWithoutTheirWWW() {
 
 @MainActor
 private func testOneLetterCompletesOnlyTheTopVisitedSite() {
-    Store.use("one-letter")
-    let history = History()
+    let fixture = HistoryFixture("one-letter")
+    let history = fixture.make()
     for _ in 0..<5 { history.record(url("https://x.com/"), title: "X") }
     history.record(url("https://x.com/home"), title: "Home")
     let options = history.suggestions(for: "x", limit: 3)
@@ -369,8 +351,8 @@ private func testOneLetterCompletesOnlyTheTopVisitedSite() {
 
 @MainActor
 private func testTitlesPathsAndSlipsFillWhatTheAddressLeaves() {
-    Store.use("loose")
-    let history = History()
+    let fixture = HistoryFixture("loose")
+    let history = fixture.make()
     history.record(url("https://news.example-test.org/"), title: "Hacker Daily")
     history.record(url("https://docs.example-test.org/guide/concurrency"), title: "Swift Guide")
     for _ in 0..<3 { history.record(url("https://hackerspace.example/"), title: "Space") }
@@ -395,30 +377,30 @@ private func testTitlesPathsAndSlipsFillWhatTheAddressLeaves() {
     Checks.expect(history.suggestions(for: "dai", limit: 5).contains { $0.title.contains("Daily") }, "three letters do")
 
     // score = fit × log(2 + popularity)
-    Store.use("score-slip")
-    let slip = History()
+    let storeScoreSlip = HistoryFixture("score-slip")
+    let slip = storeScoreSlip.make()
     slip.record(url("https://wiki.example/notes"), title: "Pipline notes")
     for _ in 0..<40 { slip.record(url("https://git.example/team/api/-/pipelines"), title: "Pipelines") }
     let often = slip.suggestions(for: "pipline", limit: 5).map(\.key)
     Checks.expect(often.first == "git.example/team/api/-/pipelines", "a page used daily, with a slip, should beat one seen once, got \(often)")
 
-    Store.use("score-tie")
-    let tie = History()
+    let storeScoreTie = HistoryFixture("score-tie")
+    let tie = storeScoreTie.make()
     tie.record(url("https://git.example/team/api/-/pipelines"), title: "")
     tie.record(url("https://wiki.example/notes"), title: "Pipline")
     let even = tie.suggestions(for: "pipline", limit: 5).map(\.key)
     Checks.expect(even.first == "wiki.example/notes", "as often visited, the match as typed should lead, got \(even)")
 
-    Store.use("score-many")
-    let many = History()
+    let storeScoreMany = HistoryFixture("score-many")
+    let many = storeScoreMany.make()
     for _ in 0..<50 { many.record(url("https://git.example/old/api"), title: "") }
     for _ in 0..<500 { many.record(url("https://git.example/team/api"), title: "") }
     let more = many.suggestions(for: "api", limit: 5).map(\.key)
     Checks.expect(more.first == "git.example/team/api", "500 visits should lead 50, got \(more)")
 
     // A page counts the visits to every page under it.
-    Store.use("score-under")
-    let under = History()
+    let storeScoreUnder = HistoryFixture("score-under")
+    let under = storeScoreUnder.make()
     for _ in 0..<5 { under.record(url("https://git.example/team/api"), title: "team / api") }
     for _ in 0..<40 { under.record(url("https://git.example/team/api/-/merge_requests/1"), title: "Fix api") }
     for _ in 0..<20 { under.record(url("https://git.example/team/api/-/pipelines/2"), title: "Pipeline · api") }
@@ -429,8 +411,8 @@ private func testTitlesPathsAndSlipsFillWhatTheAddressLeaves() {
     Checks.expect(repo.dropFirst().first == "git.example/team/api/-/merge_requests/1", "then the busiest page under it, got \(repo)")
 
     // As often visited, the fit decides.
-    Store.use("score-fit")
-    let fits = History()
+    let storeScoreFit = HistoryFixture("score-fit")
+    let fits = storeScoreFit.make()
     for page in ["https://api.example/", "https://dev-api.example/", "https://git.example/team/api", "https://rapid.example/"] {
         fits.record(url(page), title: "")
     }
@@ -439,15 +421,15 @@ private func testTitlesPathsAndSlipsFillWhatTheAddressLeaves() {
     Checks.expect(fit.firstIndex(of: "git.example/team/api") ?? 9 < fit.firstIndex { $0.hasPrefix("rapid") } ?? 9, "a word of the path before a word it is hidden in, got \(fit)")
 
     // A name the app knows, typed with a slip, while nothing visited is near.
-    Store.use("loose-known")
-    let github = History().suggestions(for: "githb", limit: 5)
+    let storeLooseKnown = HistoryFixture("loose-known")
+    let github = storeLooseKnown.make().suggestions(for: "githb", limit: 5)
     Checks.expect(github.contains { $0.key == "github.com" }, "a known site with a slip should be offered, got \(github.map(\.key))")
 }
 
 @MainActor
 private func testTrailingSlashIsOnePage() {
-    Store.use("trailing-slash")
-    let history = History()
+    let fixture = HistoryFixture("trailing-slash")
+    let history = fixture.make()
     for _ in 0..<7 { history.record(url("https://slash.example.test/team/api"), title: "api") }
     for _ in 0..<6 { history.record(url("https://slash.example.test/team/api/"), title: "api") }
     let pages = traces(history, host: "slash.example.test").filter { $0.url.path() != "/" }
@@ -462,14 +444,14 @@ private func testTrailingSlashIsOnePage() {
     history.record(url("https://slash.example.test/team/api/?tab=1"), title: "")
     Checks.expect(traces(history, host: "slash.example.test").filter { $0.url.query() == "tab=1" }.count == 1, "the slash before a query is dropped too")
 
-    Store.use("legacy-trailing-slash")
+    let storeLegacyTrailingSlash = HistoryFixture("legacy-trailing-slash")
     let now = Date(timeIntervalSince1970: 1_700_000_000)
     let legacy = [
         LegacyVisit(url: "https://oldslash.example.test/team/api", key: "https://oldslash.example.test/team/api", title: "Repo", count: 7, last: now),
         LegacyVisit(url: "https://oldslash.example.test/team/api/", key: "https://oldslash.example.test/team/api/", title: "", count: 6, last: now.addingTimeInterval(1)),
     ]
-    do { try JSONEncoder().encode(legacy).write(to: Store.file("history.json")) } catch { fatalError("\(error)") }
-    let loaded = traces(loadedHistory(), host: "oldslash.example.test").filter { $0.url.path() != "/" }
+    do { try JSONEncoder().encode(legacy).write(to: storeLegacyTrailingSlash.file) } catch { fatalError("\(error)") }
+    let loaded = traces(storeLegacyTrailingSlash.loaded(), host: "oldslash.example.test").filter { $0.url.path() != "/" }
     Checks.expect(loaded.count == 1 && loaded.first?.count == 13 && loaded.first?.title == "Repo",
                   "an older file with both spellings should merge them on load, got \(loaded.map { ($0.key, $0.count) })")
 }
@@ -478,21 +460,21 @@ private func testTrailingSlashIsOnePage() {
 /// next write instead of making one; the first title a page lands with doesn't.
 @MainActor
 private func testTitleChurnWaitsForTheNextWrite() {
-    Store.use("title-churn")
-    let file = Store.file("history.json")
-    let history = History()
+    let fixture = HistoryFixture("title-churn")
+    let file = fixture.file
+    let history = fixture.make()
     let inbox = url("https://mail.example.test/inbox")
     history.record(inbox, title: "")
-    _ = savedFile()
+    _ = fixture.savedFile()
     try? FileManager.default.removeItem(at: file)
 
     history.retitle(inbox, "(1) Inbox")
-    Checks.expect(savedFile().contains("(1) Inbox"), "a page's first title should be written")
+    Checks.expect(fixture.savedFile().contains("(1) Inbox"), "a page's first title should be written")
     try? FileManager.default.removeItem(at: file)
 
     history.retitle(inbox, "(2) Inbox")
     history.retitle(inbox, "(3) Inbox")
-    Checks.expect(savedFile().isEmpty, "a title changing again should not rewrite the file")
+    Checks.expect(fixture.savedFile().isEmpty, "a title changing again should not rewrite the file")
 
     history.flush()
     let quit = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
@@ -501,8 +483,8 @@ private func testTitleChurnWaitsForTheNextWrite() {
 
 @MainActor
 private func testEverythingMatchesTitleOrAddress() {
-    Store.use("everything-matching")
-    let history = History()
+    let fixture = HistoryFixture("everything-matching")
+    let history = fixture.make()
     let page = url("https://docs.example.test/q3")
     history.record(page, title: "Weekly Report")
     history.record(url("https://travel.example.test/trip"), title: "Straße nach İstanbul")
@@ -519,8 +501,8 @@ private func testEverythingMatchesTitleOrAddress() {
 
 @MainActor
 private func testTraceAtAnAddressAndForgettingABatch() {
-    Store.use("trace-at")
-    let history = loadedHistory()
+    let fixture = HistoryFixture("trace-at")
+    let history = fixture.loaded()
     history.record(url("https://docs.example.test/q3#notes"), title: "Report")
     let stored = history.everything().first { $0.title == "Report" }?.url.absoluteString ?? ""
     Checks.expect(history.trace(at: stored)?.title == "Report", "the address as kept should find its page")
@@ -529,10 +511,10 @@ private func testTraceAtAnAddressAndForgettingABatch() {
     Checks.expect(history.trace(at: "https://other.example.test/") == nil, "a page never visited is not found")
 
     func filled(_ name: String) -> History {
-        Store.use(name)
+        let storeName = HistoryFixture(name)
         // Read first: a page forgotten while the file is still being read
         // leaves its front door for the read to settle.
-        let made = loadedHistory()
+        let made = storeName.loaded()
         made.record(url("https://site.example.test/a"), title: "A")
         made.record(url("https://site.example.test/b"), title: "B")
         made.record(url("https://kept.example.test/c"), title: "C")
@@ -552,8 +534,8 @@ private func testTraceAtAnAddressAndForgettingABatch() {
 private func testForgettingWhatTheListLeavesOut() {
     let asked = ["https://a.example.test/x?q=a|b", "https://a.example.test/[x]", "https://a.example.test/100%", "https://m\u{fc}nchen.example.test/a#x",
                  "https://A.example.test:443/b/", "https://a.example.test/c#one"]
-    Store.use("forget-at")
-    let history = loadedHistory()
+    let fixture = HistoryFixture("forget-at")
+    let history = fixture.loaded()
     for address in asked { history.record(url(address), title: "Page") }
     for trace in history.everything() {
         Checks.expect(history.trace(at: trace.url.absoluteString) == trace, "a page should be found at the address it is listed at: \(trace.url)")
@@ -604,7 +586,7 @@ private struct HistoryRegression {
         testForgettingWhatTheListLeavesOut()
 
         guard Checks.failures.isEmpty else {
-            fputs("\(Checks.failures.count) History regression assertion(s) failed.\n", stderr)
+            FileHandle.standardError.write(Data("\(Checks.failures.count) History regression assertion(s) failed.\n".utf8))
             exit(1)
         }
         print("History URL identity regressions passed.")
