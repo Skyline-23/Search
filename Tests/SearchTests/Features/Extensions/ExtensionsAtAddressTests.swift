@@ -1,6 +1,7 @@
 import XCTest
 @testable import Search
 
+@MainActor
 final class ExtensionsAtAddressTests: XCTestCase {
     func testHowManyFitBesideTheAddress() {
         XCTAssertEqual(ExtensionsAtAddress.beside(width: 156), 0, "the narrowest column: none")

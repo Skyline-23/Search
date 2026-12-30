@@ -12,7 +12,7 @@ final class ExtensionSandboxTests: XCTestCase {
     private var sandbox: ExtensionSandbox!
     private let page = URL(string: "chrome-extension://abc/page.html")
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("sandbox-tests-\(UUID().uuidString)", isDirectory: true)
         let folder = root.appendingPathComponent("abc", isDirectory: true)
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("lib"), withIntermediateDirectories: true)
@@ -24,7 +24,7 @@ final class ExtensionSandboxTests: XCTestCase {
         sandbox = ExtensionSandbox(id: "abc", folder: folder, pages: ["sb.html"])
     }
 
-    override func tearDownWithError() throws {
+    override func tearDown() async throws {
         try? FileManager.default.removeItem(at: root)
     }
 

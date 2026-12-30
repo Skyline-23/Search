@@ -9,7 +9,7 @@ final class SiteAccessStorageTests: XCTestCase {
     private func defaults() -> UserDefaults {
         let name = "site-access-\(UUID())"
         let made = UserDefaults(suiteName: name)!
-        addTeardownBlock { made.removePersistentDomain(forName: name) }
+        addTeardownBlock { UserDefaults(suiteName: name)?.removePersistentDomain(forName: name) }
         return made
     }
 
