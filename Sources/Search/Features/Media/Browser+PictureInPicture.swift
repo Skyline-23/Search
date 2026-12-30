@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import WebKit
 
 extension Browser {
@@ -52,10 +53,7 @@ extension Browser {
             else if let spaceRequest { _ = spaceFloat.finish(spaceRequest) }
             return
         }
-        let page = tab.web
-        let stage = page.superview as? StageView
-        stage?.keep(page)
-        let held = quietly ? holdPlayers(for: tab, otherwise: otherwise) : []
+        let handoff = VideoHandoff(in: self, from: tab, quietly: quietly, otherwise: otherwise, spaceRequest: spaceRequest)
         var candidates: [WKFrameInfo?] = []
         if toggle, pictured == tab.id, let activeFrame = playback.picturedFrame {
             candidates.append(activeFrame)
@@ -63,74 +61,40 @@ extension Browser {
         candidates.append(nil)
         candidates.append(contentsOf: tab.mediaFrames.reversed().map { Optional($0) })
         let script = NativePiP.script(toggle: toggle, scrolled: scrolled)
-        var sawRefused = false
-
-        func finish() {
-            releasePlayers(held)
-            stage?.letGo(page)
-        }
-
-        func tryCandidate(_ index: Int) {
-            let frame = candidates[index]
-            page.evaluateInSearch(script, in: frame) { [weak self, weak tab, weak page] answer in
-                MainActor.assumeIsolated {
-                    guard let self else {
-                        if let page { stage?.letGo(page) }
-                        return
-                    }
-                    guard let tab else {
-                        finish()
-                        if let spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
-                        return
-                    }
-                    switch answer as? String {
-                    case "in":
-                        if quietly, tab.pageAddress?.host().map(tab.services.prefs.groundedSites.holds) == true {
-                            page?.evaluateInSearch(NativePiP.off, in: frame)
-                            finish()
-                            if let otherwise { return self.picture(otherwise, quietly: quietly, toggle: toggle, spaceRequest: spaceRequest) }
-                            if let spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
-                            return
-                        }
-                        if self.finishSpaceFloat(spaceRequest, tab: tab, system: true, frame: frame) {
-                            self.pictured = tab.id
-                            self.playback.picturedFrame = frame
-                            self.playback.scrolledOut = scrolled
-                            if tab.built === page { tab.expectPictureInPicture() }
-                        }
-                        finish()
-                    case "out":
-                        if let spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
-                        if self.pictured == tab.id { self.pictured = nil }
-                        finish()
-                    case "refused":
-                        sawRefused = true
-                        if index + 1 < candidates.count {
-                            tryCandidate(index + 1)
-                            return
-                        }
-                        if let spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
-                        finish()
-                        if !quietly { self.announce("This page keeps its video to itself") }
-                    default:
-                        if index + 1 < candidates.count {
-                            tryCandidate(index + 1)
-                            return
-                        }
-                        finish()
-                        if sawRefused {
-                            if let spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
-                            if !quietly { self.announce("This page keeps its video to itself") }
-                            return
-                        }
+        let selection = NativePiP.select(for: handoff, frames: candidates, script: script)
+        pageReads.observe(selection) { result in
+            result.handleEvents(receiveCancel: { handoff.cancel() }).sink { [weak self] answer in
+                guard let self, let tab = handoff.current else { return handoff.cancel() }
+                switch answer {
+                case .entered(let frame):
+                    if quietly, tab.pageAddress?.host().map(tab.services.prefs.groundedSites.holds) == true {
+                        handoff.page.evaluateInSearch(NativePiP.off, in: frame)
+                        handoff.finish()
                         if let otherwise { return self.picture(otherwise, quietly: quietly, toggle: toggle, spaceRequest: spaceRequest) }
                         if let spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
-                        if !quietly { self.announce("Nothing is playing here") }
+                        return
                     }
+                    if self.finishSpaceFloat(spaceRequest, tab: tab, system: true, frame: frame) {
+                        self.pictured = tab.id
+                        self.playback.picturedFrame = frame
+                        self.playback.scrolledOut = scrolled
+                        tab.expectPictureInPicture()
+                    }
+                    handoff.finish()
+                case .exited:
+                    if self.pictured == tab.id { self.pictured = nil }
+                    handoff.cancel()
+                case .refused:
+                    handoff.cancel()
+                    if !quietly { self.announce("This page keeps its video to itself") }
+                case .absent:
+                    handoff.finish()
+                    if let otherwise { return self.picture(otherwise, quietly: quietly, toggle: toggle, spaceRequest: spaceRequest) }
+                    if let spaceRequest { _ = self.spaceFloat.finish(spaceRequest) }
+                    if !quietly { self.announce("Nothing is playing here") }
                 }
             }
         }
-        tryCandidate(0)
     }
 
     /// Back into its tab, from macOS's picture in picture.

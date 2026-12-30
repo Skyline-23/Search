@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import WebKit
 
@@ -157,4 +158,47 @@ enum NativePiP {
       return out ? 'out' : 'none';
     })();
     """
+}
+
+extension NativePiP {
+    enum Selection {
+        case entered(WKFrameInfo?)
+        case exited
+        case refused
+        case absent
+    }
+
+    /// Ask the active frame first, then the document and its other frames.
+    /// Asking several at once can toggle a second video after the first wins.
+    /// A refusal matters only if no later candidate accepted the request.
+    @MainActor
+    static func select(for handoff: VideoHandoff, frames: [WKFrameInfo?], script: String) -> AnyPublisher<Selection, Never> {
+        // AsyncSequence can subscribe from a cooperative executor even
+        // when the caller created this publisher on the main actor.
+        frames.publisher
+            .receive(on: DispatchQueue.main)
+            .prefix(while: { _ in handoff.current != nil })
+            .flatMap(maxPublishers: .max(1)) { frame in
+                handoff.page.evaluation(script, in: frame).map { ($0 as? String, frame) }
+            }
+            .scan((checked: 0, result: Selection.absent)) { progress, reply in
+                let next: Selection
+                switch reply.0 {
+                case "in": next = .entered(reply.1)
+                case "out": next = .exited
+                case "refused": next = .refused
+                default: next = progress.result
+                }
+                return (progress.checked + 1, next)
+            }
+            .first { progress in
+                switch progress.result {
+                case .entered, .exited: return true
+                case .absent, .refused: return progress.checked == frames.count
+                }
+            }
+            .map(\.result)
+            .replaceEmpty(with: .absent)
+            .eraseToAnyPublisher()
+    }
 }
