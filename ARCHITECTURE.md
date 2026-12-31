@@ -1,21 +1,16 @@
 # Keeping Search responsive with PureDI
 
 > [!IMPORTANT]
-> **In progress · downstream prototype for [#2917](https://github.com/driceroland/Search/issues/2917)**
-> [Why PureDI](#why-puredi) · [Target architecture](#target-architecture) · [Current implementation](#current-implementation) · [Validation](Benchmarks/2917/validation.md) · [Pilot measurements](#pilot-measurements)
+> **Downstream implementation for [#2917](https://github.com/driceroland/Search/issues/2917)**
+> [Why PureDI](#why-puredi) · [Ownership](#target-architecture) · [Code and tests](#current-implementation) · [Isolation tests](Benchmarks/2917/ownership.md) · [Local test times](Benchmarks/2917/targeted-tests.md)
 >
-> The [Release comparison](Benchmarks/2917/validation.md) covers upstream `92ae8dfb` and the fork at `e1aa9c98`. The [pilot](#pilot-measurements) used an earlier revision.
+> The application comparison uses upstream `92ae8dfb` and the fork at `063f2813`. Between that build and `905e86ae`, fourteen files under the test directory changed. They cover transparent windows, temporary WebKit stores, the standalone dark-page probe and the order of independent test products. [Earlier measurements](Benchmarks/2917/validation.md) and the [pilot](#pilot-measurements) use different revisions.
 
 ## What changed in practice?
 
-PureDI lets a caller choose where work runs and how long a dependency lives. Those choices have separate effects.
+When a tab closes, its WebKit page, its visible row and the information needed to reopen it have different lifetimes. The fork ties the row's hover subscription to the view and uses a weak reference to the tab. In a [twelve-page check](Benchmarks/2917/follow-up/reopen.csv), the vertical sidebar went from retaining twelve closed tab models to retaining none. Both builds could reopen all twelve in the same order. Closing a second window also released its browser and tab models in the fork.
 
-- **Scheduling.** For one rename among 6,000 bookmarks, the median longest gap between main-actor samples was 125.61 ms with direct calls and 130.54 ms with synchronous injection. Moving preparation to a worker brought the gap down to 3.07 ms. Total time rose to 127.55 ms.
-- **App responsiveness.** With 418 tabs, the median longest main-loop pass during a space switch fell from 164.48 to 149.60 ms with offscreen drawing. Restoring the destination rows still stalled the main loop. Scrolling 118 tabs gave mixed results. These probes do not count dropped frames.
-- **Memory.** After offscreen scrolling and switching, Search used 122.1 → 124.1 MiB at 118 tabs and 152.2 → 151.4 MiB at 418 tabs. Both builds released all 60 closed web processes in the separate heavy-tab test.
-- **[Test isolation](Benchmarks/2917/validation.md#regression-coverage).** Serial execution and the parallel repeat each passed 4,415 cases and skipped 31. Execution time fell by 32.6% on the repeat. One loopback test failed on the first parallel run and also failed intermittently on both revisions in isolation.
-
-**After the benchmark**, [window lifetime tests](Tests/SearchTests/App/WindowScopeTests.swift) cover releasing synthetic hover subscriptions in three tab layouts while a second window stays open. The figures above exclude that fix and later module changes.
+The goal for long operations is to let the UI run while another task is working. In a [folder sync experiment](https://github.com/Skyline-23/Search/commit/cd54e3c7) I renamed a bookmark among 6,000 pages and 1,900 pins. Preparing the change on a worker took 103.93 ms end to end. The [median longest gap between main-actor samples](Benchmarks/2917/follow-up/worker-medians.csv) was 3.07 ms, down from 64.59 ms on the previous path. Preparing the same input synchronously through the new interface occupied the main actor for 103.02 ms. Constructor injection makes those alternatives testable. Where the work runs determines how long the UI waits.
 
 ## Why PureDI
 
@@ -88,29 +83,56 @@ The app builds its dependencies in [App/Composition](Sources/Search/App/Composit
 
 [Agent controls](https://github.com/Skyline-23/Search/commit/243ec53b) use the window registry that started the listener. [Certificate discovery](https://github.com/Skyline-23/Search/commit/17f9a912) runs on a serial executor and rechecks the tab and document before delivery. [Automation replies](https://github.com/Skyline-23/Search/commit/dee717cd) resume when the client can read more.
 
-[History panels](Sources/Search/Features/History/HistoryListWorker.swift) reuse an index until the store, revision or calendar changes. [Scheduled bookmark publication](Sources/Search/Features/Sync/BookmarkPublication.swift) prepares records on a worker and checks the engine, account state and inputs before writing. Cancellation can prevent a stale update even when computation finishes.
+[History panels](Sources/Search/Features/History/HistoryListWorker.swift) reuse an index until the store, revision or calendar changes. [Bookmark publication](Packages/SearchCore/Sources/CloudRecords/BookmarkPublication.swift) produces values for a worker. [The Mac coordinator](Sources/Search/Features/Sync/ICloudSync.swift) checks the engine, account state and inputs again before publishing. Cancellation can prevent a stale update even when computation finishes.
+
+### Where the new boundaries matter
+
+| Feature | What can run independently | What stays with its owner |
+| --- | --- | --- |
+| [Folder sync](Sources/FolderSync) | Merge peer records and prepare outgoing changes from a snapshot. | [The Mac worker](Sources/Search/Features/Sync/FolderPass.swift) receives values. The coordinator validates the profile and local inputs before applying the plan. [Tests](Tests/SearchTests/Features/Sync/FolderPassTests.swift) cover stale work. |
+| [Cloud records](Packages/SearchCore/Sources/CloudRecords) | Reconcile bookmarks, prepare record publication and represent the local ledger. | The engine and account stay on the Mac. [CloudLedgerFile](Sources/Search/Features/Sync/CloudLedgerFile.swift) submits immutable values to the file writer. At quit, the registry submits pending saves before draining that writer. |
+| [Extension events](Sources/ExtensionEvents) | Test message delivery, disconnects, group and idle changes and error bursts with controllable publishers. | WebKit owns its port API. Each context load holds its subscriptions. Disabling an extension ends its grant notifications and delayed error read, even when the next load reuses that context. |
+| [Media keys](Sources/MediaKeyRouting) | [Routing tests](Tests/MediaKeyRoutingTests) can expire a pause or a window switch in either order. | The application supplies activity, preferences and a clock. The tab keeps the WebKit page and its own cancellable. |
+| [Inspector commands](Sources/InspectorCommands) | Represent a user action and check which document it targets. | The loaded developer package keeps its host interface. UI code owns controls, panel visibility and native window lifetimes. |
 
 ### Service lifetimes and tests
 
-[How the fork compares with upstream](Benchmarks/2917/validation.md) covers the Swift 6 build, test coverage, scheduling, Release timings and object lifetimes. The [pilot](#pilot-measurements) below is an earlier experiment.
+The [ownership checks](Benchmarks/2917/ownership.md) cover app, profile, window and tab lifetimes. Release measurements include [profile import](Benchmarks/2917/imports.md) and [full-page capture](Benchmarks/2917/captures.md). The [pilot](#pilot-measurements) below is an earlier experiment.
 
 - [Application startup](Sources/Search/App/Links.swift) creates [LiveApplication](Sources/Search/App/Composition/LiveApplication.swift). The [window registry](Sources/Search/App/Windows.swift) retains that source and builds its services on demand. Opening a menu that needs sync does not require a web view. Windows share the services of their registry. Two applications can use the same profile ID with different stores.
 - [Window creation](Sources/Search/App/Composition/WindowDependencies.swift) selects a profile and constructs the window inputs. [Page configuration](Sources/Search/Web/PageConfiguration.swift) takes store, preference, connection, process and extension inputs. It reads the selected space and settings when WebKit needs a configuration.
 - [Tests](Tests/SearchTestSupport/TestApplication.swift) assemble their own services, data roots and notification channels. [Application isolation](Tests/SearchTests/App/IndependentApplicationTests.swift), [window ownership](Tests/SearchTests/App/WindowScopeTests.swift) and [sign-in](Tests/SearchTests/Features/Autofill/SignInServicesTests.swift) cover independent owners in a single process. Separate test processes also prevent an installed event monitor or loaded developer package from changing another product's environment.
-- [SearchCore](Packages/SearchCore/Package.swift) has 11 libraries. Its tests run without an application. The [app test products](Tests/README.md) still need the app code they exercise. A selected product avoids building the other test bundles. Views, platform integrations and browser coordination still share one Search module.
+- [SearchCore](Packages/SearchCore/Package.swift) has 13 libraries. Its tests run without an application. The [app test products](Tests/README.md) still need the app code they exercise. A selected product avoids building the other test bundles. Views, platform integrations and browser coordination still share one Search module.
 
 ### Limits of the separation
 
-`Browser` remains the observable window coordinator. A Swift extension can still reach the rest of its type. Look for a separate input, store or worker and its tests when reviewing a particular boundary. The main file went from 14,786 to 707 lines. That describes a change in organization. The [timings](Benchmarks/2917/validation.md) measure how long work occupied the main actor.
+`Browser` remains the observable window coordinator. A Swift extension can still reach the rest of its type. Look for a separate input, store or worker and its tests when reviewing a particular boundary. The main file went from 14,786 to 709 lines. Check the main-actor samples and live object counts separately.
 
 The [application graph](Sources/Search/App/Composition/AppDependencies.swift) groups services for construction. For example, [page loading](Sources/Search/App/Composition/PageLoading.swift) receives the rule lists and sign-in prerequisite. [Window tools](Sources/Search/App/Composition/WindowTools.swift) and [file transfers](Sources/Search/App/Composition/TransferServices.swift) have their own inputs. [Test providers](Tests/SearchTestSupport/TestApplication.swift) supply the same contracts.
 
-Combine carries recurring updates. [OneShotSubscriptions](Sources/EventDelivery/OneShotSubscriptions.swift) manages completion and cancellation for individual requests. WebKit delegate methods, plug-in interfaces and some view actions still accept escaping closures. The [lifetime checks](Benchmarks/2917/validation.md#window-lifetimes) show why synthetic hover callbacks must avoid retaining the view that owns the subscription.
+Combine carries recurring updates. [OneShotSubscriptions](Sources/EventDelivery/OneShotSubscriptions.swift) manages subscriptions for individual requests. [PageReply](Sources/EventDelivery/PageReply.swift) answers an abandoned WebKit question once when its presenter disappears. A typed event cannot replace a delegate method that WebKit calls with a block, or change the selector expected by an installed plug-in. Some delegates also need to reply before a tab or panel closes. The [ownership audit](Benchmarks/2917/ownership.md) lists the remaining boundaries. Framework view actions remain ordinary closures.
 
 ## Current directory layout
 
 ```text
 Sources/SearchLauncher/  executable entry point
+Sources/EventDelivery/   subscription ownership and single replies
+Sources/ExtensionEvents/ listeners, worker errors and connection lifetime
+Sources/ExtensionRelay/  local proxy transport
+Sources/FolderSync/      record merge and deletion policy
+Sources/InspectorCommands/ ordered developer tools actions
+Sources/LocalDocuments/  text editing and Markdown preview
+Sources/MediaKeyRouting/ paused tabs and handoff rules
+Sources/NativeMessaging/ process transport and message framing
+Sources/PageRendering/   Mac bitmap operations
+Sources/PopoverPresentation/ placement and presentation
+Sources/RequestPolicies/ download, redirect and provider requests
+Sources/SitePermissions/ site grants, certificates and location
+Sources/TransientPreferences/ in-memory settings
+Sources/SearchPluginAPI/ developer tools interface
+Sources/DevToolsLite/    lightweight developer tools package
+Sources/DevToolsFull/    full developer tools package
+Sources/DevToolsShared/  sources compiled into both packages
 Sources/Search/
   App/Composition/       startup, window creation, service lifetimes
   Browser/               observable window state and browser actions
@@ -124,6 +146,8 @@ Sources/Search/
     Interaction/         page menus, scrolling and smart zoom
   Features/              address, autofill, bookmarks, history, import, sync, …
 Tests/SearchTestSupport/ isolated fixtures shared by app test targets
+Tests/FolderSyncTestSupport/ peer fixtures for the two sync suites
+Tests/NoWindows/         Objective-C test window helper
 Tests/SearchTests/       app and feature behavior
 Packages/SearchCore/     independent Foundation targets and tests
 ```
@@ -132,7 +156,7 @@ SwiftPM enforces the boundaries between the [launcher](Sources/SearchLauncher/ma
 
 ## A small package that both apps could use
 
-The Mac imports 11 products from the [local package](Packages/SearchCore/Package.swift). URLRules owns origin, address and domain rules. AutofillRules consumes account metadata. HistorySearch owns visit indexing, fuzzy matching and the visit ledger. SyncModels describes the portable portions of device tabs, settings and pins. BookmarkFormat contains the stored tree and the merge and record rules. MarkdownRendering converts article Markdown to HTML while preview policy stays with the caller. TabPolicy covers tab placement and suspension. WebFeeds parses feeds. WebGeometry handles snapping and scroll motion. ContentRules contains filtering and display rules. TranslationRules handles languages, queues and segments. Each has an independent test target. The iPhone app can adopt one at a time, keeping WebKit, authentication and cloud account lifetimes in its own app.
+The Mac imports 13 products from the [local package](Packages/SearchCore/Package.swift). URLRules owns origin, address and domain rules. AutofillRules consumes account metadata. HistorySearch owns visit indexing, fuzzy matching and the visit ledger. SyncModels describes the portable portions of device tabs, settings and pins. BookmarkFormat contains the stored tree and its record format. CloudRecords contains the synchronization ledger and bookmark publication rules. PlaybackRules handles media timelines. MarkdownRendering converts article Markdown to HTML while preview policy stays with the caller. TabPolicy covers tab placement and suspension. WebFeeds parses feeds. WebGeometry handles snapping and scroll motion. ContentRules contains filtering and display rules. TranslationRules handles languages, queues and segments. Each has an independent test target. The iPhone app can adopt one at a time, keeping WebKit, authentication and cloud account lifetimes in its own app.
 
 [BookmarkFormat](Packages/SearchCore/Sources/BookmarkFormat/BookmarkFormat.swift) implements record names, part ordering, splitting and reassembly using Foundation. The Mac app imports this local SwiftPM product. Its [fixtures](Packages/SearchCore/Tests/BookmarkFormatTests/BookmarkFormatTests.swift) exercise exact bytes for small records, continued folders, unknown fields and invalid parts.
 
