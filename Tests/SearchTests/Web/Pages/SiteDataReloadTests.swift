@@ -110,29 +110,25 @@ final class SiteDataReloadTests: WindowTestCase {
     }
 
     func testClearsTheSitesSavedSessionCookiesOnly() async throws {
-        let id = UUID()
+        let store = isolatedWebsiteStores().create()
+        let id = try XCTUnwrap(store.identifier)
         let file = testFolder.appendingPathComponent("session-cookies-\(id.uuidString.lowercased()).json")
-        do {
-            let store = WKWebsiteDataStore(forIdentifier: id)
-            sessions.cookies.keep(store)
-            let jar = store.httpCookieStore
-            defer { sessions.cookies.forget(identifier: id) }
-            func cookie(for host: String) throws -> HTTPCookie {
-                try XCTUnwrap(HTTPCookie(properties: [.name: "marker", .value: "test", .domain: host, .path: "/"]))
-            }
-            let target = try cookie(for: ".accounts.example.com")
-            let other = try cookie(for: ".other-example.com")
-            await jar.setCookie(target)
-            await jar.setCookie(other)
-            XCTAssertTrue(SessionCookies.write(.keeping([target, other]), to: file))
-            await sessions.resets.clear("example.com", in: store)
-            let live = await jar.allCookies()
-            let saved = try JSONDecoder().decode(SavedCookies.self, from: Data(contentsOf: file))
-            XCTAssertEqual(live.map(\.domain), [other.domain])
-            XCTAssertEqual(saved.cookies.map(\.domain), [other.domain])
+        sessions.cookies.keep(store)
+        let jar = store.httpCookieStore
+        defer { sessions.cookies.forget(identifier: id) }
+        func cookie(for host: String) throws -> HTTPCookie {
+            try XCTUnwrap(HTTPCookie(properties: [.name: "marker", .value: "test", .domain: host, .path: "/"]))
         }
-        // WebKit can keep the named store open for a turn after its last use.
-        try? await WKWebsiteDataStore.remove(forIdentifier: id)
+        let target = try cookie(for: ".accounts.example.com")
+        let other = try cookie(for: ".other-example.com")
+        await jar.setCookie(target)
+        await jar.setCookie(other)
+        XCTAssertTrue(SessionCookies.write(.keeping([target, other]), to: file))
+        await sessions.resets.clear("example.com", in: store)
+        let live = await jar.allCookies()
+        let saved = try JSONDecoder().decode(SavedCookies.self, from: Data(contentsOf: file))
+        XCTAssertEqual(live.map(\.domain), [other.domain])
+        XCTAssertEqual(saved.cookies.map(\.domain), [other.domain])
     }
 
     private func view(in store: WKWebsiteDataStore) -> WKWebView {

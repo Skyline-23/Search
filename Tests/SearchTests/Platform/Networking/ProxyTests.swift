@@ -121,7 +121,7 @@ final class ProxyTests: XCTestCase {
         let defaults = MemoryDefaults()
         let proxy = makeProxy(defaults)
 
-        let space = WKWebsiteDataStore(forIdentifier: UUID())
+        let space = isolatedWebsiteStores().create()
         let shy = WKWebsiteDataStore.nonPersistent()
         proxy.attach(space, profile: Profile.personalID)
         proxy.attach(shy, profile: Profile.personalID, private: true)
@@ -143,7 +143,7 @@ final class ProxyTests: XCTestCase {
         let proxy = makeProxy(defaults)
         try proxy.save(ProxySettingsValue(mode: .http, host: "127.0.0.1", port: "7890"), password: "")
 
-        let later = WKWebsiteDataStore(forIdentifier: UUID())
+        let later = isolatedWebsiteStores().create()
         proxy.attach(later, profile: Profile.personalID)
         XCTAssertEqual(later.proxyConfigurations.count, 1)
     }
@@ -186,7 +186,7 @@ final class ProxyTests: XCTestCase {
         let passwords = Passwords()
         passwords.refusesWrites = true
         let proxy = makeProxy(defaults, passwords: passwords)
-        let store = WKWebsiteDataStore(forIdentifier: UUID())
+        let store = isolatedWebsiteStores().create()
         proxy.attach(store, profile: Profile.personalID)
 
         XCTAssertThrowsError(try proxy.save(
@@ -274,8 +274,9 @@ final class ProxyTests: XCTestCase {
         proxy.sessions.stamp(own)
         XCTAssertTrue(own.proxyConfigurations.isEmpty, "Search's own requests")
 
-        let myStore = WKWebsiteDataStore(forIdentifier: UUID())
-        let theirStore = WKWebsiteDataStore(forIdentifier: UUID())
+        let stores = isolatedWebsiteStores()
+        let myStore = stores.create()
+        let theirStore = stores.create()
         let myPrivate = WKWebsiteDataStore.nonPersistent()
         proxy.attach(myStore, profile: mine)
         proxy.attach(theirStore, profile: theirs)

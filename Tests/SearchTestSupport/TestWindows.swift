@@ -205,22 +205,7 @@ class StoredPageTestCase: WindowTestCase {
     override func tearDown() async throws {
         registry = nil
         try await super.tearDown()
-        for id in stores.created { try await removeStore(id) }
-    }
-
-    private func removeStore(_ id: UUID) async throws {
-        // Closing the last view returns before WebKit has retired its
-        // network connection. Keep a bound and report any removal error.
-        let deadline = ContinuousClock.now + .seconds(3)
-        while true {
-            do {
-                try await WKWebsiteDataStore.remove(forIdentifier: id)
-                return
-            } catch {
-                guard .now < deadline else { throw error }
-                try await Task.sleep(for: .milliseconds(50))
-            }
-        }
+        try await stores.removeAll()
     }
 }
 

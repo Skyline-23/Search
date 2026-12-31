@@ -123,14 +123,15 @@ final class ClientCertificateFlowTests: XCTestCase {
     }
 
     func testPrivateTabsStoresAndApplicationsHaveSeparateChoices() async throws {
+        let stores = isolatedWebsiteStores()
         let probe = Probe()
         let browser = makeBrowser(probe)
         let replies = Answers()
         let store = browser.webPermissions.certificates
-        let a = makeTab(in: browser, store: WKWebsiteDataStore(forIdentifier: UUID()))
+        let a = makeTab(in: browser, store: stores.create())
         request(browser, a, replies)
         try await wait("regular choice") { replies.users.count == 1 }
-        let b = makeTab(in: browser, store: WKWebsiteDataStore(forIdentifier: UUID()))
+        let b = makeTab(in: browser, store: stores.create())
         request(browser, b, replies)
         try await wait("other space") { replies.users.count == 2 }
         let c = makeTab(in: browser, shy: true)

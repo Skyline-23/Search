@@ -112,8 +112,8 @@ final class SessionCookiesTests: WindowTestCase {
     /// file, and every other site's stay.
     @MainActor
     func testForgettingOneSiteLeavesTheRestOfTheSavedSessionCookies() async throws {
-        let id = UUID()
-        let store = WKWebsiteDataStore(forIdentifier: id)
+        let store = isolatedWebsiteStores().create()
+        let id = try XCTUnwrap(store.identifier)
         let jar = testWindows.pageServices.sessions.cookies
         jar.keep(store)
         let file = testFolder.appendingPathComponent("session-cookies-\(id.uuidString.lowercased()).json")
@@ -126,7 +126,6 @@ final class SessionCookiesTests: WindowTestCase {
         await jar.forget(site: "example.com", in: store)
         let saved = try JSONDecoder().decode(SavedCookies.self, from: Data(contentsOf: file))
         XCTAssertEqual(saved.cookies.map(\.domain), ["other.com"])
-        try? await WKWebsiteDataStore.remove(forIdentifier: id)
     }
 
     /// Paths side by side are two cookies; one under the other is one.
@@ -218,34 +217,54 @@ final class SessionCookiesTests: WindowTestCase {
         XCTAssertTrue(CookiePolls.scrollArms(last: start, now: start.addingTimeInterval(-5)))
     }
 
+    @MainActor
+    func testStoreCleanupPreservesCookiesInAnotherFixture() async throws {
+        let other = isolatedWebsiteStores().create()
+        let kept = try XCTUnwrap(other.identifier)
+        await other.httpCookieStore.setCookie(cookie("kept"))
+
+        let owner = isolatedWebsiteStores()
+        let removed: UUID
+        do {
+            // An identifier from another fixture is not reserved here.
+            let store = owner.create(kept)
+            removed = try XCTUnwrap(store.identifier)
+            XCTAssertNotEqual(removed, kept)
+            await store.httpCookieStore.setCookie(cookie("temporary"))
+        }
+        try await owner.removeAll()
+        let identifiers = await WKWebsiteDataStore.allDataStoreIdentifiers
+        XCTAssertFalse(identifiers.contains(removed))
+        XCTAssertTrue(identifiers.contains(kept))
+        let cookies = await other.httpCookieStore.allCookies()
+        XCTAssertEqual(cookies.map(\.name), ["kept"])
+    }
+
     /// The delegate's deadline only bounds the wait to quit. A test that
     /// is about to delete the store must wait for the actual WebKit reply.
     @MainActor
     func testOnlyTheRegistryWithWatchedStoresWaitsForOneQuitSignal() async throws {
+        let store = isolatedWebsiteStores().create()
+        let id = try XCTUnwrap(store.identifier)
         let mine = testWindows.pageServices.sessions.cookies
         let other = isolatedWindows().pageServices.sessions.cookies
-        let id = UUID()
-        do {
-            let store = WKWebsiteDataStore(forIdentifier: id)
-            await store.httpCookieStore.setCookie(cookie("last", domain: "session.test"))
-            mine.keep(store)
-            defer { mine.forget(identifier: id) }
-            XCTAssertNil(other.saveBeforeQuit())
-            let save = try XCTUnwrap(mine.saveBeforeQuit())
-            XCTAssertNil(mine.saveBeforeQuit())
-            var signals = 0
-            let finished = expectation(description: "All stores have finished saving")
-            let receipt = save.sink(receiveCompletion: { _ in finished.fulfill() },
-                                    receiveValue: { signals += 1 })
-            await fulfillment(of: [finished], timeout: 10)
-            receipt.cancel()
-            XCTAssertEqual(signals, 1)
-            let file = testFolder.appendingPathComponent("session-cookies-\(id.uuidString.lowercased()).json")
-            let saved = try JSONDecoder().decode(SavedCookies.self, from: Data(contentsOf: file))
-            XCTAssertEqual(saved.cookies.map(\.name), ["last"])
-            XCTAssertNil(mine.saveBeforeQuit())
-        }
-        try await WKWebsiteDataStore.remove(forIdentifier: id)
+        await store.httpCookieStore.setCookie(cookie("last", domain: "session.test"))
+        mine.keep(store)
+        defer { mine.forget(identifier: id) }
+        XCTAssertNil(other.saveBeforeQuit())
+        let save = try XCTUnwrap(mine.saveBeforeQuit())
+        XCTAssertNil(mine.saveBeforeQuit())
+        var signals = 0
+        let finished = expectation(description: "All stores have finished saving")
+        let receipt = save.sink(receiveCompletion: { _ in finished.fulfill() },
+                                receiveValue: { signals += 1 })
+        await fulfillment(of: [finished], timeout: 10)
+        receipt.cancel()
+        XCTAssertEqual(signals, 1)
+        let file = testFolder.appendingPathComponent("session-cookies-\(id.uuidString.lowercased()).json")
+        let saved = try JSONDecoder().decode(SavedCookies.self, from: Data(contentsOf: file))
+        XCTAssertEqual(saved.cookies.map(\.name), ["last"])
+        XCTAssertNil(mine.saveBeforeQuit())
     }
 
     func testTheQuitReadWaitsAFewSecondsAtMost() {

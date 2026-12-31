@@ -6,7 +6,7 @@ import XCTest
 
 @MainActor
 final class TestWebsiteStores {
-    private(set) var created = Set<UUID>()
+    private var created = Set<UUID>()
     private var allocated = Set<UUID>()
 
     /// Use an exact identifier only for a profile just created by this test.
@@ -17,6 +17,28 @@ final class TestWebsiteStores {
         let id = requested.flatMap { allocated.contains($0) ? $0 : nil } ?? UUID()
         created.insert(id)
         return WKWebsiteDataStore(forIdentifier: id)
+    }
+
+    /// Releasing the last view or finishing a cookie read can precede
+    /// WebKit retiring its network session and files. Retry only the IDs
+    /// this owner created and report an error if any cannot be removed.
+    func removeAll() async throws {
+        let deadline = ContinuousClock.now + .seconds(3)
+        while !created.isEmpty {
+            var failure: Error?
+            for id in created {
+                do {
+                    try await WKWebsiteDataStore.remove(forIdentifier: id)
+                    created.remove(id)
+                } catch {
+                    failure = error
+                }
+            }
+            if let failure {
+                guard .now < deadline else { throw failure }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+        }
     }
 }
 
@@ -204,6 +226,15 @@ extension PreferenceEnvironment {
 }
 
 extension XCTestCase {
+    /// Register this before creating any windows that use the stores.
+    /// XCTest closes those windows first, even if the test throws.
+    @MainActor
+    func isolatedWebsiteStores() -> TestWebsiteStores {
+        let stores = TestWebsiteStores()
+        addTeardownBlock { @MainActor in try await stores.removeAll() }
+        return stores
+    }
+
     @MainActor
     func isolatedSettings() -> UserDefaults {
         MemoryDefaults()

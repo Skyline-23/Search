@@ -30,8 +30,7 @@ final class SiteInteractionTests: XCTestCase {
     }
 
     func testAPauseFromSearchCountsAsUsingTheSite() async throws {
-        let id = UUID()
-        let store = WKWebsiteDataStore(forIdentifier: id)
+        let store = isolatedWebsiteStores().create()
         let on = NSSelectorFromString("_setResourceLoadStatisticsEnabled:")
         typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
         unsafeBitCast(store.method(for: on), to: Setter.self)(store, on, true)
@@ -46,6 +45,5 @@ final class SiteInteractionTests: XCTestCase {
         XCTAssertFalse(elsewhere, "and only that site")
         // Never a page of Search's own.
         _ = await WebKitInteraction.record(URL(string: "about:blank")!, in: store).presentedValue
-        await withCheckedContinuation { done in WKWebsiteDataStore.remove(forIdentifier: id) { _ in done.resume() } }
     }
 }
