@@ -179,16 +179,16 @@ I checked the build commands, Swift file lists and linked test bundles in indepe
 | --- | ---: | ---: |
 | Swift files | 1,083 | 1,578 |
 | Static or class declarations named `shared`, `singleton` or `instance` | 81 | 0 |
-| References through `Shared.` | 283 | 0 |
+| References through `Shared.` | 282 | 0 |
 | `nonisolated(unsafe)` | 62 | 0 |
 | `@unchecked Sendable` | 37 | 0 |
 | `@preconcurrency` | 2 | 0 |
 | `@escaping` | 496 | 180 |
-| `MainActor.assumeIsolated` | 399 | 137 |
+| `MainActor.assumeIsolated` | 398 | 136 |
 
 I found no app-owned service singleton or global container in this audit. The [composition root](../../Sources/Search/App/Composition/LiveApplication.swift) constructs Favicons and PageDrafts and owns [page blocking](../../Sources/Search/App/Composition/PageLoading.swift), which creates Shield. Application, profile, window and tab lifetimes have separate owners. [Isolation tests](../../Tests/SearchTests/App/IndependentApplicationTests.swift) create two applications with the same profile identifier and check provider identity, data, notifications and cancellation. Both names that still match a static `live` declaration are unrelated to production wiring. [SyncMerge](https://github.com/Skyline-23/Search/blob/e1aa9c988c4e51b1560be5d32aae7351a1b01d66/Sources/Search/Features/Sync/SyncMerge.swift) filters records and [SiteStyles](../../Sources/Search/Features/SiteSettings/SiteStyles.swift) builds a CSS script.
 
-Apple framework state still exists. The [605 matches](verification/references.csv) for qualified `Type.shared` access are all AppKit, Foundation, SecurityInterface or XCTest APIs. There are 592 in tests, nine in Search startup, composition and platform adapters and four in developer tools. Some UI code still reads system events or settings directly. The count of `@escaping` includes 125 in Search, 42 in the developer tools and plugin API, and 13 in tests. These include WebKit delegates, [view actions](../../Sources/Search/Platform/UI/Plate.swift) and plug-in callbacks. Some of these closures are local design choices. A source scan cannot prove every lifetime or exclude every race.
+Apple framework state still exists. The [605 references](verification/references.csv) include 604 qualified `Type.shared` expressions and one inferred `URLSession.shared` in a test. All refer to AppKit, Foundation, SecurityInterface or XCTest. The [syntax review](ownership.md#where-services-are-created) excludes comments from the table above. There are 592 in tests, nine in Search startup, composition and platform adapters and four in developer tools. Some UI code still reads system events or settings directly. The count of `@escaping` includes 125 in Search, 42 in the developer tools and plugin API, and 13 in tests. These include WebKit delegates, [view actions](../../Sources/Search/Platform/UI/Plate.swift) and plug-in callbacks. Some of these closures are local design choices. A source scan cannot prove every lifetime or exclude every race.
 
 ## Regression coverage
 

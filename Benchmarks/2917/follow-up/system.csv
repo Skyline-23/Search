@@ -339,6 +339,7 @@ Tests/SearchTests/Browser/Tabs/TopEdgeTests.swift,319,system,NSApplication.share
 Tests/SearchTests/DevTools/DevToolsFullTests.swift,43,system,NSApplication.shared,test
 Tests/SearchTests/DevTools/DevToolsTests.swift,40,system,NSApplication.shared,test
 Tests/SearchTests/DevTools/DevToolsTests.swift,125,system,UserDefaults.standard,test
+Tests/SearchTests/DevTools/DevToolsTests.swift,200,system (inferred),URLSession.shared,test
 Tests/SearchTests/DevTools/SourceMapStallTests.swift,39,system,NSApplication.shared,test
 Tests/SearchTests/Features/Address/AddressAuthorityTests.swift,99,system,NSApplication.shared,test
 Tests/SearchTests/Features/Address/AddressChoiceTests.swift,24,system,NSApplication.shared,test
@@ -564,7 +565,6 @@ Tests/SearchTests/Features/SiteSettings/SiteStylesTests.swift,53,system,NSApplic
 Tests/SearchTests/Features/SiteSettings/SiteStylesTests.swift,124,system,NSApplication.shared,test
 Tests/SearchTests/Features/SiteSettings/SiteStylesTests.swift,153,system,NSApplication.shared,test
 Tests/SearchTests/Platform/Networking/HTTPSFirstLocalTests.swift,9,system,NSApplication.shared,test
-Tests/SearchTests/Platform/Networking/ProxyTests.swift,241,system,URLSession.shared,test
 Tests/SearchTests/Platform/System/NotificationTabTests.swift,21,system,NSApplication.shared,test
 Tests/SearchTests/Platform/System/SecureInputReleaseTests.swift,39,system,NSApplication.shared,test
 Tests/SearchTests/Platform/System/SecureInputReleaseTests.swift,64,system,NSApplication.shared,test

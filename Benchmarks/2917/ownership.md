@@ -17,18 +17,20 @@ The architecture checks [reject](../../Tests/test_composition.py) feature access
 | Swift files, including tests and helpers | 1,083 | 1,578 | 1,656 |
 | Lines in `Browser.swift` | 14,786 | 707 | 709 |
 | Static or class members named `shared`, `instance` or `singleton` | 81 | 0 | 0 |
-| Access through `Shared.` | 283 | 0 | 0 |
+| Access through `Shared.` | 282 | 0 | 0 |
 | `nonisolated(unsafe)` | 62 | 0 | 0 |
 | `@unchecked Sendable` | 37 | 0 | 0 |
 | `@preconcurrency` | 2 | 0 | 0 |
-| `MainActor.assumeIsolated` | 399 | 137 | 83 |
+| `MainActor.assumeIsolated` | 398 | 136 | 82 |
 | `@escaping` | 496 | 180 | 46 |
 
 A shorter file alone says little about isolation. A Swift extension on `Browser` still has access to its state. The separate SwiftPM targets allow independent compilation and tests. For runtime boundaries, look at the immutable input, the worker which owns the operation and the point where the UI accepts its result.
 
-The 616 remaining qualified `Type.shared` calls are Apple framework references. Tests account for 603. The other 13 are in the application, its platform adapters and the developer tools. The inventory also lists four references to `UserDefaults.standard` separately from the `.shared` count. The two static members named `live` are a JavaScript string and a record filter. Neither provides a production configuration. Platform and file I/O code still uses system facilities including `NSApp`, `NotificationCenter.default` and `FileManager.default`. These are outside the count of app services.
+I checked the SwiftSyntax nodes against the text matches. One comment in AppleKeeper mentions `MainActor.assumeIsolated` in each revision. An upstream test comment also mentions `Shared.prefs`. Neither counts as a call. In one upstream test SwiftParser recovered from a [tuple assignment](https://github.com/driceroland/Search/blob/92ae8dfb771c00b4b7eb3764d0001888b1a53f38/Tests/SearchTests/HomeBackgroundSidebarTests.swift#L108). The compiler accepted the file in Swift 5 mode. I inspected the affected expression separately. The two fork trees parsed without diagnostics.
 
-[The 46 explicit escaping parameters](follow-up/escaping.csv) include 27 delegate, selector and message-reply entry points, 12 Objective-C block signatures, five developer-tools v1 API declarations or implementations, and two test witnesses. Combine carries service events and cancellation. View actions and synchronous value getters still use closures. Some WebKit delegate methods have async forms. Changing the timing of a navigation decision or the lifetime of its presenter warrants a separate behaviour check. The 83 [main actor checks](follow-up/assumption.csv) still rely on the delivery context of their callers.
+All 615 explicit `Type.shared` references in the measured fork belong to system frameworks. I also reviewed [107 other uses](follow-up/other-shared.csv) of `.shared`. Of those, 99 are instance members, seven are cases of the pin change type and one uses [an inferred URLSession](../../Tests/SearchTests/DevTools/DevToolsTests.swift#L200). The [parameter type](../../Sources/Search/Features/DeveloperTools/DevToolsPackages.swift#L606) confirms that last reference. This gives 616 system references in total, 603 in tests and 13 in the application, its platform adapters and the developer tools. The inventory also lists four references to `UserDefaults.standard` separately from the `.shared` count. The two static members named `live` are a JavaScript string and a record filter. Neither provides a production configuration. Platform and file I/O code still uses system facilities including `NSApp`, `NotificationCenter.default` and `FileManager.default`. These are outside the count of app services.
+
+[The 46 explicit escaping parameters](follow-up/escaping.csv) include 27 delegate, selector and message-reply entry points, 12 Objective-C block signatures, five developer-tools v1 API declarations or implementations, and two test witnesses. Combine carries service events and cancellation. View actions and synchronous value getters still use closures. Some WebKit delegate methods have async forms. Changing the timing of a navigation decision or the lifetime of its presenter warrants a separate behaviour check. The 82 [main actor checks](follow-up/assumption.csv) still rely on the delivery context of their callers.
 
 ### Checking ownership beyond names
 

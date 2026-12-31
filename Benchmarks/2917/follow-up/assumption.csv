@@ -52,7 +52,6 @@ Sources/Search/Features/Agents/AgentControl.swift,792,assumption,MainActor.assum
 Sources/Search/Features/Agents/AgentControl.swift,891,assumption,MainActor.assumeIsolated,main-actor runtime check
 Sources/Search/Features/Agents/AgentControl.swift,1314,assumption,MainActor.assumeIsolated,main-actor runtime check
 Sources/Search/Features/Appearance/FrameRate.swift,69,assumption,MainActor.assumeIsolated,main-actor runtime check
-Sources/Search/Features/Autofill/Providers/ApplePasswords/AppleKeeper.swift,109,assumption,MainActor.assumeIsolated,main-actor runtime check
 Sources/Search/Features/Autofill/Providers/ApplePasswords/AppleKeeper.swift,123,assumption,MainActor.assumeIsolated,main-actor runtime check
 Sources/Search/Features/Autofill/Providers/ApplePasswords/AppleKeeper.swift,203,assumption,MainActor.assumeIsolated,main-actor runtime check
 Sources/Search/Features/Autofill/Providers/ApplePasswords/AppleKeeper.swift,251,assumption,MainActor.assumeIsolated,main-actor runtime check

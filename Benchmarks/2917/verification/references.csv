@@ -2,6 +2,6 @@ area,escaping,systemShared,assumeIsolated
 Sources/DevToolsFull,38,4,10
 Sources/DevToolsLite,2,0,0
 Sources/DevToolsShared,0,0,1
-Sources/Search,125,9,125
+Sources/Search,125,9,124
 Sources/SearchPluginAPI,2,0,0
 Tests,13,592,1
