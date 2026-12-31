@@ -1,0 +1,25 @@
+group,source,test,scope,passed,failed,seconds,observedLaunches
+extensions and media,Tests,media_keys,silent local sources only,19,0,89.61,
+extensions and media,Tests,extension_worker_fetch,,5,0,13.91,
+extensions and media,Tests,extension_worker_ports,,9,0,13.93,
+extensions and media,Tests,extension_popup_port_closes,,18,0,31.43,
+extensions and media,Tests,extension_framed_ports,,13,0,12.78,
+extensions and media,Tests,extension_group_events,,13,0,21.36,
+extensions and media,local MV3 fixture,extension_ws,ordinary open first,7,0,12.06,
+extensions and media,local MV3 fixture,extension_ws,cancel first,7,0,12.01,
+extensions and media,Tests,extension_header_rules,,8,0,14.69,
+extensions and media,Tests,extension_popup_window_cookies,,5,0,20.7,
+sidebar and spaces,Tests,pin_split,,22,0,48.24,6
+sidebar and spaces,Tests,icons_open,,20,0,14.76,1
+sidebar and spaces,Tests,column_lazy,400,19,0,24.4,1
+sidebar and spaces,Tests,column_lazy,120,19,0,21.21,1
+sidebar and spaces,Tests,column_scroll,,28,10,154.0,3
+sidebar and spaces,Tests,space_switch,,16,0,75.55,3
+sidebar and spaces,Tests,pin_folder_scroll,,6,0,40.39,1
+sidebar and spaces,Tests,column_edge_held,,26,0,25.14,2
+storage and downloads,Tests,download_twice,,17,0,26.36,2
+storage and downloads,Tests,panel_cookies,,19,0,21.02,2
+storage and downloads,Tests,itp_interaction,,4,3,46.86,3
+storage and downloads,Tests,cross_site_cookies,,4,0,16.21,3
+storage and downloads,Tests,cookies_survive_quit,,98,0,196.31,
+native messaging,Tests,native_port_idle,,12,0,420.59,

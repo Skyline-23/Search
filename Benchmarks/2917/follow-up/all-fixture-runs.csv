@@ -1,0 +1,5 @@
+tag,revision,mode,ids,passed,failed,skipped,peak,displaySamples,activeSamples,prefsFDpeak,cpuMedian,build_s,discovery_s,execution_s
+ci621,1453396bdd61,serial,4570,4538,2,30,1,348,0,11,21.5,122.992,34.099,1581.574
+ci627,2cd50d72c714,parallel,4571,4540,1,30,3,233,0,7,26.2,125.379,33.951,998.056
+ci629,905e86aebde4,parallel,4571,4540,1,30,3,232,0,11,26.5,124.102,34.38,996.457
+ci628,905e86aebde4,serial,4571,4540,1,30,1,347,0,13,21.4,122.044,33.908,1578.435

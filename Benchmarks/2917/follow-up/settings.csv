@@ -1,0 +1,15 @@
+build,revision,scenario,service,waitForDisk,passes,failures,launches
+base,92ae8dfb771c,off,system,False,5,0,1
+base,92ae8dfb771c,changed,system,False,11,0,1
+base,92ae8dfb771c,persist+fold_to_icons,system,False,20,0,5
+base,92ae8dfb771c,private+translate_page,system,False,7,0,2
+base,92ae8dfb771c,persist+translate_page,system,False,62,0,4
+base,92ae8dfb771c,persist+site_styles,system,False,21,0,2
+base,92ae8dfb771c,persist+pin_folders,system,False,24,0,2
+head,063f2813a3a9,persist+pin_folders,system,False,24,0,2
+head,063f2813a3a9,persist+site_styles,system,False,21,0,2
+head,063f2813a3a9,persist+translate_page,system,False,62,0,4
+head,063f2813a3a9,private+translate_page,system,False,7,0,2
+head,063f2813a3a9,persist+fold_to_icons,system,False,20,0,5
+head,063f2813a3a9,changed,system,False,11,0,1
+head,063f2813a3a9,off,system,False,5,0,1

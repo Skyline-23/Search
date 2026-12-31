@@ -1,0 +1,18 @@
+revision,file,kind,group,language,checking,sha256
+905e86ae,Icon/icon.swift,frontend,icon,6,complete (explicit),dbdaab6e80c9746ec75b97e9169a54cfa97b944c779655d56169ecd6b5465083
+905e86ae,Installer/background.swift,frontend,background,6,complete (explicit),167a42a5807ad837bacf4dbf10cf78521063b1c7bf528ba0f3b0fdd9cec77fbf
+905e86ae,Package.swift,manifest,SwiftPM,6,complete (Swift 6 default),ace5552ac971b06f616a2358e6f771a898304301575f47b168aca12b4fdeb612
+905e86ae,Packages/SearchCore/Package.swift,manifest,SwiftPM,6,complete (Swift 6 default),7300006ba3bceb29ba7eaffcc9881532b743db9dcaa2fdf67fe06c9b45271774
+905e86ae,Prototype/translate-bench.swift,frontend,trbench,6,complete (explicit),14f559aac26797d9cbe50a6f9ec9fb688593938f1d31baaca00f9852ae12e799
+905e86ae,Tests/AddressRegression/main.swift,regression script,Address,6,complete (explicit),f67b5affbb2affa5578a471b4799caf6c41c7c6a6e7afd113364ab3310dbdb5c
+905e86ae,Tests/DuskHarness.swift,frontend,dusk,6,complete (explicit),f8d04ee43d48a67fc3f5b3f39509559a0c86b0ee8927d2059ec063cbad4c671e
+905e86ae,Tests/ExtensionFilesTests.swift,frontend,extension,6,complete (explicit),fd324cb29ff60de53e9ad5cd43bbe6a967814fdbc092c844c37bd9b2863ea1ea
+905e86ae,Tests/HistoryRegression/Stubs.swift,regression script,History,6,complete (explicit),0ee98d83853e747610a3902db2223b434c2f646341ae97e6af350169e8aa369a
+905e86ae,Tests/HistoryRegression/main.swift,regression script,History,6,complete (explicit),dbc95e6957e1474e92f1513cc77f52b623f68afaa76cd5e7d5caab360588484a
+905e86ae,Tests/NavPlain/main.swift,frontend,nav,6,complete (explicit),d58e9cbf3d5011465857824a1686f365826a6e52ca02d2d519598b2e686e0d00
+905e86ae,Tests/PageFindHarness.swift,frontend,find,6,complete (explicit),fa51fe96c11e5992f7b338302beb3223af2799b1ee27c913b88d548b03b5e4f8
+905e86ae,Tests/RegistrableRegression/main.swift,regression script,Registrable,6,complete (explicit),dcc89a485a236e60a6c46d3313d252d9276f7c363ed44fabfcb43d3c1bf9ca7a
+905e86ae,Tests/RelaunchProbe/main.swift,frontend,relaunch,6,complete (explicit),e61c6c068589611402dbdf6200f4aff39ee2f54480f226532f4b6464359cd4cf
+905e86ae,Tests/ScrollPlain/main.swift,frontend,scroll,6,complete (explicit),0cd2d96d3481c87119b45c40a0cb8e86181e73b04cad75612a56bd4d2637c255
+905e86ae,Tests/pbguard.swift,frontend,board,6,complete (explicit),409261aa65d4dbd1ab71325c85c0148fadc14063eb4a12d889500d5e381e3bf9
+905e86ae,scripts/mldsa.swift,frontend,sign,6,complete (explicit),561e65c77b57ed165a02c42ae231910c5f17e6695c55b3ac4a7962fc1b44794d

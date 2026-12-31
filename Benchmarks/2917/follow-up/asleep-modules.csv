@@ -1,0 +1,78 @@
+package,target,checking,language,type,AppKit,WebKit,SwiftUI,group,inputs,testSupport,dependencies,tests,skipped,batches,lanes,sumSerial_s,sumParallel_s
+core,AutofillRules,complete (Swift 6 default),6,regular,,,,,5,0,URLRules,0,0,0,,0,0
+core,AutofillRulesTests,complete (Swift 6 default),6,test,0,0,0,portable,4,0,AutofillRules,14,0,1,independent,0.067,0.088
+core,BookmarkFormat,complete (Swift 6 default),6,regular,,,,,3,0,,0,0,0,,0,0
+core,BookmarkFormatTests,complete (Swift 6 default),6,test,0,0,0,portable,2,0,BookmarkFormat,8,0,1,independent,0.065,0.086
+core,CloudRecords,complete (Swift 6 default),6,regular,,,,,3,0,BookmarkFormat SyncModels,0,0,0,,0,0
+core,CloudRecordsTests,complete (Swift 6 default),6,test,0,0,0,portable,2,0,BookmarkFormat CloudRecords SyncModels,10,0,1,independent,0.064,0.087
+core,ContentRules,complete (Swift 6 default),6,regular,,,,,9,0,,0,0,0,,0,0
+core,ContentRulesTests,complete (Swift 6 default),6,test,0,0,0,portable,7,0,ContentRules,24,0,1,independent,1.581,1.776
+app,DevToolsFull,complete (Swift 6 default),6,regular,,,,,178,0,InspectorCommands PageRendering SearchPluginAPI,0,0,0,,0,0
+app,DevToolsFullUnitTests,complete (Swift 6 default),6,test,1,1,1,independent,35,0,DevToolsFull SearchPluginAPI,67,0,1,independent,1.057,1.061
+app,DevToolsLite,complete (Swift 6 default),6,regular,,,,,10,0,SearchPluginAPI,0,0,0,,0,0
+app,EventDelivery,complete (Swift 6 default),6,regular,,,,,6,0,,0,0,0,,0,0
+app,EventDeliveryTests,complete (Swift 6 default),6,test,0,0,0,independent,4,0,EventDelivery,16,0,1,independent,0.174,0.167
+app,ExtensionEvents,complete (Swift 6 default),6,regular,,,,,5,0,,0,0,0,,0,0
+app,ExtensionEventsTests,complete (Swift 6 default),6,test,0,0,0,independent,3,0,ExtensionEvents,26,0,1,independent,0.077,0.074
+app,ExtensionRelay,complete (Swift 6 default),6,regular,,,,,3,0,EventDelivery,0,0,0,,0,0
+app,ExtensionRelayTests,complete (Swift 6 default),6,test,0,1,0,independent,3,0,EventDelivery ExtensionRelay,53,0,2,alone independent,12.151,12.122
+app,FolderSync,complete (Swift 6 default),6,regular,,,,,3,0,,0,0,0,,0,0
+app,FolderSyncTestSupport,complete (Swift 6 default),6,regular,,,,,1,0,FolderSync,0,0,0,,0,0
+app,FolderSyncTests,complete (Swift 6 default),6,test,0,0,0,independent,3,0,FolderSync FolderSyncTestSupport,15,0,1,independent,0.115,0.113
+core,HistorySearch,complete (Swift 6 default),6,regular,,,,,6,0,URLRules,0,0,0,,0,0
+core,HistorySearchTests,complete (Swift 6 default),6,test,0,0,0,portable,5,0,HistorySearch,23,0,1,independent,0.107,0.11
+app,InspectorCommands,complete (Swift 6 default),6,regular,,,,,3,0,,0,0,0,,0,0
+app,InspectorCommandsTests,complete (Swift 6 default),6,test,0,0,0,independent,2,0,InspectorCommands,7,0,1,independent,0.062,0.067
+app,LocalDocuments,complete (Swift 6 default),6,regular,,,,,4,0,MarkdownRendering,0,0,0,,0,0
+app,LocalDocumentsTests,complete (Swift 6 default),6,test,1,1,1,independent,2,0,LocalDocuments MarkdownRendering,28,0,1,ui,1.866,1.791
+core,MarkdownRendering,complete (Swift 6 default),6,regular,,,,,1,0,,0,0,0,,0,0
+core,MarkdownRenderingTests,complete (Swift 6 default),6,test,0,0,0,portable,1,0,MarkdownRendering,35,0,1,independent,0.3,0.311
+app,MediaKeyRouting,complete (Swift 6 default),6,regular,,,,,1,0,,0,0,0,,0,0
+app,MediaKeyRoutingTests,complete (Swift 6 default),6,test,0,0,0,independent,1,0,MediaKeyRouting,11,0,1,independent,0.062,0.068
+app,NativeMessaging,complete (Swift 6 default),6,regular,,,,,2,0,EventDelivery,0,0,0,,0,0
+app,NativeMessagingTests,complete (Swift 6 default),6,test,0,0,0,independent,1,0,EventDelivery NativeMessaging,30,0,1,independent,51.808,50.34
+app,PageRendering,complete (Swift 6 default),6,regular,,,,,1,0,WebGeometry,0,0,0,,0,0
+app,PageRenderingTests,complete (Swift 6 default),6,test,1,0,0,independent,1,0,PageRendering,3,0,1,independent,0.097,0.102
+core,PlaybackRules,complete (Swift 6 default),6,regular,,,,,2,0,,0,0,0,,0,0
+core,PlaybackRulesTests,complete (Swift 6 default),6,test,0,0,0,portable,1,0,PlaybackRules,6,0,1,independent,0.063,0.064
+app,PopoverPresentation,complete (Swift 6 default),6,regular,,,,,2,0,,0,0,0,,0,0
+app,PopoverPresentationTests,complete (Swift 6 default),6,test,1,0,1,independent,2,0,PopoverPresentation,18,2,1,ui,0.136,0.128
+app,RequestPolicies,complete (Swift 6 default),6,regular,,,,,7,0,URLRules,0,0,0,,0,0
+app,RequestPoliciesTests,complete (Swift 6 default),6,test,0,0,0,independent,1,0,RequestPolicies,11,0,1,independent,0.085,0.09
+app,Search,complete (Swift 6 default),6,regular,,,,,593,0,AutofillRules BookmarkFormat CloudRecords ContentRules EventDelivery ExtensionEvents ExtensionRelay FolderSync HistorySearch LocalDocuments MarkdownRendering MediaKeyRouting NativeMessaging PageRendering PlaybackRules PopoverPresentation RequestPolicies SearchPluginAPI SitePermissions SyncModels TabPolicy TransientPreferences TranslationRules URLRules WebFeeds WebGeometry,0,0,0,,0,0
+app,SearchAddressTests,complete (Swift 6 default),6,test,1,1,1,application,46,12,ExtensionEvents HistorySearch MediaKeyRouting NativeMessaging NoWindows RequestPolicies Search SitePermissions TransientPreferences WebGeometry,189,1,2,alone ui,14.453,14.398
+app,SearchAgentTests,complete (Swift 6 default),6,test,1,1,1,application,16,12,ExtensionEvents MediaKeyRouting NativeMessaging NoWindows Search SitePermissions TransientPreferences,58,0,1,independent,35.657,34.379
+app,SearchApplePasswordsTests,complete (Swift 6 default),6,test,1,1,1,application,16,12,AutofillRules EventDelivery ExtensionEvents MediaKeyRouting NativeMessaging NoWindows Search SitePermissions TransientPreferences URLRules,99,1,2,alone independent,430.633,450.416
+app,SearchDeveloperTests,complete (Swift 6 default),6,test,1,1,1,application,21,12,ExtensionEvents MediaKeyRouting NativeMessaging NoWindows RequestPolicies Search SearchPluginAPI SitePermissions TransientPreferences,27,0,8,alone ui,49.503,47.558
+app,SearchDocumentTests,complete (Swift 6 default),6,test,1,1,1,application,26,12,EventDelivery ExtensionEvents LocalDocuments MarkdownRendering MediaKeyRouting NativeMessaging NoWindows PageRendering PopoverPresentation Search SitePermissions TransientPreferences TranslationRules WebGeometry,81,1,2,alone ui,27.76,28.002
+app,SearchDownloadTests,complete (Swift 6 default),6,test,1,1,1,application,25,12,EventDelivery ExtensionEvents MediaKeyRouting NativeMessaging NoWindows Search SitePermissions TransientPreferences,100,1,25,alone ui,74.886,74.353
+app,SearchExtensionTests,complete (Swift 6 default),6,test,1,1,1,application,68,12,EventDelivery ExtensionEvents ExtensionRelay MediaKeyRouting NativeMessaging NoWindows PopoverPresentation Search SitePermissions TransientPreferences,326,0,2,alone ui,64.931,65.272
+app,SearchLauncher,complete (Swift 6 default),6,executable,,,,,1,0,Search,0,0,0,,0,0
+app,SearchLayoutTests,complete (Swift 6 default),6,test,1,1,1,application,70,12,BookmarkFormat ContentRules EventDelivery ExtensionEvents MediaKeyRouting NativeMessaging NoWindows Search SitePermissions TransientPreferences URLRules,308,0,1,ui,95.462,96.116
+app,SearchLibraryTests,complete (Swift 6 default),6,test,1,1,1,application,41,12,BookmarkFormat EventDelivery ExtensionEvents HistorySearch MediaKeyRouting NativeMessaging NoWindows PopoverPresentation Search SitePermissions TransientPreferences,117,1,3,alone independent ui,17.052,16.844
+app,SearchMediaTests,complete (Swift 6 default),6,test,1,1,1,application,30,12,ExtensionEvents MediaKeyRouting NativeMessaging NoWindows PlaybackRules Search SitePermissions TabPolicy TransientPreferences,120,0,1,ui,21.639,21.783
+app,SearchPluginAPI,complete (Swift 6 default),6,regular,,,,,1,0,,0,0,0,,0,0
+app,SearchSessionTests,complete (Swift 6 default),6,test,1,1,1,application,33,12,EventDelivery ExtensionEvents LocalDocuments MediaKeyRouting NativeMessaging NoWindows Search SitePermissions TabPolicy TransientPreferences,89,0,2,alone ui,14.391,14.489
+app,SearchSettingsTests,complete (Swift 6 default),6,test,1,1,1,application,24,12,CloudRecords ExtensionEvents MediaKeyRouting NativeMessaging NoWindows RequestPolicies Search SitePermissions TabPolicy TransientPreferences,135,0,2,alone ui,6.76,6.836
+app,SearchSignInTests,complete (Swift 6 default),6,test,1,1,1,application,34,12,AutofillRules EventDelivery ExtensionEvents MediaKeyRouting NativeMessaging NoWindows Search SitePermissions TransientPreferences URLRules,177,0,2,independent ui,21.983,21.279
+app,SearchSyncTests,complete (Swift 6 default),6,test,1,1,1,application,20,12,BookmarkFormat CloudRecords ExtensionEvents FolderSync FolderSyncTestSupport MediaKeyRouting NativeMessaging NoWindows Search SitePermissions SyncModels TransientPreferences,193,1,2,alone independent,13.022,13.459
+app,SearchTabTests,complete (Swift 6 default),6,test,1,1,1,application,151,12,ContentRules EventDelivery ExtensionEvents LocalDocuments MediaKeyRouting NativeMessaging NoWindows PopoverPresentation Search SitePermissions TabPolicy TransientPreferences WebFeeds,788,6,2,alone ui,430.565,422.768
+app,SearchTransferTests,complete (Swift 6 default),6,test,1,1,1,application,24,12,EventDelivery ExtensionEvents MediaKeyRouting NativeMessaging NoWindows Search SitePermissions TransientPreferences,82,0,1,independent,1.671,2.064
+app,SearchWebTests,complete (Swift 6 default),6,test,1,1,1,application,83,12,ContentRules EventDelivery ExtensionEvents LocalDocuments MediaKeyRouting NativeMessaging NoWindows PopoverPresentation RequestPolicies Search SitePermissions TabPolicy TransientPreferences WebGeometry,433,0,1,ui,96.756,97.275
+app,SearchWindowTests,complete (Swift 6 default),6,test,1,1,1,application,130,12,AutofillRules CloudRecords EventDelivery ExtensionEvents ExtensionRelay FolderSync LocalDocuments MediaKeyRouting NativeMessaging NoWindows PlaybackRules PopoverPresentation RequestPolicies Search SitePermissions SyncModels TabPolicy TransientPreferences TranslationRules URLRules,673,16,2,alone ui,90.684,91.732
+app,SitePermissions,complete (Swift 6 default),6,regular,,,,,7,0,EventDelivery,0,0,0,,0,0
+app,SitePermissionsTests,complete (Swift 6 default),6,test,0,1,0,independent,3,0,SitePermissions TransientPreferences,11,0,1,independent,0.06,0.069
+core,SyncModels,complete (Swift 6 default),6,regular,,,,,2,0,,0,0,0,,0,0
+core,SyncModelsTests,complete (Swift 6 default),6,test,0,0,0,portable,1,0,SyncModels,5,0,1,independent,0.064,0.065
+core,TabPolicy,complete (Swift 6 default),6,regular,,,,,13,0,,0,0,0,,0,0
+core,TabPolicyTests,complete (Swift 6 default),6,test,0,0,0,portable,14,0,TabPolicy,91,0,1,independent,0.214,0.222
+app,TransientPreferences,complete (Swift 6 default),6,regular,,,,,1,0,,0,0,0,,0,0
+app,TransientPreferencesTests,complete (Swift 6 default),6,test,0,0,0,independent,1,0,TransientPreferences,4,0,1,independent,0.057,0.065
+core,TranslationRules,complete (Swift 6 default),6,regular,,,,,4,0,,0,0,0,,0,0
+core,TranslationRulesTests,complete (Swift 6 default),6,test,0,0,0,portable,3,0,TranslationRules,20,0,1,independent,0.074,0.082
+core,URLRules,complete (Swift 6 default),6,regular,,,,,5,0,,0,0,0,,0,0
+core,URLRulesTests,complete (Swift 6 default),6,test,0,0,0,portable,4,0,URLRules,14,0,1,independent,0.066,0.067
+core,WebFeeds,complete (Swift 6 default),6,regular,,,,,1,0,,0,0,0,,0,0
+core,WebFeedsTests,complete (Swift 6 default),6,test,0,0,0,portable,1,0,WebFeeds,12,0,1,independent,0.065,0.069
+core,WebGeometry,complete (Swift 6 default),6,regular,,,,,2,0,,0,0,0,,0,0
+core,WebGeometryTests,complete (Swift 6 default),6,test,0,0,0,portable,2,0,WebGeometry,14,0,1,independent,0.064,0.066

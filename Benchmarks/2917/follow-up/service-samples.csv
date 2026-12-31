@@ -1,0 +1,5 @@
+run,revision,mode,samples,start,min,median,peak,last
+ci621,1453396bdd61,serial,348,3,3,3.0,11,6
+ci627,2cd50d72c714,parallel,233,5,3,3,7,3
+ci629,905e86aebde4,parallel,232,4,3,3.0,11,3
+ci628,905e86aebde4,serial,347,4,3,3,13,3

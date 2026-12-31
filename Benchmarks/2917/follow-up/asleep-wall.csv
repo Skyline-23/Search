@@ -1,0 +1,3 @@
+mode,wall,summed,ui,independent,exclusive,soloUI,tabAndPasswords,one,two,three,overlapping,unoccupied,lowerBound
+serial,1578.435,1578.4081,894.72,575.7128,107.9753,894.72,0,1578.4081,0.0,0.0,0,0.0269,1578.4081
+parallel,996.457,1588.3716,889.9535,592.5485,105.8696,428.7397,411.6164,534.6124,331.7316,130.0986,591.9289,0.0143,995.8231

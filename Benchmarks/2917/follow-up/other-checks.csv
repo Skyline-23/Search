@@ -1,0 +1,12 @@
+revision,suite,source,unit,passed
+905e86ae,address,Tests/AddressRegression/run.sh,program,1
+905e86ae,visit history,Tests/HistoryRegression/run.sh,program,1
+905e86ae,site identity,Tests/RegistrableRegression/run.sh,check,9
+905e86ae,extension installation,Tests/run-extension-files-tests.sh,check,5
+905e86ae,find in page,test-find,check,180
+905e86ae,page appearance,Tests/DuskHarness.swift,page,52
+905e86ae,external event handling,Tests/handoff_scene.py,check,9
+905e86ae,relaunch,Tests/relaunch_probe.sh,launch,5
+905e86ae,test_swift_suites,Tests/test_swift_suites.py,test,39
+905e86ae,test_composition,Tests/test_composition.py,test,8
+905e86ae,test_probe_build,Tests/test_probe_build.py,test,3

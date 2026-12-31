@@ -1,0 +1,31 @@
+id,full,condition,build,separate,seconds
+PopoverPresentationTests.HangingPopoverTests/testClosingAndReopeningAfterPlacementUsesTheCurrentBinding,skipped,Onscreen,,unverified,
+PopoverPresentationTests.PopoverSideTests/testAPopoverFromTheFirstButtonInTheCornerComesUp,skipped,Onscreen,,unverified,
+SearchAddressTests.AddressTimingTests/testFieldTiming,skipped,Serial timing,Release,passed,1.210
+SearchApplePasswordsTests.PairingTimingTests/testAvailabilityUntilHandshake,skipped,Serial timing,Release,passed,0.111
+SearchDocumentTests.ReaderTimingTests/testRenderingAnArticle,skipped,Serial timing,Release,passed,0.556
+SearchDownloadTests.DownloadLifecycleTests/testAFailedDownloadOnAnExFATVolumeResumes,skipped,Disposable exFAT,Debug,passed,3.268
+SearchLibraryTests.HistoryTransferTimingTests/testTransferTiming,skipped,Serial timing,Release,passed,0.612
+SearchSyncTests.SyncResponsivenessTests/testPublicationGaps,skipped,Serial timing,Release,passed,11.582
+SearchTabTests.BackgroundTimingTests/testVisibility,skipped,Serial timing,Release,passed,0.201
+SearchTabTests.IconTimingTests/testDelivery,skipped,Serial timing,Release,passed,0.405
+SearchTabTests.MoveTimingTests/testMoveTiming,skipped,Serial timing,Release,passed,0.305
+SearchTabTests.PreparationTimingTests/testPreparingTabs,skipped,Serial timing,Release,passed,0.092
+SearchTabTests.RowTimingTests/testRowTiming,skipped,Serial timing,Release,passed,0.075
+SearchTabTests.TabTimingTests/testTabTiming,skipped,Serial timing,Release,passed,0.362
+SearchWindowTests.BenchDrainTimingTests/testSlowReader,skipped,Serial timing,Release,passed,2.462
+SearchWindowTests.ResponsivenessTests/testBackgroundWork,skipped,Serial timing,Release,passed,1.635
+SearchWindowTests.SpaceLayoutTimingTests/testColdSpaceListAndAllProfileRow,skipped,Serial timing,Release,passed,0.017
+SearchWindowTests.SpeedBenchTests/testArming,skipped,Serial speed,Release,passed,0.607
+SearchWindowTests.SpeedBenchTests/testBackSwipe,skipped,Serial speed,Release,passed,0.726
+SearchWindowTests.SpeedBenchTests/testBackgroundTitles,skipped,Serial speed,Release,passed,1.052
+SearchWindowTests.SpeedBenchTests/testColumnEdge,skipped,Serial speed,Release,passed,2.790
+SearchWindowTests.SpeedBenchTests/testFinding,skipped,Serial speed,Release,passed,1.157
+SearchWindowTests.SpeedBenchTests/testOpeningWithSpaces,skipped,Serial speed,Release,passed,0.299
+SearchWindowTests.SpeedBenchTests/testPicking,skipped,Serial speed,Release,passed,1.248
+SearchWindowTests.SpeedBenchTests/testRanking,skipped,Serial speed,Release,passed,0.603
+SearchWindowTests.SpeedBenchTests/testRowOrder,skipped,Serial speed,Release,passed,0.450
+SearchWindowTests.SpeedBenchTests/testSpaceSwipe,skipped,Serial speed,Release,passed,0.924
+SearchWindowTests.SpeedBenchTests/testTyping,skipped,Serial speed,Release,passed,1.341
+SearchWindowTests.SpeedBenchTests/testUnrelatedChange,skipped,Serial speed,Release,passed,1.253
+SearchWindowTests.SpeedBenchTests/testWriteBehindBackground,skipped,Serial speed,Release,passed,0.949

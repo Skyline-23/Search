@@ -1,0 +1,9 @@
+build,stage,elapsed_s,identifier,pending,directory
+base,before,,1,,1
+base,after,6.575,0,0,0
+base,recreated,12.527,0,0,0
+base,recreated,13.676,0,0,0
+head,before,,1,,1
+head,after,6.572,0,0,0
+head,recreated,12.626,0,0,0
+head,recreated,13.773,0,0,0
