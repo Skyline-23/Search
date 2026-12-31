@@ -1,0 +1,37 @@
+tabs,binary,type,nUpstream,nFork,nDelta,bytesUpstream,bytesFork,bytesDelta
+118,libswiftCore.dylib,Swift Metadata,283.0,311.0,28.0,4528512.0,4987008.0,458496.0
+118,<unknown>,Closure context (unknown layout),6770.0,6005.0,-764.5,1545600.0,1388208.0,-157344.0
+118,<unknown>,Closure context,25142.0,20677.0,-4465.0,2456432.0,2312784.0,-143648.0
+118,SwiftUICore,PropertyList.Element,20794.0,21595.0,801.0,3298880.0,3421664.0,122784.0
+118,libswiftCore.dylib,Swift._ContiguousArrayStorage,23959.0,23069.0,-890.0,3911608.0,3818896.0,-92712.0
+118,Combine,Combine.Publishers.Drop,1148.0,327.0,-821.0,118032.0,31664.0,-86368.0
+118,Combine,Combine.Subscribers.Sink,1043.0,446.0,-597.0,116816.0,49952.0,-66864.0
+118,Search,Tab,118.0,118.0,0.0,362496.0,302080.0,-60416.0
+118,Metal,MTLResourceList,3.0,2.0,-1.0,147456.0,98304.0,-49152.0
+118,Combine,AnyCancellable,1515.0,916.0,-599.0,121200.0,73280.0,-47920.0
+118,Combine,Combine.PublishedSubject,5549.0,4862.0,-687.0,406688.0,358960.0,-47728.0
+118,libswiftCore.dylib,Swift._SetStorage,1771.0,1420.0,-351.0,353872.0,313280.0,-40592.0
+118,Combine,Combine.Publishers.RemoveDuplicates,641.0,312.0,-329.0,68080.0,32832.0,-35248.0
+118,libswiftCore.dylib,Swift HeapGenericLocalVariable,5299.0,5296.0,-3.0,366624.0,397024.0,30400.0
+118,Combine,Combine.CurrentValueSubject,938.0,584.0,-354.0,71360.0,44928.0,-26432.0
+118,Combine,Combine.(CombineLatest2Inner),292.0,57.0,-235.0,33600.0,7296.0,-26304.0
+118,SwiftUI,SwiftUI.(BoxVTable),1773.0,1983.0,210.0,248208.0,266144.0,17936.0
+418,<unknown>,Closure context,38374.0,22097.0,-16277.0,2919408.0,2409744.0,-509664.0
+418,libswiftCore.dylib,Swift Metadata,283.0,311.0,28.0,4528512.0,4987008.0,458496.0
+418,Combine,Combine.Publishers.Drop,3998.0,1077.0,-2921.0,410832.0,103664.0,-307168.0
+418,Combine,Combine.Subscribers.Sink,3593.0,1198.0,-2395.0,402416.0,134176.0,-268240.0
+418,libswiftCore.dylib,Swift._ContiguousArrayStorage,26561.5,24186.0,-2377.5,4247696.0,4011712.0,-236416.0
+418,<unknown>,Closure context (unknown layout),9555.0,7633.0,-2506.0,1698032.0,1514480.0,-220928.0
+418,Search,Tab,418.0,418.0,0.0,1284096.0,1070080.0,-214016.0
+418,Combine,AnyCancellable,4074.0,1686.0,-2388.0,325920.0,134880.0,-191040.0
+418,Combine,Combine.PublishedSubject,18043.0,15558.0,-2485.0,1323968.0,1151632.0,-172336.0
+418,SwiftUICore,PropertyList.Element,20973.0,21954.0,981.0,3327520.0,3479104.0,151584.0
+418,libswiftCore.dylib,Swift._SetStorage,2731.0,1497.0,-1234.0,461776.0,330128.0,-131648.0
+418,Combine,Combine.Publishers.RemoveDuplicates,2291.0,1062.0,-1229.0,243280.0,112032.0,-131248.0
+418,Combine,Combine.CurrentValueSubject,3338.0,2084.0,-1254.0,253760.0,160128.0,-93632.0
+418,Combine,Combine.(CombineLatest2Inner),1042.0,207.0,-835.0,120000.0,26496.0,-93504.0
+418,Combine,Combine.Publishers.(_Merged),422.0,10.0,-412.0,47264.0,1184.0,-46080.0
+418,libswiftCore.dylib,Swift HeapGenericLocalVariable,5371.0,5432.0,61.0,372320.0,410048.0,37728.0
+418,libswiftCore.dylib,Swift.StringStorage,13074.0,12681.0,-393.0,1974464.0,1937520.0,-36944.0
+418,libswiftCore.dylib,Swift._DictionaryStorage,1942.5,1940.0,-2.5,2559880.0,2590528.0,30648.0
+418,SwiftUI,SwiftUI.(BoxVTable),1784.0,2013.0,229.0,250112.0,270592.0,20480.0

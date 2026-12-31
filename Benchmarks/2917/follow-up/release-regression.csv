@@ -1,0 +1,7 @@
+trial,build,version,test,passed,failed,start,end
+behaviorFin,base,92ae8dfb771c,closed_process,13,0,asleep,asleep
+behaviorFin,base,92ae8dfb771c,spa_swipe_back,48,0,asleep,asleep
+behaviorFin,base,92ae8dfb771c,zoom_swipe_back,19,0,asleep,asleep
+behaviorFin,head,063f2813a3a9,closed_process,13,0,asleep,asleep
+behaviorFin,head,063f2813a3a9,spa_swipe_back,48,0,asleep,asleep
+behaviorFin,head,063f2813a3a9,zoom_swipe_back,19,0,asleep,asleep

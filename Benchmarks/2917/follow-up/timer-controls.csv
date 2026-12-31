@@ -1,0 +1,11 @@
+series,process,build,condition,launches,events,active,hidden,first200,total200,youngN,youngMedianMs,youngMaxMs,youngDirectMs,youngBusyMs,olderN,olderMedianMs,olderMaxMs,olderDirectMs,olderBusyMs
+Search,Search,base,default,2,162,0,,30.802,66,94,83.815,85.112,0.615,0.2,65,275.635,281.258,0.546,0.2
+Search,Search,base,activity,2,162,0,,30.754,64,94,83.05,86.526,0.55,0.2,64,225.606,244.188,0.641,0.3
+Search,Search,head,activity,2,162,0,,30.735,64,94,83.733,85.313,0.656,0.3,64,224.659,230.627,0.613,0.3
+Search,Search,head,default,2,162,0,,30.788,66,94,83.53,84.946,0.597,0.3,64,273.766,289.963,0.758,0.3
+Reference,cli,timer,default,1,81,0,0,,0,46,83.28,90.076,0.038,,30,84.087,90.207,0.041,
+Reference,application,timer,activity,1,81,0,0,,0,46,83.435,89.168,0.055,,29,83.435,90.067,0.041,
+Reference,application,timer,default,1,81,0,0,,0,46,83.398,90.118,0.047,,30,83.39,90.003,0.042,
+Reference,cli,timer,activity,1,81,0,0,,0,46,83.485,90.068,0.034,,30,83.917,90.072,0.043,
+Regular,regular,timer,default,1,74,0,0,30.465,24,46,83.256,84.151,0.061,,23,268.686,278.876,0.042,
+Regular,regular,timer,activity,1,76,0,0,30.46,26,46,83.234,84.175,0.053,,25,216.566,228.805,0.04,

@@ -1,0 +1,9 @@
+stage,metric,pairs,base,head,delta,minDelta,maxDelta
+start,libswiftCore.dylib Swift Metadata,4,3685504.0,4086912.0,401408.0,376832,409600
+start,<unknown> Closure context (unknown layout),4,491120.0,315568.0,-175552.0,-175552,26080
+start,SwiftUICore PropertyList.Element,4,1400544.0,1523840.0,123296.0,123296,123296
+start,<unknown> Closure context,4,783024.0,803936.0,20912.0,20912,20912
+settled,libswiftCore.dylib Swift Metadata,4,3759232.0,4168832.0,409600.0,409600,409600
+settled,<unknown> Closure context (unknown layout),4,494896.0,321312.0,-173584.0,-173968,27920
+settled,SwiftUICore PropertyList.Element,4,1400544.0,1523840.0,123296.0,123296,123296
+settled,<unknown> Closure context,4,787312.0,804192.0,16880.0,16880,17200
