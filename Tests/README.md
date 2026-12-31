@@ -47,6 +47,8 @@ Use `--jobs` to limit Swift compiler jobs and `--workers` to lower the test proc
 
 SearchCore test products and the [audited independent products](swift_workers.py) may overlap. The remaining UI products take turns because they can change focus, the pasteboard or window state. New app suites enter this group by default. Benchmarks, the proxy admission deadline test, download journeys and developer package probes run alone. Each process gets a separate test home.
 
+With three workers, the tab suite starts the UI lane while the standalone Mac products share the other two slots. The long Apple Passwords suite can start as soon as those products have been dispatched and a slot is free. Starting both long browser suites together previously left a single worker for every standalone Mac product. The order changes when tests start, without changing which tests may overlap.
+
 For a comparison at one revision, run both commands with the same developer packages and build settings. Reports include a digest of the app, core, manifests and tests, phase timings, process intervals and per-test outcomes. The comparison checks coverage, duplicate IDs, pass/fail/skip status, actual overlap, the worker limit and exclusive access for UI tests and benchmarks. Console output stays out of the reports.
 
 ```sh

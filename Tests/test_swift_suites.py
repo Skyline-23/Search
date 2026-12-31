@@ -290,6 +290,27 @@ class SwiftSuitesTests(unittest.TestCase):
         self.assertEqual(capacity(12, 36 * gib, 60), 3)
         self.assertEqual(capacity(12, 36 * gib, 60, 1), 1)
 
+    def test_standalone_products_share_the_free_workers_while_tab_tests_run(self):
+        products = ["SearchApplePasswordsTests", "SearchTabTests", "FolderSyncTests", "MediaKeyRoutingTests"]
+        groups = [(name, [name + ".ExampleTests/testA"]) for name in products]
+        work = list(batches(Path("."), Path("."), groups))
+        # Hold the first wave until all three workers have started. A fast
+        # product finishing early must not make a serial queue look parallel.
+        ready = Barrier(3, timeout=5)
+        lock = Lock()
+        started = []
+
+        def check(batch):
+            with lock:
+                started.append(batch.product)
+                first = len(started) <= ready.parties
+            if first:
+                ready.wait()
+            return batch.product
+
+        self.assertCountEqual(execute(work, 3, check), products)
+        self.assertCountEqual(started[:3], ["SearchTabTests", "FolderSyncTests", "MediaKeyRoutingTests"])
+
     def test_core_work_overlaps_one_ui_worker_and_measurements_run_alone(self):
         samples = [("SearchTabTests", ["SearchTabTests.A/testX", "SearchTabTests.RowTimingTests/testMove"]),
                    ("SearchWindowTests", ["SearchWindowTests.B/testY"])]

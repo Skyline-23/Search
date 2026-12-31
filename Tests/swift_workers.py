@@ -8,7 +8,7 @@ import subprocess
 
 # These products use process-local fixtures. Be conservative with new suites:
 # the remaining app tests share one lane for the pasteboard, focus and events.
-INDEPENDENT = {
+STANDALONE = {
     "MediaKeyRoutingTests",
     "ExtensionEventsTests",
     "FolderSyncTests",
@@ -19,7 +19,12 @@ INDEPENDENT = {
     "NativeMessagingTests",
     "ExtensionRelayTests",
     "EventDeliveryTests",
-    "PageRenderingTests", "DevToolsFullUnitTests", "SearchApplePasswordsTests", "SearchSignInTests",
+    "PageRenderingTests",
+    "DevToolsFullUnitTests",
+}
+
+INDEPENDENT = STANDALONE | {
+    "SearchApplePasswordsTests", "SearchSignInTests",
     "SearchLibraryTests", "SearchAgentTests", "SearchTransferTests", "SearchSyncTests",
 }
 
@@ -83,12 +88,17 @@ def worker_limit(requested):
 def execute(work, limit, run):
     """Only one UI job at a time. Drain all work before measuring anything."""
     normal = [batch for batch in work if batch.lane != "alone"]
-    # Run the short pure products together, then start the two longest app
-    # products early enough to overlap their runs.
+    # Keep the single UI lane busy. Starting both long browser products
+    # first would leave just one worker for all the standalone Mac tests.
+    # Start the long non-UI product as soon as those tests are dispatched.
     def order(batch):
         if batch.folder.name == "SearchCore":
             return 0
-        return 1 if batch.product in {"SearchTabTests", "SearchApplePasswordsTests"} else 2
+        if batch.product == "SearchTabTests":
+            return 1
+        if batch.product in STANDALONE:
+            return 2
+        return 3 if batch.product == "SearchApplePasswordsTests" else 4
 
     normal.sort(key=order)
     pending = {}
