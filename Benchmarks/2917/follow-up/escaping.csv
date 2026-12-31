@@ -1,0 +1,47 @@
+file,line,kind,reference,category
+Sources/DevToolsFull/DeveloperNetworkDetails.swift,859,escaping,@escaping,delegate or script reply
+Sources/DevToolsFull/FullPlugin.swift,251,escaping,@escaping,DevTools API v1
+Sources/DevToolsLite/Plugin.swift,157,escaping,@escaping,DevTools API v1
+Sources/Search/App/Composition/PageConnections.swift,61,escaping,@escaping,Objective-C block ABI
+Sources/Search/App/Links.swift,260,escaping,@escaping,delegate or script reply
+Sources/Search/Features/DeveloperTools/DevToolsPackages.swift,783,escaping,@escaping,DevTools API v1
+Sources/Search/Features/Documents/PageExport.swift,77,escaping,@escaping,Objective-C block ABI
+Sources/Search/Features/Downloads/Browser+DownloadDelegate.swift,12,escaping,@escaping,delegate or script reply
+Sources/Search/Features/Downloads/Browser+DownloadDelegate.swift,262,escaping,@escaping,Objective-C delegate selector
+Sources/Search/Features/Extensions/ExtensionCapture.swift,132,escaping,@escaping,delegate or script reply
+Sources/Search/Features/Extensions/ExtensionDevtools.swift,170,escaping,@escaping,Objective-C block ABI
+Sources/Search/Features/Extensions/ExtensionOffscreen.swift,319,escaping,@escaping,delegate or script reply
+Sources/Search/Features/Extensions/ExtensionPageScript.swift,229,escaping,@escaping,delegate or script reply
+Sources/Search/Features/Extensions/ExtensionPageScript.swift,321,escaping,@escaping,Objective-C block ABI
+Sources/Search/Features/Extensions/ExtensionPopup.swift,61,escaping,@escaping,delegate or script reply
+Sources/Search/Features/Extensions/ExtensionPopup.swift,525,escaping,@escaping,delegate or script reply
+Sources/Search/Features/Extensions/ExtensionShims.swift,7625,escaping,@escaping,Objective-C block ABI
+Sources/Search/Features/Extensions/ExtensionWorkerRecovery.swift,265,escaping,@escaping,delegate or script reply
+Sources/Search/Features/Find/PageFind.swift,239,escaping,@escaping,Objective-C block ABI
+Sources/Search/Features/Media/Float.swift,1511,escaping,@escaping,Objective-C block ABI
+Sources/Search/Features/SidePanel/SidePanel.swift,1016,escaping,@escaping,delegate or script reply
+Sources/Search/Features/SidePanel/SidePanel.swift,1043,escaping,@escaping,delegate or script reply
+Sources/Search/Platform/Networking/WebsiteNetwork.swift,88,escaping,@escaping,Objective-C block ABI
+Sources/Search/Platform/System/Notifications.swift,118,escaping,@escaping,Objective-C delegate selector
+Sources/Search/Platform/System/Notifications.swift,134,escaping,@escaping,Objective-C delegate selector
+Sources/Search/Platform/System/Notifications.swift,213,escaping,@escaping,Objective-C block ABI
+Sources/Search/Platform/UI/Dialogs.swift,163,escaping,@escaping,delegate or script reply
+Sources/Search/Platform/UI/Dialogs.swift,201,escaping,@escaping,delegate or script reply
+Sources/Search/Platform/UI/Dialogs.swift,227,escaping,@escaping,delegate or script reply
+Sources/Search/Platform/UI/Dialogs.swift,294,escaping,@escaping,delegate or script reply
+Sources/Search/Platform/UI/Dialogs.swift,342,escaping,@escaping,delegate or script reply
+Sources/Search/Web/Media/WebMIDI.swift,104,escaping,@escaping,delegate or script reply
+Sources/Search/Web/Navigation/Browser+Authentication.swift,9,escaping,@escaping,delegate or script reply
+Sources/Search/Web/Navigation/Browser+NavigationPolicy.swift,13,escaping,@escaping,delegate or script reply
+Sources/Search/Web/PageView.swift,672,escaping,@escaping,Objective-C block ABI
+Sources/Search/Web/PageView.swift,1263,escaping,@escaping,Objective-C block ABI
+Sources/Search/Web/Permissions/Browser+WebPermissions.swift,15,escaping,@escaping,delegate or script reply
+Sources/Search/Web/Permissions/Browser+WebPermissions.swift,196,escaping,@escaping,Objective-C delegate selector
+Sources/Search/Web/Permissions/Browser+WebPermissions.swift,246,escaping,@escaping,Objective-C delegate selector
+Sources/Search/Web/Permissions/Browser+WebPermissions.swift,284,escaping,@escaping,Objective-C delegate selector
+Sources/Search/Web/Permissions/Browser+WebPermissions.swift,328,escaping,@escaping,Objective-C delegate selector
+Sources/Search/Web/Privacy/SessionCookies.swift,626,escaping,@escaping,Objective-C block ABI
+Sources/SearchPluginAPI/PluginAPI.swift,56,escaping,@escaping,DevTools API v1
+Sources/SearchPluginAPI/PluginAPI.swift,118,escaping,@escaping,DevTools API v1
+Tests/SearchTests/Features/DeveloperTools/DevToolsStageFocusTests.swift,109,escaping,@escaping,protocol witness or override in a test
+Tests/SearchTests/Features/Extensions/ExtensionWorkerPortTests.swift,488,escaping,@escaping,protocol witness or override in a test

@@ -1,0 +1,11 @@
+area,category,occurrences
+application and libraries,static computed var,92
+application and libraries,static stored let,1683
+application and libraries,top stored let,1
+manifest,top stored let,5
+standalone,top stored let,25
+test,static computed var,6
+test,static stored let,65
+test,static stored var,2
+test,top stored let,23
+test,top stored var,4

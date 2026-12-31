@@ -1,0 +1,7 @@
+file,line,group,type,name,category,purpose
+Tests/AddressRegression/main.swift,7,test,<top>,failures,top stored var,standalone test program state
+Tests/HistoryRegression/main.swift,13,test,Checks,failures,static stored var,standalone test program state
+Tests/NavPlain/main.swift,53,test,<top>,parts,top stored var,standalone test program state
+Tests/NavPlain/main.swift,54,test,<top>,kind,top stored var,standalone test program state
+Tests/RegistrableRegression/main.swift,10,test,<top>,failures,top stored var,standalone test program state
+Tests/SearchTests/Features/Sync/ICloudSyncTests.swift,36,test,Callback,inside,static stored var,task-local cloud delegate marker
