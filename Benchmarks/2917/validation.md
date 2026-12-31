@@ -1,7 +1,7 @@
 # PureDI and Swift 6 in Search
 
 > [!NOTE]
-> This compares the earlier fork revision with upstream. See the [current architecture](../../ARCHITECTURE.md) for the later changes and measurements.
+> This compares the earlier fork revision with upstream. See the [follow-up](follow-up.md) for the later changes and measurements.
 
 I compared [upstream at 92ae8dfb](https://github.com/driceroland/Search/tree/92ae8dfb771c00b4b7eb3764d0001888b1a53f38) with the [fork at e1aa9c98](https://github.com/Skyline-23/Search/tree/e1aa9c988c4e51b1560be5d32aae7351a1b01d66). The [architecture proposal](../../ARCHITECTURE.md) explains how the fork separates feature inputs and lifetime ownership. The [initial pilot](../../ARCHITECTURE.md#pilot-measurements) used an earlier commit.
 

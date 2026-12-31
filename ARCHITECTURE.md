@@ -2,9 +2,11 @@
 
 > [!IMPORTANT]
 > **Downstream implementation for [#2917](https://github.com/driceroland/Search/issues/2917)**
-> [Why PureDI](#why-puredi) · [Ownership](#target-architecture) · [Code and tests](#current-implementation) · [Isolation tests](Benchmarks/2917/ownership.md) · [Local test times](Benchmarks/2917/targeted-tests.md)
+> [Why PureDI](#why-puredi) · [Ownership](#target-architecture) · [Code and tests](#current-implementation) · [Release comparison](Benchmarks/2917/follow-up.md) · [Test results](Benchmarks/2917/test-results.md) · [Isolation tests](Benchmarks/2917/ownership.md) · [Local test times](Benchmarks/2917/targeted-tests.md)
 >
 > The application comparison uses upstream `92ae8dfb` and the fork at `063f2813`. Between that build and `905e86ae`, fourteen files under the test directory changed. They cover transparent windows, temporary WebKit stores, the standalone dark-page probe and the order of independent test products. [Earlier measurements](Benchmarks/2917/validation.md) and the [pilot](#pilot-measurements) use different revisions.
+>
+> Both [full runs](Benchmarks/2917/test-results.md#full-runs) failed one download panel animation while the display was asleep. The [scroll and switch measurements](Benchmarks/2917/follow-up.md#scrolling-and-switching-before-preference-recovery) need an active-display repeat after preference recovery.
 
 ## What changed in practice?
 
@@ -97,7 +99,7 @@ The app builds its dependencies in [App/Composition](Sources/Search/App/Composit
 
 ### Service lifetimes and tests
 
-The [ownership checks](Benchmarks/2917/ownership.md) cover app, profile, window and tab lifetimes. Release measurements include [profile import](Benchmarks/2917/imports.md) and [full-page capture](Benchmarks/2917/captures.md). The [pilot](#pilot-measurements) below is an earlier experiment.
+[How the fork compares with upstream](Benchmarks/2917/follow-up.md) covers the Swift 6 build, test coverage, scheduling, Release timings and object lifetimes. The [pilot](#pilot-measurements) below is an earlier experiment.
 
 - [Application startup](Sources/Search/App/Links.swift) creates [LiveApplication](Sources/Search/App/Composition/LiveApplication.swift). The [window registry](Sources/Search/App/Windows.swift) retains that source and builds its services on demand. Opening a menu that needs sync does not require a web view. Windows share the services of their registry. Two applications can use the same profile ID with different stores.
 - [Window creation](Sources/Search/App/Composition/WindowDependencies.swift) selects a profile and constructs the window inputs. [Page configuration](Sources/Search/Web/PageConfiguration.swift) takes store, preference, connection, process and extension inputs. It reads the selected space and settings when WebKit needs a configuration.
@@ -106,7 +108,7 @@ The [ownership checks](Benchmarks/2917/ownership.md) cover app, profile, window 
 
 ### Limits of the separation
 
-`Browser` remains the observable window coordinator. A Swift extension can still reach the rest of its type. Look for a separate input, store or worker and its tests when reviewing a particular boundary. The main file went from 14,786 to 709 lines. Check the main-actor samples and live object counts separately.
+`Browser` remains the observable window coordinator. A Swift extension can still reach the rest of its type. Look for a separate input, store or worker and its tests when reviewing a particular boundary. The main file went from 14,786 to 709 lines. [Measurements](Benchmarks/2917/follow-up.md) cover main-actor availability and object lifetimes separately.
 
 The [application graph](Sources/Search/App/Composition/AppDependencies.swift) groups services for construction. For example, [page loading](Sources/Search/App/Composition/PageLoading.swift) receives the rule lists and sign-in prerequisite. [Window tools](Sources/Search/App/Composition/WindowTools.swift) and [file transfers](Sources/Search/App/Composition/TransferServices.swift) have their own inputs. [Test providers](Tests/SearchTestSupport/TestApplication.swift) supply the same contracts.
 
