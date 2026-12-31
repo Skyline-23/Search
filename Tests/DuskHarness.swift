@@ -6,8 +6,8 @@ import WebKit
 //
 //     swiftc -swift-version 6 -strict-concurrency=complete -parse-as-library Tests/DuskHarness.swift -o .build/dusk-harness && .build/dusk-harness [SHOTS_DIR]
 //
-// The page script is read out of Dusk.swift, with the colour engine from
-// DuskColours.swift in its slot, so this runs what ships.
+// The page script comes from the app and the colour engine from SearchCore.
+// Pass --print-script to check the assembled source without starting AppKit.
 // Each fixture is loaded in a dark web view, as Search's are while its frame
 // is dark, with the script put in before the document as Tab.arm puts it;
 // then what the page measured and whether it was darkened are checked. With
@@ -521,20 +521,27 @@ private final class DuskHarness: NSObject, NSApplicationDelegate, WKScriptMessag
     }
 
     /// The page script with the colour engine in its slot, as Dusk.whole has it.
-    private static func script() -> String {
-        let page = constant("static let script", in: "Dusk.swift")
-        return page.replacingOccurrences(of: "/*COLOURS*/", with: constant("static let engine", in: "DuskColours.swift"))
+    static func script() -> String {
+        let page = constant("script", in: "Sources/Search/Features/Appearance/Dusk.swift")
+        let engine = constant("engine", in: "Packages/SearchCore/Sources/ContentRules/DuskColours.swift")
+        return page.replacingOccurrences(of: "/*COLOURS*/", with: engine)
     }
 
     private static func constant(_ name: String, in file: String) -> String {
-        let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        let folder = here.appendingPathComponent("../Sources/Search/Features/Appearance")
-        let source = (try? String(contentsOf: folder.appendingPathComponent(file), encoding: .utf8)) ?? ""
-        guard let start = source.range(of: name + " = #\"\"\"\n"),
-              let end = source.range(of: "\"\"\"#", range: start.upperBound..<source.endIndex) else {
-            print("FAIL no \(name) in \(file)"); exit(1)
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        guard let source = try? String(contentsOf: root.appendingPathComponent(file), encoding: .utf8) else {
+            print("FAIL cannot read \(file)")
+            exit(1)
         }
-        return String(source[start.upperBound..<end.lowerBound])
+        guard let start = source.range(of: "static let \(name) = #\"\"\"\n"),
+              let end = source.range(of: "\"\"\"#", range: start.upperBound..<source.endIndex) else {
+            print("FAIL no \(name) in \(file)")
+            exit(1)
+        }
+        // Swift strips the closing delimiter's indentation and the final newline.
+        let lines = source[start.upperBound..<end.lowerBound].split(separator: "\n", omittingEmptySubsequences: false)
+        let indentation = lines.last?.count ?? 0
+        return lines.dropLast().map { $0.dropFirst(indentation) }.joined(separator: "\n")
     }
 
     /// For a fixture's looks: an element's colour as luminance, and as oklch.
@@ -697,6 +704,10 @@ private final class OtherOrigin: NSObject, WKURLSchemeHandler {
 @MainActor
 private struct DuskHarnessApp {
     static func main() {
+        if CommandLine.arguments.dropFirst().first == "--print-script" {
+            print(DuskHarness.script())
+            return
+        }
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         let harness = DuskHarness()
