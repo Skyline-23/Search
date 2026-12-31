@@ -193,3 +193,21 @@ These are separate from the Swift test totals. The [initial 24 scenarios](follow
 **Interaction history.** I gave the application a separate bundle identifier to isolate its data. That deliberately selects the [default WebKit store](../../Sources/Search/App/Composition/LiveProfileDirectory.swift). The [interaction test](../../Tests/itp_interaction.py) reads a named store. Its three positive assertions saw no database there. I confirmed the setting was enabled and that WebKit had created the database in the default store instead. Specifying the setting directly on launch gave the same result. Both original executables passed all seven assertions with the original script. I also ran the three cases with a distinct application identifier and a fresh default store per case. All seven passed when reading the matching store. The cross-site cookie policy test passed in both configurations. I kept the maintainer's [default setting](https://github.com/driceroland/Search/commit/9db15c8b).
 
 **Wheel delivery.** With the display asleep, both builds failed the same ten of 38 assertions in [column_scroll.py](../../Tests/column_scroll.py). Selecting a row still moved it into view. A separate hidden window with no Search code generated 32 pixel events. I sent the 32 events to each hit-tested view, AppKit and SwiftUI, with the same summed [scrollingDeltaY](https://developer.apple.com/documentation/appkit/nsevent/scrollingdeltay) of 320 points. In AppKit the offset moved from 170 to zero. In SwiftUI it stayed at 170. Directly positioning the clip view at 83 succeeded on both. The application test still sends wheel events. A direct scroll alone would miss this failure.
+
+### What survives closing, sleeping and restarting?
+
+I compared the [same seven scenarios](follow-up/restore-runs.csv) across the packaged upstream and fork builds. I checked each result by [assertion name and position](follow-up/restore-checks.csv). The total is 66 passing assertions per build across 12 launches each. These are application checks, separate from the 4,571 XCTest IDs and the first 24 smoke scenarios.
+
+| Scenario | Checks per build | What the test exercises |
+| --- | ---: | --- |
+| [Reopen a tab](../../Tests/reopen_history.py) | 14 | Back and Forward entries, a 6,000-point scroll offset, a sleeping tab, clearing tabs, splits, a window and the last tab. Private visits stay out of reopening history. |
+| [Reopen an internal page](../../Tests/reopen_own_pages.py) | 8 | History and the selected Settings section come back without duplicate tabs. |
+| [Close a window](../../Tests/closed_windows.py) | 3 | Repeat 20 times, check the window count and button placement, then route a shortcut to the right window. |
+| [Close all windows](../../Tests/closed_window_new_tab.py) | 6 | Open a private tab and create a window. Both actions restore a window inside the hidden probe. |
+| [Wake a sleeping tab](../../Tests/sleep_inner_scroll.py) | 19 | Restore a scrollable element even when it appears late. Respect an earlier scroll by the reader or the page. A different document starts at its own position. |
+| [Restore a signed-in tab](../../Tests/restored_tab_signin.py) | 8 | A loopback server received both synthetic cookies on the first restored request, with an eight-second wait before quitting and with no added wait. |
+| [Switch the app proxy](../../Tests/proxy_live.py) | 8 | Turn the proxy on between two runs with it off. The page and its icon reached different test hosts through the proxy. Loopback traffic stayed direct. |
+
+Each scenario ran in a disposable copy with a fresh application identifier and its own settings and WebKit storage. I verified the original executables before copying and signed the copies locally. I redirected test cleanup to temporary directories. The proxy fixture used the allocated copy and could only forward to the local page server. I kept the assertions, timeouts and application code intact. The proxy test checks routing. The separate connection burst exercises the extension relay.
+
+The display was asleep at launch and exit. These tests check application state, including DOM offsets. They cannot validate the timing of a presented animation.

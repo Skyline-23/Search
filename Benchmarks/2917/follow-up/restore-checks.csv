@@ -1,0 +1,67 @@
+scenario,position,check,upstream,fork
+reopen_history,1,tab: back in front,passed,passed
+reopen_history,2,tab: its history comes with it,passed,passed
+reopen_history,3,tab: where it was scrolled to,passed,passed
+reopen_history,4,tab: Back goes to the page before,passed,passed
+reopen_history,5,tab: and Forward is there,passed,passed
+reopen_history,6,asleep: is asleep,passed,passed
+reopen_history,7,asleep: back with Back,passed,passed
+reopen_history,8,clear: c2 back with Back,passed,passed
+reopen_history,9,clear: d2 back with Back,passed,passed
+reopen_history,10,pair: paired again,passed,passed
+reopen_history,11,pair: with Back,passed,passed
+reopen_history,12,private: not remembered,passed,passed
+reopen_history,13,window: its tab back with Back,passed,passed
+reopen_history,14,only tab: back with Back,passed,passed
+reopen_own_pages,1,closed History is remembered,passed,passed
+reopen_own_pages,2,⇧⌘T brings History back,passed,passed
+reopen_own_pages,3,and in front,passed,passed
+reopen_own_pages,4,not the older page,passed,passed
+reopen_own_pages,5,Settings comes back at its section,passed,passed
+reopen_own_pages,6,"one History tab, not two",passed,passed
+reopen_own_pages,7,clear undone: one Settings tab,passed,passed
+reopen_own_pages,8,clear undone: the web page back too,passed,passed
+closed_windows,1,closed windows are freed: NSApp.windows stays flat,passed,passed
+closed_windows,2,every new window's lights where the first's are,passed,passed
+closed_windows,3,"⌘L in the window behind opens its own field, not the front one's",passed,passed
+closed_window_new_tab,1,"[⇧⌘N, New Private Tab] every window closed",passed,passed
+closed_window_new_tab,2,"[⇧⌘N, New Private Tab] its window is back",passed,passed
+closed_window_new_tab,3,"[⇧⌘N, New Private Tab] with the new tab in front",passed,passed
+closed_window_new_tab,4,"no window on screen (⇧⌘N, New Private Tab)",passed,passed
+closed_window_new_tab,5,[⌘N] a window is back,passed,passed
+closed_window_new_tab,6,no window on screen (⌘N),passed,passed
+sleep_inner_scroll,1,doc: scrolled inside its box before sleeping,passed,passed
+sleep_inner_scroll,2,doc: asleep,passed,passed
+sleep_inner_scroll,3,doc: wakes at the same place in its box,passed,passed
+sleep_inner_scroll,4,app: scrolled inside its box before sleeping,passed,passed
+sleep_inner_scroll,5,app: asleep,passed,passed
+sleep_inner_scroll,6,app: the box drawn late still comes back to its place,passed,passed
+sleep_inner_scroll,7,plain: asleep,passed,passed
+sleep_inner_scroll,8,plain: a page that scrolls the window still wakes where it was,passed,passed
+sleep_inner_scroll,9,feed: scrolled before sleeping,passed,passed
+sleep_inner_scroll,10,feed: asleep,passed,passed
+sleep_inner_scroll,11,feed: a list drawn late still wakes where the window was,passed,passed
+sleep_inner_scroll,12,own place: asleep,passed,passed
+sleep_inner_scroll,13,own place: where the page itself scrolls to stands,passed,passed
+sleep_inner_scroll,14,"feed, user first: asleep",passed,passed
+sleep_inner_scroll,15,"feed, user first: a window the person scrolled isn't moved",passed,passed
+sleep_inner_scroll,16,user first: asleep,passed,passed
+sleep_inner_scroll,17,user first: a box the person scrolled isn't moved back,passed,passed
+sleep_inner_scroll,18,other page: asleep,passed,passed
+sleep_inner_scroll,19,other page: a new page in the tab starts at its top,passed,passed
+restored_tab_signin,1,slow: the page was sent the sign-in before quitting,passed,passed
+restored_tab_signin,2,slow: the restored tab loaded at launch,passed,passed
+restored_tab_signin,3,slow: its first request carried the session cookie,passed,passed
+restored_tab_signin,4,slow: and the long-lived one,passed,passed
+restored_tab_signin,5,fast: the page was sent the sign-in before quitting,passed,passed
+restored_tab_signin,6,fast: the restored tab loaded at launch,passed,passed
+restored_tab_signin,7,fast: its first request carried the session cookie,passed,passed
+restored_tab_signin,8,fast: and the long-lived one,passed,passed
+proxy_live,1,"with no proxy, a host only the proxy knows is unreachable",passed,passed
+proxy_live,2,and the proxy was never asked,passed,passed
+proxy_live,3,"with the proxy on, the page loads through it",passed,passed
+proxy_live,4,and the proxy was asked for that host,passed,passed
+proxy_live,5,"a favicon, which Search fetches itself, goes through the proxy too",passed,passed
+proxy_live,6,127.0.0.1 still loads with the proxy on,passed,passed
+proxy_live,7,and it did not go through the proxy,passed,passed
+proxy_live,8,"turned off, the proxy carries nothing again",passed,passed
